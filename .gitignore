@@ -54,3 +54,8 @@ pids
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Personal learning notes, plans, reviews (local only)
+/docs/
+/CLAUDE.md
+/.claude/
