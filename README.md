@@ -39,7 +39,7 @@ PostgreSQL and TypeORM are already wired in. Use them for new modules — no ext
 - **Schema:** migrations in `src/database/migrations/`. `POSTGRES_SYNCHRONIZE` is `false` by default — do not rely on auto-sync
 
 ```bash
-npm run migration:generate   # Generate from entity changes
+npm run migration:generate -- src/database/migrations/CreateUsers   # Generate from entity changes (name in PascalCase: CreateX, AddYToX)
 npm run migration:run        # Apply pending migrations
 npm run migration:revert     # Roll back the last migration
 npm run migration:show       # List applied / pending

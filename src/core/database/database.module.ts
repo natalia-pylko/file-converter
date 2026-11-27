@@ -24,20 +24,20 @@ import { ConfigService } from '@/core/config/config.service';
         autoLoadEntities: true,
 
         migrationsTableName: 'migrations',
-        migrations: [__dirname + '/../../database/migrations/*.migration{.ts,.js}'],
+        migrations: [__dirname + '/../../database/migrations/*{.ts,.js}'],
         migrationsRun: String(config.get('POSTGRES_MIGRATIONS_RUN')) === 'true',
 
         synchronize: String(config.get('POSTGRES_SYNCHRONIZE')) === 'true',
         logging: String(config.get('POSTGRES_LOGGING')) === 'true',
       }),
-      async dataSourceFactory(options) {
+      dataSourceFactory(options) {
         if (!options) {
           throw new Error('Invalid options passed');
         }
 
         deleteDataSourceByName('default');
 
-        return addTransactionalDataSource(new DataSource(options));
+        return Promise.resolve(addTransactionalDataSource(new DataSource(options)));
       },
     }),
   ],

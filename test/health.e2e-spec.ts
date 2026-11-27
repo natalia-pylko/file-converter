@@ -1,26 +1,16 @@
-import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { initializeTransactionalContext, StorageDriver } from 'typeorm-transactional';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { AppModule } from '@/core/app/app.module';
 import { ConfigService } from '@/core/config/config.service';
+
+import { createTestApp } from './create-test-app';
 
 describe('GET /health (e2e)', () => {
   let app: NestFastifyApplication;
 
-  beforeAll(() => {
-    // Same as main.ts: must run before the DataSource is created.
-    initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
-  });
-
   // A fresh app per test: the throttler counter lives in memory,
   // so each test starts with an empty limit.
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-
-    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp();
   });
 
   afterEach(async () => {
