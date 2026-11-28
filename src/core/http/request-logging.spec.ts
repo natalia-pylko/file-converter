@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { formatAccessLine, pathOf, registerRequestLogging } from './request-logging';
+import { accessEvent, pathOf, registerRequestLogging } from './request-logging';
 
 describe('request logging', () => {
   it('drops the query string from the path', () => {
@@ -9,10 +9,15 @@ describe('request logging', () => {
     expect(pathOf('/health')).toBe('/health');
   });
 
-  it('formats one access line with a rounded duration', () => {
-    expect(formatAccessLine('POST', '/auth/register?x=1', 201, 104.6, 'req-1')).toBe(
-      'POST /auth/register 201 105ms reqId=req-1',
-    );
+  it('builds an access event: readable message plus separate fields', () => {
+    expect(accessEvent('POST', '/auth/register?x=1', 201, 104.6, 'req-1')).toEqual({
+      message: 'POST /auth/register 201 105ms reqId=req-1',
+      method: 'POST',
+      path: '/auth/register',
+      status: 201,
+      durationMs: 105,
+      requestId: 'req-1',
+    });
   });
 });
 
@@ -50,7 +55,9 @@ describe('registerRequestLogging', () => {
       done,
     );
 
-    expect(log).toHaveBeenCalledWith('GET /health 200 2ms reqId=req-1');
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'GET /health 200 2ms reqId=req-1', status: 200 }),
+    );
     expect(done).toHaveBeenCalled();
   });
 });

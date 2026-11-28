@@ -2,6 +2,8 @@ import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs
 import { BaseExceptionFilter } from '@nestjs/core';
 import { FastifyRequest } from 'fastify';
 
+import { LogEvent } from '@/core/logging/log-event';
+
 import { pathOf } from './request-logging';
 
 /**
@@ -25,13 +27,22 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
   private log(exception: unknown, request: FastifyRequest): void {
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    const line = `${request.method} ${pathOf(request.url)} -> ${status}: ${reasonOf(exception)} reqId=${request.id}`;
+    const path = pathOf(request.url);
+    const reason = reasonOf(exception);
+    const event: LogEvent = {
+      message: `${request.method} ${path} -> ${status}: ${reason} reqId=${request.id}`,
+      method: request.method,
+      path,
+      status,
+      reason,
+      requestId: request.id,
+    };
 
     if (status >= 500) {
       // The stack of unknown errors is logged by BaseExceptionFilter itself.
-      this.logger.error(line);
+      this.logger.error(event);
     } else {
-      this.logger.warn(line);
+      this.logger.warn(event);
     }
   }
 }

@@ -131,9 +131,10 @@ describe('POST /auth/register (e2e)', () => {
 
       await register({ email: 'user@example.com', password: 'NoDigitsHere' });
 
-      const lines = warn.mock.calls.map(([line]) => String(line));
-      expect(lines).toContainEqual(expect.stringMatching(/^POST \/auth\/register -> 400: /));
-      expect(lines.join(' ')).not.toContain('NoDigitsHere');
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'POST', path: '/auth/register', status: 400 }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('NoDigitsHere');
     });
 
     it('does not create a user', async () => {

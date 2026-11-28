@@ -6,18 +6,18 @@ import { AppModule } from './core/app/app.module';
 import { configureApp } from '@/core/app/configure-app';
 import { createFastifyAdapter } from '@/core/app/create-fastify-adapter';
 import { ConfigService } from '@/core/config/config.service';
-import { createAppLogger } from '@/core/logging/create-app-logger';
+import { AppLogger } from '@/core/logging/app-logger';
 
 async function bootstrap() {
   initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
 
-  // Buffer startup logs until the configured logger (JSON in production) is set.
+  // Logger is ready before startup, so DB connection retries are printed right away.
+  // NODE_ENV is already in process.env: ConfigModule loaded .env when AppModule was imported.
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, createFastifyAdapter(), {
-    bufferLogs: true,
+    logger: AppLogger.create(process.env.NODE_ENV),
   });
 
   const configService = app.get(ConfigService);
-  app.useLogger(createAppLogger(configService.get('NODE_ENV')));
 
   await configureApp(app);
 

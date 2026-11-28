@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { LogEvent } from '@/core/logging/log-event';
+
 import { REQUEST_ID_HEADER } from './request-id';
 
 /** Path without the query string: queries may carry tokens and are noise in logs. */
@@ -8,15 +10,28 @@ export function pathOf(url: string): string {
   return url.split('?')[0];
 }
 
-/** One access-log line per request: `GET /health 200 3ms reqId=…`. */
-export function formatAccessLine(
+/**
+ * One access-log event per request. Text: `GET /health 200 3ms reqId=…`;
+ * JSON: the same plus `method`, `path`, `status`, `durationMs`, `requestId` as separate fields.
+ */
+export function accessEvent(
   method: string,
   url: string,
   status: number,
-  durationMs: number,
+  elapsedMs: number,
   requestId: string,
-): string {
-  return `${method} ${pathOf(url)} ${status} ${Math.round(durationMs)}ms reqId=${requestId}`;
+): LogEvent {
+  const path = pathOf(url);
+  const durationMs = Math.round(elapsedMs);
+
+  return {
+    message: `${method} ${path} ${status} ${durationMs}ms reqId=${requestId}`,
+    method,
+    path,
+    status,
+    durationMs,
+    requestId,
+  };
 }
 
 /**
@@ -36,13 +51,7 @@ export function registerRequestLogging(app: NestFastifyApplication): void {
 
   fastify.addHook('onResponse', (request, reply, done) => {
     logger.log(
-      formatAccessLine(
-        request.method,
-        request.url,
-        reply.statusCode,
-        reply.elapsedTime,
-        request.id,
-      ),
+      accessEvent(request.method, request.url, reply.statusCode, reply.elapsedTime, request.id),
     );
     done();
   });

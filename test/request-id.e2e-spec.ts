@@ -51,15 +51,23 @@ describe('X-Request-Id and access log (e2e)', () => {
     expect(res.headers['x-request-id']).toMatch(UUID);
   });
 
-  it('writes one access-log line with method, path, status, duration and the same id', async () => {
+  it('writes one access-log event with method, path, status, duration and the same id', async () => {
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
 
     const res = await app.inject({ method: 'GET', url: '/health?verbose=1' });
 
     const id = String(res.headers['x-request-id']);
-    const lines = log.mock.calls.map(([line]) => String(line));
-    expect(lines).toContainEqual(
-      expect.stringMatching(new RegExp(`^GET /health 200 \\d+ms reqId=${id}$`)),
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringMatching(
+          new RegExp(`^GET /health 200 \\d+ms reqId=${id}$`),
+        ) as string,
+        method: 'GET',
+        path: '/health',
+        status: 200,
+        durationMs: expect.any(Number) as number,
+        requestId: id,
+      }),
     );
   });
 });

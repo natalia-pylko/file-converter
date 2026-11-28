@@ -36,9 +36,14 @@ describe('HttpExceptionFilter', () => {
 
     filter.catch(exception, host);
 
-    expect(warn).toHaveBeenCalledWith(
-      'POST /auth/register -> 400: email must be an email; password too short reqId=req-1',
-    );
+    expect(warn).toHaveBeenCalledWith({
+      message: 'POST /auth/register -> 400: email must be an email; password too short reqId=req-1',
+      method: 'POST',
+      path: '/auth/register',
+      status: 400,
+      reason: 'email must be an email; password too short',
+      requestId: 'req-1',
+    });
     expect(baseCatch).toHaveBeenCalledWith(exception, host);
   });
 
@@ -46,7 +51,10 @@ describe('HttpExceptionFilter', () => {
     filter.catch(new ConflictException('Email is already registered'), host);
 
     expect(warn).toHaveBeenCalledWith(
-      'POST /auth/register -> 409: Email is already registered reqId=req-1',
+      expect.objectContaining({
+        message: 'POST /auth/register -> 409: Email is already registered reqId=req-1',
+        status: 409,
+      }),
     );
   });
 
@@ -54,8 +62,12 @@ describe('HttpExceptionFilter', () => {
     filter.catch(new Error('password=Secret123 leaked in driver error'), host);
 
     expect(error).toHaveBeenCalledWith(
-      `POST /auth/register -> ${HttpStatus.INTERNAL_SERVER_ERROR}: Internal server error reqId=req-1`,
+      expect.objectContaining({
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        reason: 'Internal server error',
+      }),
     );
+    expect(JSON.stringify(error.mock.calls)).not.toContain('Secret123');
     expect(warn).not.toHaveBeenCalled();
   });
 });
