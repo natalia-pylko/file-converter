@@ -17,11 +17,14 @@ describe('GET /health (e2e)', () => {
     await app?.close();
   });
 
-  it('returns 200 with status ok', async () => {
+  it('returns 200 with the database up', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ status: 'ok' });
+    expect(res.json()).toMatchObject({
+      status: 'ok',
+      details: { database: { status: 'up' } },
+    });
   });
 
   it('returns 429 once the global rate limit is exceeded', async () => {

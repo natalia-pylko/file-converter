@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HealthCheckService } from '@nestjs/terminus';
+import {
+  HealthCheckService,
+  HealthIndicatorFunction,
+  TypeOrmHealthIndicator,
+} from '@nestjs/terminus';
 
 import { HealthService } from './health.service';
 
@@ -7,12 +11,17 @@ describe('HealthService', () => {
   let service: HealthService;
 
   const healthCheckService = { check: jest.fn() };
+  const db = { pingCheck: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [HealthService, { provide: HealthCheckService, useValue: healthCheckService }],
+      providers: [
+        HealthService,
+        { provide: HealthCheckService, useValue: healthCheckService },
+        { provide: TypeOrmHealthIndicator, useValue: db },
+      ],
     }).compile();
 
     service = module.get(HealthService);
@@ -22,11 +31,16 @@ describe('HealthService', () => {
     expect(service.getEmptyResponse()).toEqual({ status: 'ok', details: {} });
   });
 
-  it('checkHealth delegates to HealthCheckService', async () => {
+  it('checkHealth pings the database and returns the result', async () => {
     const result = { status: 'ok', info: {}, error: {}, details: {} };
     healthCheckService.check.mockResolvedValue(result);
+    db.pingCheck.mockResolvedValue({ database: { status: 'up' } });
 
     await expect(service.checkHealth()).resolves.toBe(result);
-    expect(healthCheckService.check).toHaveBeenCalledWith([]);
+
+    const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
+    expect(indicators).toHaveLength(1);
+    await indicators[0]();
+    expect(db.pingCheck).toHaveBeenCalledWith('database');
   });
 });
