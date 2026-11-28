@@ -33,7 +33,7 @@ describe('configValidationSchema', () => {
     expect(error).toBeUndefined();
   });
 
-  it.each(['*', 'https://app.example.com/', 'app.example.com'])(
+  it.each(['*', 'https://app.example.com/', 'app.example.com', ','])(
     'rejects CORS_ORIGINS containing %s (fails at startup, not silently)',
     (origin) => {
       const { error } = configValidationSchema.validate({ ...baseEnv, CORS_ORIGINS: origin });

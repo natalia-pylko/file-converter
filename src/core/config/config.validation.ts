@@ -1,7 +1,7 @@
 import Joi from 'joi';
 
 import { Config } from './config.types';
-import { ORIGIN_PATTERN, parseCorsOrigins } from './cors-origins';
+import { isValidCorsOrigins } from './cors-origins';
 
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
@@ -19,9 +19,7 @@ export const configValidationSchema = Joi.object<Config>({
     .optional()
     .default('http://localhost:5174,http://localhost:4200,http://localhost:8080')
     .custom((value: string, helpers) =>
-      parseCorsOrigins(value).every((origin) => ORIGIN_PATTERN.test(origin))
-        ? value
-        : helpers.error('any.invalid'),
+      isValidCorsOrigins(value) ? value : helpers.error('any.invalid'),
     ),
 
   /**
