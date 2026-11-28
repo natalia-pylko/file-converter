@@ -31,6 +31,4 @@ export function createDataSource(database = process.env.POSTGRES_DB): DataSource
   });
 }
 
-export const dataSource = createDataSource();
-
-export default dataSource;
+export default createDataSource();
