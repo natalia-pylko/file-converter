@@ -1,0 +1,59 @@
+import {
+  ArgumentsHost,
+  BadRequestException,
+  ConflictException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
+import { BaseExceptionFilter } from '@nestjs/core';
+
+import { HttpExceptionFilter } from './http-exception.filter';
+
+describe('HttpExceptionFilter', () => {
+  const filter = new HttpExceptionFilter();
+  const request = { method: 'POST', url: '/auth/register?debug=1' };
+
+  const host = {
+    getType: () => 'http',
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ArgumentsHost;
+
+  let warn: jest.SpyInstance;
+  let error: jest.SpyInstance;
+  let baseCatch: jest.SpyInstance;
+
+  beforeEach(() => {
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    // The response itself is built by Nest's BaseExceptionFilter; here we only check delegation.
+    baseCatch = jest.spyOn(BaseExceptionFilter.prototype, 'catch').mockImplementation();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('logs a 4xx as a warning with validation messages and without the query string', () => {
+    const exception = new BadRequestException(['email must be an email', 'password too short']);
+
+    filter.catch(exception, host);
+
+    expect(warn).toHaveBeenCalledWith(
+      'POST /auth/register -> 400: email must be an email; password too short',
+    );
+    expect(baseCatch).toHaveBeenCalledWith(exception, host);
+  });
+
+  it('uses the exception message when there is no message array', () => {
+    filter.catch(new ConflictException('Email is already registered'), host);
+
+    expect(warn).toHaveBeenCalledWith('POST /auth/register -> 409: Email is already registered');
+  });
+
+  it('logs an unknown error as a 500 error without leaking its message', () => {
+    filter.catch(new Error('password=Secret123 leaked in driver error'), host);
+
+    expect(error).toHaveBeenCalledWith(
+      `POST /auth/register -> ${HttpStatus.INTERNAL_SERVER_ERROR}: Internal server error`,
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
