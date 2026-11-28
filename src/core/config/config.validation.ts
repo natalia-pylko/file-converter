@@ -1,6 +1,7 @@
 import Joi from 'joi';
 
 import { Config } from './config.types';
+import { ORIGIN_PATTERN, parseCorsOrigins } from './cors-origins';
 
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
@@ -10,6 +11,18 @@ export const configValidationSchema = Joi.object<Config>({
    * Cookie secret
    */
   COOKIE_SECRET: Joi.string().required(),
+
+  /**
+   * CORS: comma-separated list of trusted browser origins
+   */
+  CORS_ORIGINS: Joi.string()
+    .optional()
+    .default('http://localhost:5174,http://localhost:4200,http://localhost:8080')
+    .custom((value: string, helpers) =>
+      parseCorsOrigins(value).every((origin) => ORIGIN_PATTERN.test(origin))
+        ? value
+        : helpers.error('any.invalid'),
+    ),
 
   /**
    * Health check options

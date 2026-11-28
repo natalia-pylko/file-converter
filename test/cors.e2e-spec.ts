@@ -1,0 +1,54 @@
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+
+import { ConfigService } from '@/core/config/config.service';
+import { parseCorsOrigins } from '@/core/config/cors-origins';
+
+import { createTestApp } from './create-test-app';
+
+describe('CORS (e2e)', () => {
+  let app: NestFastifyApplication;
+
+  /** Browser preflight before a cross-origin POST with JSON body. */
+  const preflight = (origin: string) =>
+    app.inject({
+      method: 'OPTIONS',
+      url: '/auth/register',
+      headers: {
+        origin,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type',
+      },
+    });
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('allows a trusted origin from CORS_ORIGINS, with cookies', async () => {
+    const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
+
+    const res = await preflight(trusted);
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe(trusted);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('does not allow an unknown origin', async () => {
+    const res = await preflight('https://evil.example.com');
+
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('exposes X-Request-Id to browser code', async () => {
+    const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
+
+    const res = await app.inject({ method: 'GET', url: '/health', headers: { origin: trusted } });
+
+    expect(res.headers['access-control-expose-headers']).toContain('x-request-id');
+  });
+});

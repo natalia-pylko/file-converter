@@ -2,10 +2,13 @@ import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs
 import { BaseExceptionFilter } from '@nestjs/core';
 import { FastifyRequest } from 'fastify';
 
+import { pathOf } from './request-logging';
+
 /**
  * Global filter: logs every failed request, then lets Nest build the usual error response.
  * Covers errors thrown before the handler too (400 from ValidationPipe, 429 from ThrottlerGuard).
- * Logs method, path (no query string), status and reason — never the request body.
+ * Logs method, path (no query string), status, reason and request id — never the request body.
+ * The access log (request-logging.ts) has the status of every request; this line adds the reason.
  */
 @Catch()
 export class HttpExceptionFilter extends BaseExceptionFilter {
@@ -22,8 +25,7 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
   private log(exception: unknown, request: FastifyRequest): void {
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    const path = request.url.split('?')[0];
-    const line = `${request.method} ${path} -> ${status}: ${reasonOf(exception)}`;
+    const line = `${request.method} ${pathOf(request.url)} -> ${status}: ${reasonOf(exception)} reqId=${request.id}`;
 
     if (status >= 500) {
       // The stack of unknown errors is logged by BaseExceptionFilter itself.

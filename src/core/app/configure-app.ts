@@ -4,13 +4,21 @@ import compression from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
 
 import { ConfigService } from '@/core/config/config.service';
+import { parseCorsOrigins } from '@/core/config/cors-origins';
+import { REQUEST_ID_HEADER } from '@/core/http/request-id';
+import { registerRequestLogging } from '@/core/http/request-logging';
+import { setupOpenApi } from '@/core/openapi/setup-openapi';
 
 /**
  * Global app setup shared by `main.ts` and the e2e tests,
- * so tests exercise the same pipes, plugins and CORS as production.
+ * so tests exercise the same pipes, plugins, CORS and docs as production.
+ * Call before `app.init()` / `app.listen()`.
  */
 export async function configureApp(app: NestFastifyApplication): Promise<void> {
   const configService = app.get(ConfigService);
+
+  // First, so the request id and access log cover everything after it.
+  registerRequestLogging(app);
 
   await app.register(compression);
 
@@ -27,10 +35,14 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
   );
 
   app.enableCors({
-    origin: ['http://localhost:5174', 'http://localhost:4200', 'http://localhost:8080'],
+    origin: parseCorsOrigins(configService.get('CORS_ORIGINS')),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
+    // Lets browser code read the id to report it with a bug.
+    exposedHeaders: [REQUEST_ID_HEADER],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });
+
+  setupOpenApi(app, configService.get('NODE_ENV'));
 }
