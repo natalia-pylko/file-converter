@@ -34,6 +34,39 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_GLOBAL_LIMIT: Joi.number().optional().default(10),
   THROTTLE_REGISTER_TTL: Joi.number().optional().default(60000),
   THROTTLE_REGISTER_LIMIT: Joi.number().optional().default(5),
+  THROTTLE_RESEND_TTL: Joi.number().optional().default(60000),
+  THROTTLE_RESEND_LIMIT: Joi.number().optional().default(5),
+  THROTTLE_CONFIRM_TTL: Joi.number().optional().default(60000),
+  THROTTLE_CONFIRM_LIMIT: Joi.number().optional().default(20),
+
+  /**
+   * Registration confirmation. The secret and URL are required even when confirmation is off,
+   * so turning it on never fails at the first registration.
+   */
+  REGISTRATION_CONFIRMATION_ENABLED: Joi.boolean().optional().default(false),
+  REGISTRATION_CONFIRMATION_METHOD: Joi.string()
+    .valid('otp', 'magic_link')
+    .optional()
+    .default('otp'),
+  CONFIRMATION_HMAC_SECRET: Joi.string().min(32).required(),
+  // Goes into the letter as a link: only web schemes, never javascript: or data:.
+  REGISTRATION_CONFIRM_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .required(),
+
+  /**
+   * SMTP (Mailpit locally)
+   */
+  SMTP_HOST: Joi.string().hostname().required(),
+  SMTP_PORT: Joi.number().port().required(),
+  SMTP_SECURE: Joi.boolean().optional().default(false),
+  // Empty = no auth (Mailpit). `SMTP_USER=` in .env is an empty string, not a missing key.
+  SMTP_USER: Joi.string().allow('').optional(),
+  SMTP_PASSWORD: Joi.string().allow('').optional(),
+  // tlds off: local sender domains like file-converter.local are fine.
+  SMTP_FROM: Joi.string()
+    .email({ tlds: { allow: false } })
+    .required(),
 
   /**
    * PostgreSQL database options

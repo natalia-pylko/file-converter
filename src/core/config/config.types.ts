@@ -24,6 +24,28 @@ export interface Config {
   THROTTLE_GLOBAL_LIMIT?: number;
   THROTTLE_REGISTER_TTL?: number;
   THROTTLE_REGISTER_LIMIT?: number;
+  THROTTLE_RESEND_TTL?: number;
+  THROTTLE_RESEND_LIMIT?: number;
+  THROTTLE_CONFIRM_TTL?: number;
+  THROTTLE_CONFIRM_LIMIT?: number;
+
+  /**
+   * Registration confirmation
+   */
+  REGISTRATION_CONFIRMATION_ENABLED?: boolean;
+  REGISTRATION_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
+  CONFIRMATION_HMAC_SECRET: string;
+  REGISTRATION_CONFIRM_URL: string;
+
+  /**
+   * SMTP (Mailpit locally)
+   */
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  SMTP_SECURE?: boolean;
+  SMTP_USER?: string;
+  SMTP_PASSWORD?: string;
+  SMTP_FROM: string;
 
   /**
    * PostgreSQL database options

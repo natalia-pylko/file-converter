@@ -8,6 +8,10 @@ const reflector = new Reflector();
 export enum ThrottlerName {
   /** POST /auth/register: THROTTLE_REGISTER_TTL / THROTTLE_REGISTER_LIMIT. */
   Register = 'register',
+  /** POST /auth/register/resend: THROTTLE_RESEND_TTL / THROTTLE_RESEND_LIMIT. */
+  Resend = 'resend',
+  /** POST /auth/register/confirm: THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
+  Confirm = 'confirm',
 }
 
 /**
