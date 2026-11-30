@@ -2,11 +2,11 @@ import { Test } from '@nestjs/testing';
 
 import { UserStatus } from '@/modules/users/user-status.enum';
 
-import { AuthController } from './auth.controller';
+import { RegistrationController } from './registration.controller';
 import { RegistrationService } from './registration.service';
 
-describe('AuthController', () => {
-  let controller: AuthController;
+describe('RegistrationController', () => {
+  let controller: RegistrationController;
 
   const registrationService = { register: jest.fn() };
 
@@ -14,11 +14,11 @@ describe('AuthController', () => {
     jest.clearAllMocks();
 
     const moduleRef = await Test.createTestingModule({
-      controllers: [AuthController],
+      controllers: [RegistrationController],
       providers: [{ provide: RegistrationService, useValue: registrationService }],
     }).compile();
 
-    controller = moduleRef.get(AuthController);
+    controller = moduleRef.get(RegistrationController);
   });
 
   it('register passes the validated DTO to RegistrationService and returns its result', async () => {

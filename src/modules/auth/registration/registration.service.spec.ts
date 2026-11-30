@@ -1,12 +1,12 @@
 import { ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
+import { PasswordService } from '@/modules/auth/password/password.service';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { PasswordService } from './password.service';
 import { RegistrationService } from './registration.service';
 
 describe('RegistrationService', () => {

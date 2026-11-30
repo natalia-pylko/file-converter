@@ -1,8 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, MaxLength } from 'class-validator';
 
-import { NormalizeEmail } from './normalize-email.decorator';
-import { PasswordPolicy } from './password-policy.decorator';
+import { NormalizeEmail } from '@/modules/auth/common/normalize-email.decorator';
+import { PasswordPolicy } from '@/modules/auth/password/password-policy.decorator';
 
 export class RegisterDto {
   @ApiProperty({

@@ -16,12 +16,12 @@ import { RegisterResponseDto } from './dto/register-response.dto';
 import { RegistrationService } from './registration.service';
 
 @ApiTags('auth')
-@Controller('auth')
-export class AuthController {
+@Controller('auth/register')
+export class RegistrationController {
   constructor(private readonly registrationService: RegistrationService) {}
 
   /** Public (guest). 201 active user · 400 validation · 409 email taken · 429 rate limit. */
-  @Post('register')
+  @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseThrottler(ThrottlerName.Register)
   @ApiOperation({

@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { PasswordService } from '@/modules/auth/password/password.service';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { PasswordService } from './password.service';
 
 /**
  * Registration scenario. Email confirmation (pending + challenge + email) comes in feature 02;
