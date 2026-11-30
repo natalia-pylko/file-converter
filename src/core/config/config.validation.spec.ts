@@ -83,14 +83,16 @@ describe('configValidationSchema', () => {
     );
   });
 
-  it.each(['javascript:alert(1)', 'data:text/html,hi', 'ftp://example.com/confirm'])(
-    'rejects REGISTRATION_CONFIRM_URL with a non-web scheme: %s',
-    (url) => {
-      expect(errorFor({ ...baseEnv, REGISTRATION_CONFIRM_URL: url })).toContain(
-        'REGISTRATION_CONFIRM_URL',
-      );
-    },
-  );
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,hi',
+    'ftp://example.com/confirm',
+    'http://localhost:5174/#/confirm-email',
+  ])('rejects REGISTRATION_CONFIRM_URL with a non-web scheme or a fragment: %s', (url) => {
+    expect(errorFor({ ...baseEnv, REGISTRATION_CONFIRM_URL: url })).toContain(
+      'REGISTRATION_CONFIRM_URL',
+    );
+  });
 
   it('accepts empty SMTP credentials (no auth, as with Mailpit)', () => {
     expect(errorFor({ ...baseEnv, SMTP_USER: '', SMTP_PASSWORD: '' })).toBeUndefined();

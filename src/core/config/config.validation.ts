@@ -50,8 +50,10 @@ export const configValidationSchema = Joi.object<Config>({
     .default('otp'),
   CONFIRMATION_HMAC_SECRET: Joi.string().min(32).required(),
   // Goes into the letter as a link: only web schemes, never javascript: or data:.
+  // No '#': the token is appended as #token=…, a second fragment would break it (hash-routed SPA).
   REGISTRATION_CONFIRM_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })
+    .pattern(/^[^#]*$/, 'no fragment')
     .required(),
 
   /**

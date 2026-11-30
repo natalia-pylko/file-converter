@@ -25,7 +25,7 @@ describe('OpenAPI (e2e)', () => {
   it('describes POST /auth/register with all its response codes', () => {
     const responses = doc.paths['/auth/register'].post.responses;
 
-    expect(Object.keys(responses).sort()).toEqual(['201', '400', '409', '429']);
+    expect(Object.keys(responses).sort()).toEqual(['201', '202', '400', '409', '429', '503']);
   });
 
   it('documents the request and response bodies without the password hash', () => {
