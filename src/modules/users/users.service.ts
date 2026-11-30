@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { isUniqueViolation } from '@/core/database/postgres-errors';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
+import { UserStatus } from './user-status.enum';
 
 export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
 
@@ -26,5 +27,15 @@ export class UsersService {
       }
       throw error;
     }
+  }
+
+  /** `email` must already be normalized (the DTO does it). Password hash is not selected. */
+  findByEmail(email: string): Promise<User | null> {
+    return this.users.findOneBy({ email });
+  }
+
+  /** Pending → active after a successful confirmation. Runs inside the caller's transaction. */
+  async activate(id: string): Promise<void> {
+    await this.users.update({ id }, { status: UserStatus.Active });
   }
 }
