@@ -2,11 +2,11 @@ import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
-import { RegistrationChallengesService } from '@/modules/auth/registration/registration-challenges.service';
+import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmations.service';
 
 import { FakeMailService } from './fake-mail.service';
 import {
-  challengeRows,
+  confirmationRows,
   ConfirmationRequired,
   register,
   startApp,
@@ -49,17 +49,17 @@ describe.each([
       expiresInSeconds: 600,
       resendAfterSeconds: 60,
     });
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
     expect(body.attemptId).toBe(row.id);
   });
 
-  it('the user is pending, the attempt is fresh and its send slot is booked', async () => {
+  it('the user is pending, the attempt is fresh and its cooldown is started', async () => {
     const before = Date.now();
     await register(app);
 
     expect(await userStatus(app)).toBe('pending');
-    const [row] = await challengeRows(app);
-    expect(row).toMatchObject({ method, attempts: 0, consumed_at: null });
+    const [row] = await confirmationRows(app);
+    expect(row).toMatchObject({ method, attempts: 0, used_at: null });
     expect(row.last_sent_at).not.toBeNull();
     const ttl = new Date(row.expires_at).getTime() - before;
     expect(ttl).toBeGreaterThan(599_000);
@@ -73,7 +73,7 @@ describe.each([
     expect(mail.lastLetter().to).toBe(valid.email);
     const secret = secretFrom(mail);
     expect(res.body).not.toContain(secret);
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
     expect(row.secret_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(row.secret_hash).not.toContain(secret);
   });
@@ -107,7 +107,7 @@ describe.each([
     expect(res.statusCode).toBe(503);
     expect(JSON.stringify(res.json())).not.toContain(valid.email);
     expect(await userStatus(app)).toBe('pending');
-    const rows = await challengeRows(app);
+    const rows = await confirmationRows(app);
     expect(rows).toHaveLength(1);
     expect(rows[0].last_sent_at).toBeNull();
     // A new letter comes only through resend (step 6): register says the email is taken.
@@ -130,7 +130,7 @@ describe('POST /auth/register: user and attempt are created atomically (e2e)', (
   it('no pending user is left behind when the attempt cannot be saved', async () => {
     // @Transactional is on a method called via `this.`: this proves the wrapper still applies.
     jest
-      .spyOn(app.get(RegistrationChallengesService), 'create')
+      .spyOn(app.get(EmailConfirmationsService), 'create')
       .mockRejectedValue(new Error('insert failed'));
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
 

@@ -26,6 +26,7 @@ import { ConfirmOtpDto } from './dto/confirm-otp.dto';
 import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
+import { ResendDto } from './dto/resend.dto';
 import { RegistrationService } from './registration.service';
 
 @ApiTags('auth')
@@ -118,5 +119,46 @@ export class RegistrationController {
   })
   confirm(@Body(ConfirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {
     return this.registrationService.confirm(body);
+  }
+
+  /** Public (guest): no auth guard. */
+  @Post('resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseThrottler(ThrottlerName.Resend)
+  @ApiOperation({
+    summary: 'Send a new confirmation code or link',
+    description:
+      'Same `attemptId`; the previous code/link stops working, the 10-minute TTL and the ' +
+      '5 attempts start over. The method is the one of the pending registration, not the ' +
+      'current server setting. Once a minute per email.',
+  })
+  @ApiAcceptedResponse({
+    type: ConfirmationRequiredResponseDto,
+    description: 'A new letter is sent',
+  })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'Invalid email, or no pending confirmation for it (unknown or already active)',
+  })
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description: 'Less than 60 s since the last letter for this email, or the per-IP rate limit',
+    headers: {
+      'Retry-After': {
+        description: 'Seconds until resend is allowed for this email (60 s cooldown)',
+        schema: { type: 'integer' },
+      },
+      'Retry-After-resend': {
+        description: 'Seconds until this IP may call resend again (rate limit)',
+        schema: { type: 'integer' },
+      },
+    },
+  })
+  @ApiServiceUnavailableResponse({
+    type: ErrorResponseDto,
+    description: 'Letter not sent; resend can be retried at once',
+  })
+  resend(@Body() dto: ResendDto): Promise<ConfirmationRequiredResponseDto> {
+    return this.registrationService.resend(dto);
   }
 }

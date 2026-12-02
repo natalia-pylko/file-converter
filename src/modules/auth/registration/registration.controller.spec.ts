@@ -12,7 +12,7 @@ import { RegistrationService } from './registration.service';
 describe('RegistrationController', () => {
   let controller: RegistrationController;
 
-  const registrationService = { register: jest.fn(), confirm: jest.fn() };
+  const registrationService = { register: jest.fn(), confirm: jest.fn(), resend: jest.fn() };
   const reply = { status: jest.fn() };
   const dto = { email: 'user@example.com', password: 'Secret123' };
 
@@ -63,5 +63,13 @@ describe('RegistrationController', () => {
 
     await expect(controller.confirm(body)).resolves.toBe(response);
     expect(registrationService.confirm).toHaveBeenCalledWith(body);
+  });
+
+  it('resend passes the DTO to RegistrationService and returns its result', async () => {
+    const response = new ConfirmationRequiredResponseDto();
+    registrationService.resend.mockResolvedValue(response);
+
+    await expect(controller.resend({ email: dto.email })).resolves.toBe(response);
+    expect(registrationService.resend).toHaveBeenCalledWith({ email: dto.email });
   });
 });

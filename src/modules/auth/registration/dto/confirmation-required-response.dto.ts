@@ -1,11 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
-import { RegistrationChallenge } from '@/modules/auth/registration/registration-challenge.entity';
+import { EmailConfirmation } from '@/modules/auth/registration/email-confirmation.entity';
 import {
-  CHALLENGE_TTL_SECONDS,
+  CONFIRMATION_TTL_SECONDS,
   RESEND_COOLDOWN_SECONDS,
-} from '@/modules/auth/registration/registration-challenges.service';
+} from '@/modules/auth/registration/email-confirmations.service';
 
 /** 202 body: the letter is on its way. The code or token itself is never here — only in the letter. */
 export class ConfirmationRequiredResponseDto {
@@ -21,18 +21,18 @@ export class ConfirmationRequiredResponseDto {
   })
   attemptId: string;
 
-  @ApiProperty({ example: CHALLENGE_TTL_SECONDS })
+  @ApiProperty({ example: CONFIRMATION_TTL_SECONDS })
   expiresInSeconds: number;
 
   @ApiProperty({ example: RESEND_COOLDOWN_SECONDS })
   resendAfterSeconds: number;
 
-  static fromChallenge(challenge: RegistrationChallenge): ConfirmationRequiredResponseDto {
+  static fromConfirmation(confirmation: EmailConfirmation): ConfirmationRequiredResponseDto {
     const dto = new ConfirmationRequiredResponseDto();
     dto.confirmationRequired = true;
-    dto.method = challenge.method;
-    dto.attemptId = challenge.id;
-    dto.expiresInSeconds = CHALLENGE_TTL_SECONDS;
+    dto.method = confirmation.method;
+    dto.attemptId = confirmation.id;
+    dto.expiresInSeconds = CONFIRMATION_TTL_SECONDS;
     dto.resendAfterSeconds = RESEND_COOLDOWN_SECONDS;
     return dto;
   }

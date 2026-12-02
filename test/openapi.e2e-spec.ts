@@ -42,6 +42,20 @@ describe('OpenAPI (e2e)', () => {
     ]);
   });
 
+  it('describes POST /auth/register/resend with its response codes and Retry-After', () => {
+    const responses = doc.paths['/auth/register/resend'].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '429', '503']);
+    expect(Object.keys(responses['429'].headers ?? {}).sort()).toEqual([
+      'Retry-After',
+      'Retry-After-resend',
+    ]);
+    expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
+  });
+
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
       'email',

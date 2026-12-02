@@ -22,14 +22,14 @@ export interface ConfirmationRequired {
   resendAfterSeconds: number;
 }
 
-export interface ChallengeRow {
+export interface ConfirmationRow {
   id: string;
   method: string;
   secret_hash: string;
   attempts: number;
   expires_at: Date;
   last_sent_at: Date | null;
-  consumed_at: Date | null;
+  used_at: Date | null;
 }
 
 /** RegistrationSettings without `readonly`: only tests change settings at runtime. */
@@ -51,7 +51,7 @@ export async function startApp(method: ConfirmationMethod) {
       { provide: RegistrationSettings, useValue: settings },
     ],
   });
-  await truncateTables(app, 'registration_challenges', 'users');
+  await truncateTables(app, 'email_confirmations', 'users');
   return { app, mail, settings };
 }
 
@@ -60,6 +60,9 @@ export const register = (app: NestFastifyApplication, body: object = valid) =>
 
 export const confirm = (app: NestFastifyApplication, body: object) =>
   app.inject({ method: 'POST', url: '/auth/register/confirm', payload: body });
+
+export const resend = (app: NestFastifyApplication, email: string = valid.email) =>
+  app.inject({ method: 'POST', url: '/auth/register/resend', payload: { email } });
 
 export const query = <T>(app: NestFastifyApplication, sql: string, params: unknown[] = []) =>
   app.get(DataSource).query<T[]>(sql, params);
@@ -71,5 +74,5 @@ export const userStatus = async (app: NestFastifyApplication): Promise<string | 
   return row?.status;
 };
 
-export const challengeRows = (app: NestFastifyApplication) =>
-  query<ChallengeRow>(app, 'SELECT * FROM registration_challenges');
+export const confirmationRows = (app: NestFastifyApplication) =>
+  query<ConfirmationRow>(app, 'SELECT * FROM email_confirmations');

@@ -6,7 +6,7 @@ import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-met
 
 import { FakeMailService } from './fake-mail.service';
 import {
-  challengeRows,
+  confirmationRows,
   confirm,
   ConfirmationRequired,
   MutableRegistrationSettings,
@@ -50,8 +50,8 @@ describe('POST /auth/register/confirm with a code (e2e)', () => {
       status: 'active',
     });
     expect(await userStatus(app)).toBe('active');
-    const [row] = await challengeRows(app);
-    expect(row.consumed_at).not.toBeNull();
+    const [row] = await confirmationRows(app);
+    expect(row.used_at).not.toBeNull();
   });
 
   it('400 for a wrong code; the failure is counted', async () => {
@@ -59,7 +59,7 @@ describe('POST /auth/register/confirm with a code (e2e)', () => {
 
     expect(res.statusCode).toBe(400);
     expect(await userStatus(app)).toBe('pending');
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
     expect(row.attempts).toBe(1);
   });
 
@@ -89,17 +89,17 @@ describe('POST /auth/register/confirm with a code (e2e)', () => {
 
     const statuses = responses.map((r) => r.statusCode).sort();
     expect(statuses).toEqual([400, 400, 400, 400, 400, 429, 429, 429, 429, 429]);
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
     expect(row.attempts).toBe(5);
   });
 
   it('400 for an expired attempt, and the counter does not grow', async () => {
-    await query(app, `UPDATE registration_challenges SET expires_at = now() - interval '1 second'`);
+    await query(app, `UPDATE email_confirmations SET expires_at = now() - interval '1 second'`);
 
     const res = await confirmWith(code);
 
     expect(res.statusCode).toBe(400);
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
     expect(row.attempts).toBe(0);
   });
 
@@ -171,7 +171,7 @@ describe('POST /auth/register/confirm with a magic link (e2e)', () => {
   });
 
   it('400 for a code sent to a magic-link attempt (the attempt keeps its method)', async () => {
-    const [row] = await challengeRows(app);
+    const [row] = await confirmationRows(app);
 
     const res = await confirm(app, { attemptId: row.id, code: '123456' });
 

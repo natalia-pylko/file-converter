@@ -1,10 +1,11 @@
 import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
-import { FastifyRequest } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
 
 import { LogEvent } from '@/core/logging/log-event';
 
 import { pathOf } from './request-logging';
+import { RetryAfterException } from './retry-after.exception';
 
 /**
  * Global filter: logs every failed request, then lets Nest build the usual error response.
@@ -18,7 +19,12 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     if (host.getType() === 'http') {
-      this.log(exception, host.switchToHttp().getRequest<FastifyRequest>());
+      const http = host.switchToHttp();
+      this.log(exception, http.getRequest<FastifyRequest>());
+      if (exception instanceof RetryAfterException) {
+        // Headers set before super.catch stay on the reply it sends.
+        http.getResponse<FastifyReply>().header('Retry-After', exception.retryAfterSeconds);
+      }
     }
 
     super.catch(exception, host);

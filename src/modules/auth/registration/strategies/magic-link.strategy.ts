@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { MailMessage } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
-import { CHALLENGE_TTL_SECONDS } from '@/modules/auth/registration/registration-challenges.service';
+import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/registration/email-confirmations.service';
 import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
 import { ConfirmationStrategy } from './confirmation.strategy';
@@ -30,7 +30,7 @@ export class MagicLinkStrategy extends ConfirmationStrategy {
    */
   buildEmail(to: string, token: string): MailMessage {
     const link = `${this.settings.confirmUrl}#token=${token}`;
-    const minutes = CHALLENGE_TTL_SECONDS / 60;
+    const minutes = CONFIRMATION_TTL_SECONDS / 60;
     return {
       to,
       subject: 'Confirm your email',
