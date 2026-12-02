@@ -35,16 +35,20 @@ describe('HttpExceptionFilter', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('logs a 4xx as a warning with validation messages and without the query string', () => {
-    const exception = new BadRequestException(['email must be an email', 'password too short']);
+    const exception = new BadRequestException([
+      'email must be a valid email address',
+      'password too short',
+    ]);
 
     filter.catch(exception, host);
 
     expect(warn).toHaveBeenCalledWith({
-      message: 'POST /auth/register -> 400: email must be an email; password too short reqId=req-1',
+      message:
+        'POST /auth/register -> 400: email must be a valid email address; password too short reqId=req-1',
       method: 'POST',
       path: '/auth/register',
       status: 400,
-      reason: 'email must be an email; password too short',
+      reason: 'email must be a valid email address; password too short',
       requestId: 'req-1',
     });
     expect(baseCatch).toHaveBeenCalledWith(exception, host);

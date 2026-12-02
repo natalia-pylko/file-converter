@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Res,
+} from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -13,21 +21,41 @@ import {
   ApiTooManyRequestsResponse,
   getSchemaPath,
 } from '@nestjs/swagger';
+import { ThrottlerException } from '@nestjs/throttler';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply } from 'fastify';
 
-import { ErrorResponseDto } from '@/core/http/error-response.dto';
+import { ErrorResponseDto, errorExample } from '@/core/http/error-response.dto';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
+import { PASSWORD_DIGIT_MESSAGE } from '@/modules/auth/password/password-policy.decorator';
+import { EmailTakenException } from '@/modules/users/users.exceptions';
 
 import type { ConfirmBody } from './dto/confirm-body.pipe';
 import { ConfirmBodyPipe } from './dto/confirm-body.pipe';
 import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
-import { ConfirmOtpDto } from './dto/confirm-otp.dto';
+import { ConfirmOtpDto, INVALID_CODE_MESSAGE } from './dto/confirm-otp.dto';
 import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
-import { RegisterDto } from './dto/register.dto';
+import { INVALID_EMAIL_MESSAGE, RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { ResendDto } from './dto/resend.dto';
+import {
+  ConfirmationAttemptsExhaustedException,
+  ConfirmationEmailNotSentException,
+  InvalidConfirmationException,
+  NoPendingConfirmationException,
+  ResendCooldownException,
+} from './email-confirmation.exceptions';
 import { RegistrationService } from './registration.service';
+
+/**
+ * Error examples for Swagger, built from the same exception classes and messages the code throws.
+ * Validation lists (400) come from ValidationPipe, so only their messages are shared.
+ */
+const LETTER_NOT_SENT = errorExample(new ConfirmationEmailNotSentException());
+const RATE_LIMITED = {
+  summary: 'Per-IP rate limit',
+  value: errorExample(new ThrottlerException()),
+};
 
 @ApiTags('auth')
 @ApiExtraModels(ConfirmOtpDto, ConfirmMagicLinkDto)
@@ -60,15 +88,22 @@ export class RegistrationController {
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'Invalid email or password policy',
+    example: errorExample(new BadRequestException([INVALID_EMAIL_MESSAGE, PASSWORD_DIGIT_MESSAGE])),
   })
   @ApiConflictResponse({
     type: ErrorResponseDto,
     description: 'Email is already registered (pending accounts included)',
+    example: errorExample(new EmailTakenException()),
   })
-  @ApiTooManyRequestsResponse({ type: ErrorResponseDto, description: 'Rate limit exceeded' })
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description: 'Rate limit exceeded',
+    example: RATE_LIMITED.value,
+  })
   @ApiServiceUnavailableResponse({
     type: ErrorResponseDto,
     description: 'Letter not sent; the pending account stays — use resend, not register',
+    example: LETTER_NOT_SENT,
   })
   async register(
     @Body() dto: RegisterDto,
@@ -112,10 +147,27 @@ export class RegistrationController {
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'Malformed body, or the code/token is wrong, expired, already used or unknown',
+    examples: {
+      validation: {
+        summary: 'Malformed body',
+        value: errorExample(new BadRequestException([INVALID_CODE_MESSAGE])),
+      },
+      invalid: {
+        summary: 'Wrong, expired, used or unknown code/token',
+        value: errorExample(new InvalidConfirmationException()),
+      },
+    },
   })
   @ApiTooManyRequestsResponse({
     type: ErrorResponseDto,
     description: 'Too many wrong codes for this attempt (use resend), or rate limit exceeded',
+    examples: {
+      attemptsExhausted: {
+        summary: '5 wrong codes: request a new one via resend',
+        value: errorExample(new ConfirmationAttemptsExhaustedException()),
+      },
+      rateLimited: RATE_LIMITED,
+    },
   })
   confirm(@Body(ConfirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {
     return this.registrationService.confirm(body);
@@ -139,10 +191,27 @@ export class RegistrationController {
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'Invalid email, or no pending confirmation for it (unknown or already active)',
+    examples: {
+      validation: {
+        summary: 'Invalid email',
+        value: errorExample(new BadRequestException([INVALID_EMAIL_MESSAGE])),
+      },
+      notPending: {
+        summary: 'Unknown or already active email (same answer for both)',
+        value: errorExample(new NoPendingConfirmationException()),
+      },
+    },
   })
   @ApiTooManyRequestsResponse({
     type: ErrorResponseDto,
     description: 'Less than 60 s since the last letter for this email, or the per-IP rate limit',
+    examples: {
+      cooldown: {
+        summary: 'Once a minute per email (see Retry-After)',
+        value: errorExample(new ResendCooldownException()),
+      },
+      rateLimited: RATE_LIMITED,
+    },
     headers: {
       'Retry-After': {
         description: 'Seconds until resend is allowed for this email (60 s cooldown)',
@@ -157,6 +226,7 @@ export class RegistrationController {
   @ApiServiceUnavailableResponse({
     type: ErrorResponseDto,
     description: 'Letter not sent; resend can be retried at once',
+    example: LETTER_NOT_SENT,
   })
   resend(@Body() dto: ResendDto): Promise<ConfirmationRequiredResponseDto> {
     return this.registrationService.resend(dto);

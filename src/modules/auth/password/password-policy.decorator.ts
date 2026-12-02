@@ -5,6 +5,8 @@ import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 export const PASSWORD_MIN_LENGTH = 8;
 /** Upper bound rejects huge inputs before the (deliberately slow) hashing. */
 export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_LETTER_MESSAGE = 'password must contain at least one letter';
+export const PASSWORD_DIGIT_MESSAGE = 'password must contain at least one digit';
 
 /**
  * Password policy from the course: 8+ chars, at least one letter of any alphabet and one digit.
@@ -22,6 +24,6 @@ export const PasswordPolicy = (): PropertyDecorator =>
     IsString(),
     MinLength(PASSWORD_MIN_LENGTH),
     MaxLength(PASSWORD_MAX_LENGTH),
-    Matches(/\p{L}/u, { message: 'password must contain at least one letter' }),
-    Matches(/\d/, { message: 'password must contain at least one digit' }),
+    Matches(/\p{L}/u, { message: PASSWORD_LETTER_MESSAGE }),
+    Matches(/\d/, { message: PASSWORD_DIGIT_MESSAGE }),
   );

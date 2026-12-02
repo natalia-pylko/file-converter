@@ -1,10 +1,11 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
+import { EmailTakenException } from './users.exceptions';
 import { UserStatus } from './user-status.enum';
 
 export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
@@ -23,7 +24,7 @@ export class UsersService {
       return await this.users.save(this.users.create(data));
     } catch (error) {
       if (isUniqueViolation(error, USERS_EMAIL_UNIQUE)) {
-        throw new ConflictException('Email is already registered');
+        throw new EmailTakenException();
       }
       throw error;
     }

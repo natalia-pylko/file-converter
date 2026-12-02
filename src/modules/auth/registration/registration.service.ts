@@ -1,14 +1,6 @@
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
-import { RetryAfterException } from '@/core/http/retry-after.exception';
 import { MailService } from '@/core/mail/mail.service';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { User } from '@/modules/users/user.entity';
@@ -28,6 +20,13 @@ import {
   EmailConfirmationsService,
   secondsUntilResend,
 } from './email-confirmations.service';
+import {
+  ConfirmationAttemptsExhaustedException,
+  ConfirmationEmailNotSentException,
+  InvalidConfirmationException,
+  NoPendingConfirmationException,
+  ResendCooldownException,
+} from './email-confirmation.exceptions';
 import { RegistrationSettings } from './registration-settings';
 import { ConfirmationStrategy } from './strategies/confirmation.strategy';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';
@@ -126,17 +125,14 @@ export class RegistrationService {
           attemptId: outcome.attemptId,
           reason: 'exhausted',
         });
-        throw new HttpException(
-          'Too many invalid attempts, request a new code',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+        throw new ConfirmationAttemptsExhaustedException();
       case 'invalid':
         this.logger.warn({
           message: `Confirmation rejected: ${outcome.reason}`,
           attemptId: outcome.attemptId,
           reason: outcome.reason,
         });
-        throw new BadRequestException('Invalid or expired confirmation');
+        throw new InvalidConfirmationException();
     }
   }
 
@@ -219,7 +215,7 @@ export class RegistrationService {
         userId: user?.id,
         reason: user ? 'not_pending' : 'unknown_email',
       });
-      throw new BadRequestException('No pending confirmation for this email');
+      throw new NoPendingConfirmationException();
     }
 
     // After the lock, as in confirm.
@@ -232,7 +228,7 @@ export class RegistrationService {
         attemptId: confirmation.id,
         reason: 'cooldown',
       });
-      throw new RetryAfterException('A new letter can be sent once a minute', waitSeconds);
+      throw new ResendCooldownException(waitSeconds);
     }
 
     const strategy = this.strategies[confirmation.method];
@@ -291,7 +287,7 @@ export class RegistrationService {
         errorCode: errorCodeOf(error),
       });
       await this.resetCooldown(confirmation, fields);
-      throw new ServiceUnavailableException('Confirmation email could not be sent');
+      throw new ConfirmationEmailNotSentException();
     }
 
     this.logger.log({ message: `Confirmation sent: userId=${user.id}`, ...fields });

@@ -33,4 +33,10 @@ describe('ResendDto', () => {
 
     expect(errors.length).toBeGreaterThan(0);
   });
+
+  it('inherits the IsEmail message from RegisterDto', async () => {
+    const { errors } = await parse({ email: 'user' });
+
+    expect(errors).toEqual(['email must be a valid email address']);
+  });
 });

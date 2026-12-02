@@ -56,6 +56,34 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
+  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend'])(
+    '%s: every error response has its own example with the matching statusCode',
+    (path) => {
+      type Example = { statusCode: number; message: unknown; error?: string };
+      type Content = { example?: Example; examples?: Record<string, { value: Example }> };
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { content: Record<string, Content> }
+      >;
+
+      const errors = Object.entries(responses).filter(([status]) => Number(status) >= 400);
+      expect(errors.length).toBeGreaterThan(0);
+      for (const [status, response] of errors) {
+        const { example, examples } = response.content['application/json'];
+        const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+
+        expect(values.length).toBeGreaterThan(0);
+        for (const value of values) {
+          expect(value.statusCode).toBe(Number(status));
+          // Every 429 here is thrown with a plain string: Nest sends no `error` field.
+          if (status === '429') {
+            expect(value).not.toHaveProperty('error');
+          }
+        }
+      }
+    },
+  );
+
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
       'email',

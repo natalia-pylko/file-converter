@@ -39,6 +39,12 @@ describe('RegisterDto', () => {
     ])('is rejected when %s', async (_case, email) => {
       expect((await check({ ...valid, email })).failed).toEqual(['email']);
     });
+
+    it('says "valid email address", not the default "must be an email"', async () => {
+      const errors = await validate(plainToInstance(RegisterDto, { ...valid, email: 'user' }));
+
+      expect(errors[0].constraints).toEqual({ isEmail: 'email must be a valid email address' });
+    });
   });
 
   describe('password', () => {
