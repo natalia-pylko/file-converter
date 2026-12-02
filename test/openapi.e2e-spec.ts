@@ -28,6 +28,20 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(responses).sort()).toEqual(['201', '202', '400', '409', '429', '503']);
   });
 
+  it('describes POST /auth/register/confirm: both body shapes and its response codes', () => {
+    const operation = doc.paths['/auth/register/confirm'].post as {
+      responses: Record<string, unknown>;
+      requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
+    };
+
+    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429']);
+    const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
+    expect(refs).toEqual([
+      '#/components/schemas/ConfirmOtpDto',
+      '#/components/schemas/ConfirmMagicLinkDto',
+    ]);
+  });
+
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
       'email',

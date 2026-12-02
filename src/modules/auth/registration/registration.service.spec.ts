@@ -1,4 +1,11 @@
-import { ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { MailService } from '@/core/mail/mail.service';
@@ -9,6 +16,7 @@ import { UsersService } from '@/modules/users/users.service';
 
 import { ConfirmationMethod } from './confirmation-method.enum';
 import { ConfirmationSecretService } from './confirmation-secret.service';
+import type { ConfirmBody } from './dto/confirm-body.pipe';
 import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { RegistrationChallenge } from './registration-challenge.entity';
@@ -37,10 +45,17 @@ describe('RegistrationService', () => {
     method: ConfirmationMethod.Otp,
   } as RegistrationChallenge;
 
-  const usersService = { create: jest.fn() };
+  const usersService = { create: jest.fn(), activate: jest.fn() };
   const passwordService = { hash: jest.fn() };
-  const challengesService = { create: jest.fn(), releaseSendSlot: jest.fn() };
-  const secrets = { hash: jest.fn() };
+  const challengesService = {
+    create: jest.fn(),
+    releaseSendSlot: jest.fn(),
+    findByIdForUpdate: jest.fn(),
+    findByHashForUpdate: jest.fn(),
+    recordFailure: jest.fn(),
+    consume: jest.fn(),
+  };
+  const secrets = { hash: jest.fn(), matches: jest.fn() };
   const mail = { send: jest.fn() };
   const settings = { confirmationEnabled: false, method: ConfirmationMethod.Otp };
   const letter = { to: dto.email, subject: 'Code', text: 'Your code: 123456' };
@@ -222,6 +237,178 @@ describe('RegistrationService', () => {
       expect(logged).not.toContain('123456');
       expect(logged).not.toContain(dto.email);
       expect(logged).not.toContain(dto.password);
+    });
+  });
+
+  describe('confirm', () => {
+    const now = Date.now();
+    const otpBody = { attemptId: 'attempt-1', code: '123456' };
+    const linkBody = { token: 'token-43-chars' };
+    const activeUser = { ...user, status: UserStatus.Active } as User;
+
+    /** A pending OTP attempt; override fields per case. */
+    const attempt = (fields: Partial<RegistrationChallenge> = {}): RegistrationChallenge =>
+      ({
+        id: 'attempt-1',
+        userId: user.id,
+        method: ConfirmationMethod.Otp,
+        secretHash: 'stored-hmac',
+        attempts: 0,
+        expiresAt: new Date(now + 60_000),
+        consumedAt: null,
+        ...fields,
+      }) as RegistrationChallenge;
+
+    beforeEach(() => {
+      challengesService.findByIdForUpdate.mockResolvedValue(attempt());
+      secrets.matches.mockReturnValue(true);
+      usersService.activate.mockResolvedValue(activeUser);
+    });
+
+    const expectInvalid = async (body: ConfirmBody = otpBody): Promise<void> => {
+      await expect(service.confirm(body)).rejects.toBeInstanceOf(BadRequestException);
+      expect(challengesService.consume).not.toHaveBeenCalled();
+      expect(usersService.activate).not.toHaveBeenCalled();
+    };
+
+    it('right code: consumes the attempt, activates the user, returns id/email/status', async () => {
+      const result = await service.confirm(otpBody);
+
+      expect(challengesService.findByIdForUpdate).toHaveBeenCalledWith('attempt-1');
+      expect(secrets.matches).toHaveBeenCalledWith('123456', 'stored-hmac');
+      expect(challengesService.consume).toHaveBeenCalledWith('attempt-1', expect.any(Date));
+      expect(usersService.activate).toHaveBeenCalledWith(user.id);
+      expect(result).toBeInstanceOf(RegisterResponseDto);
+      expect(result).toEqual({ id: user.id, email: dto.email, status: 'active' });
+    });
+
+    it('magic link: looks the attempt up by the HMAC of the token', async () => {
+      challengesService.findByHashForUpdate.mockResolvedValue(
+        attempt({ method: ConfirmationMethod.MagicLink }),
+      );
+
+      await service.confirm(linkBody);
+
+      expect(secrets.hash).toHaveBeenCalledWith('token-43-chars');
+      expect(challengesService.findByHashForUpdate).toHaveBeenCalledWith('hmac-of-secret');
+      expect(challengesService.findByIdForUpdate).not.toHaveBeenCalled();
+      expect(usersService.activate).toHaveBeenCalledWith(user.id);
+    });
+
+    it('unknown attempt or token → 400', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(null);
+      challengesService.findByHashForUpdate.mockResolvedValue(null);
+
+      await expectInvalid(otpBody);
+      await expectInvalid(linkBody);
+
+      // OTP: the client's attemptId is logged; link: no id and never the token.
+      expect(warn).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ reason: 'not_found', attemptId: 'attempt-1' }),
+      );
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ reason: 'not_found', attemptId: undefined }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(linkBody.token);
+    });
+
+    it('already used attempt → 400 (a token works once)', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(attempt({ consumedAt: new Date() }));
+
+      await expectInvalid();
+    });
+
+    it('a code for a magic-link attempt → 400 (the method stored in the attempt decides)', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(
+        attempt({ method: ConfirmationMethod.MagicLink }),
+      );
+
+      await expectInvalid();
+    });
+
+    it('expired → 400 and the counter does not grow', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(
+        attempt({ expiresAt: new Date(now - 1) }),
+      );
+
+      await expectInvalid();
+      expect(challengesService.recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('expiry is checked with the time after the row lock, not the arrival time', async () => {
+      jest.useFakeTimers({ now });
+      try {
+        const expiresAt = new Date(now + 1_000);
+        // The lock is granted only after the attempt has expired (a parallel confirm held it).
+        challengesService.findByIdForUpdate.mockImplementation(() => {
+          jest.setSystemTime(expiresAt.getTime() + 1);
+          return Promise.resolve(attempt({ expiresAt }));
+        });
+
+        await expectInvalid();
+        expect(warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'expired' }));
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('wrong code → counts the failure, 400', async () => {
+      secrets.matches.mockReturnValue(false);
+
+      await expectInvalid();
+      expect(challengesService.recordFailure).toHaveBeenCalledWith('attempt-1');
+    });
+
+    it('the 5th entry may still be right (4 failures so far)', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(attempt({ attempts: 4 }));
+
+      await expect(service.confirm(otpBody)).resolves.toMatchObject({ status: 'active' });
+    });
+
+    it('the 5th wrong entry is an ordinary 400 that uses up the attempt', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(attempt({ attempts: 4 }));
+      secrets.matches.mockReturnValue(false);
+
+      await expectInvalid();
+      expect(challengesService.recordFailure).toHaveBeenCalledWith('attempt-1');
+    });
+
+    it('after 5 wrong entries even the right code → 429, nothing is counted', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(attempt({ attempts: 5 }));
+
+      const error = await service.confirm(otpBody).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+      expect(secrets.matches).not.toHaveBeenCalled();
+      expect(challengesService.recordFailure).not.toHaveBeenCalled();
+      expect(usersService.activate).not.toHaveBeenCalled();
+    });
+
+    it('a used attempt stays 400 even with 5 failures (used wins over exhausted)', async () => {
+      challengesService.findByIdForUpdate.mockResolvedValue(
+        attempt({ attempts: 5, consumedAt: new Date() }),
+      );
+
+      await expectInvalid();
+    });
+
+    it('logs the outcome with ids and reason only, never the code or token', async () => {
+      secrets.matches.mockReturnValueOnce(false);
+      await service.confirm(otpBody).catch(() => undefined);
+      await service.confirm(otpBody);
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ attemptId: 'attempt-1', reason: 'wrong_code' }),
+      );
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: user.id, attemptId: 'attempt-1' }),
+      );
+      const logged = JSON.stringify([log.mock.calls, warn.mock.calls]);
+      expect(logged).not.toContain('123456');
+      expect(logged).not.toContain(dto.email);
     });
   });
 });

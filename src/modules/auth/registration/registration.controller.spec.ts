@@ -12,7 +12,7 @@ import { RegistrationService } from './registration.service';
 describe('RegistrationController', () => {
   let controller: RegistrationController;
 
-  const registrationService = { register: jest.fn() };
+  const registrationService = { register: jest.fn(), confirm: jest.fn() };
   const reply = { status: jest.fn() };
   const dto = { email: 'user@example.com', password: 'Secret123' };
 
@@ -54,5 +54,14 @@ describe('RegistrationController', () => {
 
     await expect(call()).resolves.toBe(response);
     expect(reply.status).toHaveBeenCalledWith(202);
+  });
+
+  it('confirm passes the parsed body to RegistrationService and returns its result', async () => {
+    const body = { attemptId: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70', code: '004217' };
+    const response = { id: 'uuid-1', email: dto.email, status: UserStatus.Active };
+    registrationService.confirm.mockResolvedValue(response);
+
+    await expect(controller.confirm(body)).resolves.toBe(response);
+    expect(registrationService.confirm).toHaveBeenCalledWith(body);
   });
 });

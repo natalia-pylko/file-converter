@@ -17,6 +17,7 @@ describe('UsersService', () => {
     save: jest.fn(),
     findOneBy: jest.fn(),
     update: jest.fn(),
+    findOneByOrFail: jest.fn(),
   };
 
   const data: CreateUserData = {
@@ -77,15 +78,18 @@ describe('UsersService', () => {
   });
 
   describe('activate', () => {
-    it('sets status active for the given id only', async () => {
+    it('sets status active for the given id only and returns the updated user', async () => {
+      const active = { ...data, id: 'uuid-1', status: UserStatus.Active } as User;
       repository.update.mockResolvedValue({ affected: 1 });
+      repository.findOneByOrFail.mockResolvedValue(active);
 
-      await service.activate('uuid-1');
+      await expect(service.activate('uuid-1')).resolves.toBe(active);
 
       expect(repository.update).toHaveBeenCalledWith(
         { id: 'uuid-1' },
         { status: UserStatus.Active },
       );
+      expect(repository.findOneByOrFail).toHaveBeenCalledWith({ id: 'uuid-1' });
     });
   });
 });

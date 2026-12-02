@@ -34,8 +34,9 @@ export class UsersService {
     return this.users.findOneBy({ email });
   }
 
-  /** Pending → active after a successful confirmation. Runs inside the caller's transaction. */
-  async activate(id: string): Promise<void> {
+  /** Pending → active. Runs inside the caller's transaction. */
+  async activate(id: string): Promise<User> {
     await this.users.update({ id }, { status: UserStatus.Active });
+    return this.users.findOneByOrFail({ id });
   }
 }

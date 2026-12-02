@@ -1,70 +1,18 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { DataSource } from 'typeorm';
 
-import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
 import { RegistrationChallengesService } from '@/modules/auth/registration/registration-challenges.service';
-import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
-import { createTestApp } from './create-test-app';
-import { truncateTables } from './db-utils';
 import { FakeMailService } from './fake-mail.service';
-
-const CONFIRM_URL = 'http://localhost:5174/confirm-email';
-const valid = { email: 'user@example.com', password: 'Secret123' };
-
-interface ConfirmationRequired {
-  confirmationRequired: true;
-  method: string;
-  attemptId: string;
-  expiresInSeconds: number;
-  resendAfterSeconds: number;
-}
-
-interface ChallengeRow {
-  id: string;
-  method: string;
-  secret_hash: string;
-  attempts: number;
-  expires_at: Date;
-  last_sent_at: Date | null;
-  consumed_at: Date | null;
-}
-
-/** Registration with confirmation turned on, for one method. */
-async function startApp(method: ConfirmationMethod) {
-  const mail = new FakeMailService();
-  const settings: RegistrationSettings = {
-    confirmationEnabled: true,
-    method,
-    confirmUrl: CONFIRM_URL,
-  };
-  const app = await createTestApp({
-    overrides: [
-      { provide: MailService, useValue: mail },
-      { provide: RegistrationSettings, useValue: settings },
-    ],
-  });
-  await truncateTables(app, 'registration_challenges', 'users');
-  return { app, mail };
-}
-
-const register = (app: NestFastifyApplication, body: object = valid) =>
-  app.inject({ method: 'POST', url: '/auth/register', payload: body });
-
-const query = <T>(app: NestFastifyApplication, sql: string, params: unknown[] = []) =>
-  app.get(DataSource).query<T[]>(sql, params);
-
-const userStatus = async (app: NestFastifyApplication): Promise<string | undefined> => {
-  const [row] = await query<{ status: string }>(app, 'SELECT status FROM users WHERE email = $1', [
-    valid.email,
-  ]);
-  return row?.status;
-};
-
-const challengeRows = (app: NestFastifyApplication) =>
-  query<ChallengeRow>(app, 'SELECT * FROM registration_challenges');
+import {
+  challengeRows,
+  ConfirmationRequired,
+  register,
+  startApp,
+  userStatus,
+  valid,
+} from './registration-test-kit';
 
 describe.each([
   [ConfirmationMethod.Otp, (mail: FakeMailService) => mail.lastOtp()],

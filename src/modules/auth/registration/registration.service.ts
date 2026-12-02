@@ -1,4 +1,11 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
 import { MailService } from '@/core/mail/mail.service';
@@ -9,15 +16,25 @@ import { UsersService } from '@/modules/users/users.service';
 
 import { ConfirmationMethod } from './confirmation-method.enum';
 import { ConfirmationSecretService } from './confirmation-secret.service';
+import type { ConfirmBody } from './dto/confirm-body.pipe';
 import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { RegistrationChallenge } from './registration-challenge.entity';
-import { RegistrationChallengesService } from './registration-challenges.service';
+import { MAX_ATTEMPTS, RegistrationChallengesService } from './registration-challenges.service';
 import { RegistrationSettings } from './registration-settings';
 import { ConfirmationStrategy } from './strategies/confirmation.strategy';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';
 import { OtpStrategy } from './strategies/otp.strategy';
+
+/** For the log only: the client always gets one generic 400. */
+type InvalidReason = 'not_found' | 'consumed' | 'method_mismatch' | 'expired' | 'wrong_code';
+
+/** Returned, not thrown: a throw inside @Transactional would roll back `attempts + 1`. */
+type ConfirmOutcome =
+  | { kind: 'confirmed'; user: User; challenge: RegistrationChallenge }
+  | { kind: 'invalid'; reason: InvalidReason; attemptId?: string }
+  | { kind: 'exhausted'; attemptId: string };
 
 /**
  * Registration scenario. Confirmation off → active user, 201. On → pending user + attempt
@@ -80,6 +97,83 @@ export class RegistrationService {
     await this.sendOrRelease(user, challenge, secret, strategy);
 
     return ConfirmationRequiredResponseDto.fromChallenge(challenge);
+  }
+
+  /** Ignores the confirmation flag: an already issued attempt can always be finished. */
+  async confirm(body: ConfirmBody): Promise<RegisterResponseDto> {
+    const outcome = await this.confirmInTransaction(body);
+
+    switch (outcome.kind) {
+      case 'confirmed': {
+        const { user, challenge } = outcome;
+        this.logger.log({
+          message: `Registration confirmed: userId=${user.id}`,
+          userId: user.id,
+          attemptId: challenge.id,
+          method: challenge.method,
+        });
+        return RegisterResponseDto.fromUser(user);
+      }
+      case 'exhausted':
+        this.logger.warn({
+          message: `Confirmation rejected: attempts exhausted, attemptId=${outcome.attemptId}`,
+          attemptId: outcome.attemptId,
+          reason: 'exhausted',
+        });
+        throw new HttpException(
+          'Too many invalid attempts, request a new code',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      case 'invalid':
+        this.logger.warn({
+          message: `Confirmation rejected: ${outcome.reason}`,
+          attemptId: outcome.attemptId,
+          reason: outcome.reason,
+        });
+        throw new BadRequestException('Invalid or expired confirmation');
+    }
+  }
+
+  /** The check order matters (feature.md, decision 4): e.g. an expired attempt is not counted. */
+  @Transactional()
+  private async confirmInTransaction(body: ConfirmBody): Promise<ConfirmOutcome> {
+    const byLink = 'token' in body;
+    const challenge = byLink
+      ? await this.challengesService.findByHashForUpdate(this.secrets.hash(body.token))
+      : await this.challengesService.findByIdForUpdate(body.attemptId);
+    // After the lock: a request that waited for it must not use its arrival time.
+    const now = new Date();
+
+    if (!challenge) {
+      // attemptId is not a secret (logged to link probes); a link token is never logged.
+      return {
+        kind: 'invalid',
+        reason: 'not_found',
+        attemptId: byLink ? undefined : body.attemptId,
+      };
+    }
+    const attemptId = challenge.id;
+    if (challenge.consumedAt) {
+      return { kind: 'invalid', reason: 'consumed', attemptId };
+    }
+    if (challenge.method !== (byLink ? ConfirmationMethod.MagicLink : ConfirmationMethod.Otp)) {
+      return { kind: 'invalid', reason: 'method_mismatch', attemptId };
+    }
+    if (challenge.attempts >= MAX_ATTEMPTS) {
+      return { kind: 'exhausted', attemptId };
+    }
+    if (challenge.expiresAt <= now) {
+      return { kind: 'invalid', reason: 'expired', attemptId };
+    }
+    // A link was found by its hash, so it matches; a code is compared in constant time.
+    if (!byLink && !this.secrets.matches(body.code, challenge.secretHash)) {
+      await this.challengesService.recordFailure(attemptId);
+      return { kind: 'invalid', reason: 'wrong_code', attemptId };
+    }
+
+    await this.challengesService.consume(attemptId, now);
+    const user = await this.usersService.activate(challenge.userId);
+    return { kind: 'confirmed', user, challenge };
   }
 
   /**

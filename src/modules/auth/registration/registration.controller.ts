@@ -2,12 +2,16 @@ import { Body, Controller, HttpCode, HttpStatus, Post, Res } from '@nestjs/commo
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiExtraModels,
+  ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply } from 'fastify';
@@ -15,12 +19,17 @@ import type { FastifyReply } from 'fastify';
 import { ErrorResponseDto } from '@/core/http/error-response.dto';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 
+import type { ConfirmBody } from './dto/confirm-body.pipe';
+import { ConfirmBodyPipe } from './dto/confirm-body.pipe';
+import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
+import { ConfirmOtpDto } from './dto/confirm-otp.dto';
 import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { RegistrationService } from './registration.service';
 
 @ApiTags('auth')
+@ApiExtraModels(ConfirmOtpDto, ConfirmMagicLinkDto)
 @Controller('auth/register')
 export class RegistrationController {
   constructor(private readonly registrationService: RegistrationService) {}
@@ -70,5 +79,44 @@ export class RegistrationController {
       reply.status(HttpStatus.ACCEPTED);
     }
     return result;
+  }
+
+  /** Public (guest): no auth guard. */
+  @Post('confirm')
+  @HttpCode(HttpStatus.OK)
+  @UseThrottler(ThrottlerName.Confirm)
+  @ApiOperation({
+    summary: 'Confirm the email of a pending registration',
+    description:
+      'Send either `attemptId` + `code` (OTP) or `token` (magic link: everything after ' +
+      '`#token=` in the link from the letter). Opening the link does not confirm by itself. ' +
+      '5 wrong codes lock the attempt (429); a new code comes only through resend.',
+  })
+  @ApiBody({
+    schema: {
+      oneOf: [{ $ref: getSchemaPath(ConfirmOtpDto) }, { $ref: getSchemaPath(ConfirmMagicLinkDto) }],
+    },
+    examples: {
+      otp: {
+        summary: 'Code (OTP)',
+        value: { attemptId: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70', code: '004217' },
+      },
+      magicLink: {
+        summary: 'Magic link token',
+        value: { token: 'q3Zr1dC0b8yXnV6m2Lk9Pw4sT7aE5hJ0uF1gR2iO3pM' },
+      },
+    },
+  })
+  @ApiOkResponse({ type: RegisterResponseDto, description: 'Email confirmed, user is active' })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'Malformed body, or the code/token is wrong, expired, already used or unknown',
+  })
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description: 'Too many wrong codes for this attempt (use resend), or rate limit exceeded',
+  })
+  confirm(@Body(ConfirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {
+    return this.registrationService.confirm(body);
   }
 }
