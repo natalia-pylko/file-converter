@@ -148,6 +148,17 @@ describe('POST /auth/register/resend with a code (e2e)', () => {
     expect(mail.lastOtp()).toMatch(/^\d{6}$/);
   });
 
+  it('an issued attempt can be resent and confirmed even after the flag is turned off', async () => {
+    settings.confirmationEnabled = false;
+    await endCooldown(app);
+
+    const res = await resend(app);
+
+    expect(res.statusCode).toBe(202);
+    expect(res.json<ConfirmationRequired>().attemptId).toBe(attemptId);
+    expect((await confirmWith(mail.lastOtp())).statusCode).toBe(200);
+  });
+
   it('400 for a malformed email', async () => {
     expect((await resend(app, 'not-an-email')).statusCode).toBe(400);
   });
