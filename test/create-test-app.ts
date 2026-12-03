@@ -13,7 +13,7 @@ export interface ProviderOverride {
 
 /** Builds the full app the same way main.ts does, ready for `app.inject()`. */
 export async function createTestApp(
-  options: { overrides?: ProviderOverride[] } = {},
+  options: { overrides?: ProviderOverride[]; trustProxy?: string } = {},
 ): Promise<NestFastifyApplication> {
   const builder = Test.createTestingModule({ imports: [AppModule] });
   for (const { provide, useValue } of options.overrides ?? []) {
@@ -21,7 +21,9 @@ export async function createTestApp(
   }
   const moduleRef = await builder.compile();
 
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(createFastifyAdapter());
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(
+    createFastifyAdapter({ trustProxy: options.trustProxy }),
+  );
   await configureApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();

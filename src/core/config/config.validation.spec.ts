@@ -94,6 +94,17 @@ describe('configValidationSchema', () => {
     );
   });
 
+  it.each(['', '1', '10.0.0.0/8'])('accepts TRUST_PROXY=%j', (value) => {
+    expect(errorFor({ ...baseEnv, TRUST_PROXY: value })).toBeUndefined();
+  });
+
+  it.each(['true', '0', 'nginx'])(
+    'rejects TRUST_PROXY=%s (trusting every client would let it fake its IP)',
+    (value) => {
+      expect(errorFor({ ...baseEnv, TRUST_PROXY: value })).toContain('TRUST_PROXY');
+    },
+  );
+
   it('accepts empty SMTP credentials (no auth, as with Mailpit)', () => {
     expect(errorFor({ ...baseEnv, SMTP_USER: '', SMTP_PASSWORD: '' })).toBeUndefined();
   });

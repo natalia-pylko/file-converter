@@ -30,6 +30,11 @@ export interface Config {
   THROTTLE_CONFIRM_LIMIT?: number;
 
   /**
+   * Proxies trusted to set X-Forwarded-For
+   */
+  TRUST_PROXY?: string;
+
+  /**
    * Registration confirmation
    */
   REGISTRATION_CONFIRMATION_ENABLED?: boolean;

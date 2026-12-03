@@ -2,6 +2,7 @@ import Joi from 'joi';
 
 import { Config } from './config.types';
 import { isValidCorsOrigins } from './cors-origins';
+import { isValidTrustProxy } from './trust-proxy';
 
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
@@ -38,6 +39,17 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_RESEND_LIMIT: Joi.number().optional().default(5),
   THROTTLE_CONFIRM_TTL: Joi.number().optional().default(60000),
   THROTTLE_CONFIRM_LIMIT: Joi.number().optional().default(20),
+
+  /**
+   * Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
+   */
+  TRUST_PROXY: Joi.string()
+    .allow('')
+    .optional()
+    .default('')
+    .custom((value: string, helpers) =>
+      isValidTrustProxy(value) ? value : helpers.error('any.invalid'),
+    ),
 
   /**
    * Registration confirmation. The secret and URL are required even when confirmation is off,

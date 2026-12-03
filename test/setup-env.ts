@@ -19,6 +19,8 @@ process.env.REGISTRATION_CONFIRM_URL = 'http://localhost:5174/confirm-email';
 process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
+// No proxy, whatever the local .env says; trust-proxy.e2e-spec passes its own value.
+process.env.TRUST_PROXY = '';
 // 10 parallel confirms + their registers must not hit the global limit (default 10).
 process.env.THROTTLE_GLOBAL_LIMIT = '30';
 
