@@ -99,6 +99,12 @@ export class RegistrationController {
     type: ErrorResponseDto,
     description: 'Rate limit exceeded',
     example: RATE_LIMITED.value,
+    headers: {
+      'Retry-After-register': {
+        description: 'Seconds until this IP may call register again (rate limit)',
+        schema: { type: 'integer' },
+      },
+    },
   })
   @ApiServiceUnavailableResponse({
     type: ErrorResponseDto,
@@ -167,6 +173,14 @@ export class RegistrationController {
         value: errorExample(new ConfirmationAttemptsExhaustedException()),
       },
       rateLimited: RATE_LIMITED,
+    },
+    headers: {
+      'Retry-After-confirm': {
+        description:
+          'Rate limit only: seconds until this IP may call confirm again. ' +
+          'Not sent for exhausted attempts — only resend unlocks them',
+        schema: { type: 'integer' },
+      },
     },
   })
   confirm(@Body(ConfirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {

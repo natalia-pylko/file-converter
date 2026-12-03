@@ -56,6 +56,18 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
+  it.each([
+    ['/auth/register', 'Retry-After-register'],
+    ['/auth/register/confirm', 'Retry-After-confirm'],
+  ])('%s: 429 describes the throttler header %s', (path, header) => {
+    const responses = doc.paths[path].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
+  });
+
   it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend'])(
     '%s: every error response has its own example with the matching statusCode',
     (path) => {
