@@ -17,6 +17,8 @@ export interface Config {
    */
   THROTTLE_GLOBAL_TTL?: number;
   THROTTLE_GLOBAL_LIMIT?: number;
+  THROTTLE_REGISTER_TTL?: number;
+  THROTTLE_REGISTER_LIMIT?: number;
 
   /**
    * PostgreSQL database options
