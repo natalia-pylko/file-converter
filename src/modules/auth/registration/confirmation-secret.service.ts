@@ -4,11 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 
-/**
- * Turns a code or token into what is stored in the DB: HMAC-SHA256 with a server key.
- * Deterministic on purpose (unlike argon2 with its random salt): a magic link is looked up by it.
- * Without the key a stolen hash cannot be checked against the 10^6 possible codes.
- */
+/** HMAC, not argon2: deterministic so a link can be looked up; the key stops brute-forcing 10^6 codes. */
 @Injectable()
 export class ConfirmationSecretService {
   private readonly key: string;

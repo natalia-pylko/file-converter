@@ -14,10 +14,7 @@ export enum ThrottlerName {
   Confirm = 'confirm',
 }
 
-/**
- * Turns on extra named rate limits for a handler, on top of the global one.
- * Named limits are opt-in: without this decorator they are skipped.
- */
+/** Opt-in named limits on top of the global one; without this decorator they are skipped. */
 export const UseThrottler = (...names: ThrottlerName[]) => SetMetadata(USE_THROTTLERS, names);
 
 /** `skipIf` for a named throttler: skip unless the handler opted in with @UseThrottler(name). */

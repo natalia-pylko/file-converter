@@ -10,11 +10,7 @@ const IP_OR_CIDR = Joi.string().ip({ version: ['ipv4', 'ipv6'], cidr: 'optional'
 /** `/0` is every address, the same as `true`. */
 const WHOLE_INTERNET = /\/0$/;
 
-/**
- * `TRUST_PROXY` → Fastify `trustProxy`: empty → `false` (no proxy), `1`… → number of proxies,
- * else a comma-separated list of trusted addresses.
- * Never `true`: any client could then fake X-Forwarded-For and bypass rate limits.
- */
+/** Never `true`: any client could then fake X-Forwarded-For and bypass rate limits. */
 export function parseTrustProxy(value?: string): false | number | string[] {
   const trimmed = value?.trim() ?? '';
   if (trimmed === '') {

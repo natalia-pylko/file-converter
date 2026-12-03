@@ -15,11 +15,7 @@ import { ConfirmationMethod } from './confirmation-method.enum';
 
 // Relative imports on purpose: the TypeORM CLI loads entity files without the `@/` alias.
 
-/**
- * One confirmation attempt per user (resend overwrites it, `id` = attemptId stays the same).
- * ManyToOne + explicit UNIQUE instead of OneToOne: OneToOne adds its own unique constraint
- * with a generated `REL_…` name, and constraint names here are fixed on purpose.
- */
+/** One attempt per user. ManyToOne + UNIQUE, not OneToOne: OneToOne generates a `REL_…` constraint name. */
 @Entity('email_confirmations')
 @Unique('uq_email_confirmations_user_id', ['userId'])
 export class EmailConfirmation {
@@ -40,10 +36,7 @@ export class EmailConfirmation {
   @Column({ type: 'enum', enum: ConfirmationMethod, enumName: 'confirmation_method' })
   method: ConfirmationMethod;
 
-  /**
-   * HMAC-SHA256 (hex, 64 chars) of the code or token; the secret itself is never stored.
-   * Not unique: two attempts may get the same 6-digit code. Indexed: a magic link is found by it.
-   */
+  /** Not unique: two attempts may get the same 6-digit code. Indexed: a magic link is found by it. */
   @Index('ix_email_confirmations_secret_hash')
   @Column({ name: 'secret_hash', type: 'varchar', length: 64 })
   secretHash: string;

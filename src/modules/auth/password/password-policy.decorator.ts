@@ -8,11 +8,7 @@ export const PASSWORD_MAX_LENGTH = 128;
 export const PASSWORD_LETTER_MESSAGE = 'password must contain at least one letter';
 export const PASSWORD_DIGIT_MESSAGE = 'password must contain at least one digit';
 
-/**
- * Password policy from the course: 8+ chars, at least one letter of any alphabet and one digit.
- * Surrounding spaces are kept: the password is never trimmed.
- * Also documents the field in OpenAPI, so the description lives next to the rules.
- */
+/** Rules and OpenAPI description in one place. The password is never trimmed. */
 export const PasswordPolicy = (): PropertyDecorator =>
   applyDecorators(
     ApiProperty({

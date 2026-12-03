@@ -7,10 +7,7 @@ import { ConfirmOtpDto } from './confirm-otp.dto';
 
 export type ConfirmBody = ConfirmOtpDto | ConfirmMagicLinkDto;
 
-/**
- * The global ValidationPipe skips a union type (at runtime it is just Object), so this pipe
- * picks the DTO by its fields and validates it with the same options.
- */
+/** The global ValidationPipe skips union types (Object at runtime), so the DTO is picked here. */
 @Injectable()
 export class ConfirmBodyPipe implements PipeTransform<unknown, Promise<ConfirmBody>> {
   async transform(value: unknown): Promise<ConfirmBody> {

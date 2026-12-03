@@ -41,11 +41,6 @@ type ConfirmOutcome =
   | { kind: 'invalid'; reason: InvalidReason; attemptId?: string }
   | { kind: 'exhausted'; attemptId: string };
 
-/**
- * Registration scenario. Confirmation off → active user, 201. On → pending user + attempt
- * in one transaction, then the letter (after COMMIT), 202; letter failed → 503, rows stay.
- * No session/tokens here: login is a separate module.
- */
 @Injectable()
 export class RegistrationService {
   private readonly logger = new Logger(RegistrationService.name);
@@ -136,7 +131,7 @@ export class RegistrationService {
     }
   }
 
-  /** The check order matters (feature.md, decision 4): e.g. an expired attempt is not counted. */
+  /** Check order matters: an expired attempt must not count as a wrong code. */
   @Transactional()
   private async confirmInTransaction(body: ConfirmBody): Promise<ConfirmOutcome> {
     const byLink = 'token' in body;
@@ -188,10 +183,7 @@ export class RegistrationService {
     return ConfirmationRequiredResponseDto.fromConfirmation(confirmation);
   }
 
-  /**
-   * Transactional half of resend: checks the email has a pending attempt and the cooldown passed,
-   * then replaces the secret (old one stops working). Throwing is safe: nothing is written before.
-   */
+  /** Throwing is safe here: nothing is written before the checks pass. */
   @Transactional()
   private async prepareResend(email: string): Promise<{
     user: User;
@@ -241,10 +233,7 @@ export class RegistrationService {
     return { user, confirmation: updated, secret, strategy };
   }
 
-  /**
-   * Both rows or none: a pending user without an attempt would be stuck (409 on register,
-   * nothing to resend). @Transactional wraps the method itself, so `this.` calls go through it too.
-   */
+  /** Both rows or none: a pending user without an attempt could neither register nor resend. */
   @Transactional()
   private async createPendingUserWithConfirmation(
     email: string,
@@ -266,10 +255,7 @@ export class RegistrationService {
     return { user, confirmation };
   }
 
-  /**
-   * Shared by register and resend. If the letter fails, resets the cooldown
-   * (resend works at once) and answers 503. Logs ids only: the SMTP message may contain the address.
-   */
+  /** Logs ids only: the SMTP error message may contain the address. */
   private async sendConfirmationEmail(
     user: User,
     confirmation: EmailConfirmation,
@@ -293,10 +279,7 @@ export class RegistrationService {
     this.logger.log({ message: `Confirmation sent: userId=${user.id}`, ...fields });
   }
 
-  /**
-   * Best effort: if the DB fails here too, the client must still get 503 (not 500),
-   * and the cooldown simply runs out.
-   */
+  /** Best effort: if the DB fails too, the client still gets 503 (not 500). */
   private async resetCooldown(
     confirmation: EmailConfirmation,
     fields: Record<string, unknown>,
@@ -316,10 +299,7 @@ export class RegistrationService {
   }
 }
 
-/**
- * Only the code (ECONNECTION, ETIMEDOUT, EENVELOPE, a Postgres SQLSTATE…), never the message:
- * SMTP messages may contain the address.
- */
+/** Only the code, never the message: SMTP messages may contain the address. */
 function errorCodeOf(error: unknown): string | undefined {
   return error instanceof Error && 'code' in error ? String(error.code) : undefined;
 }

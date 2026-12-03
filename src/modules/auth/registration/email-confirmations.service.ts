@@ -34,10 +34,7 @@ export class EmailConfirmationsService {
     private readonly confirmations: Repository<EmailConfirmation>,
   ) {}
 
-  /**
-   * `lastSentAt = now` starts the cooldown before the letter goes out, so a parallel resend
-   * sees the cooldown. If sending fails, resetCooldown() clears it.
-   */
+  /** Cooldown starts before the letter goes out, so a parallel resend already sees it. */
   create(
     userId: string,
     method: ConfirmationMethod,
@@ -55,10 +52,7 @@ export class EmailConfirmationsService {
     );
   }
 
-  /**
-   * The letter did not go out: resend is allowed at once instead of after the cooldown.
-   * Only our own: a later resend may have started a new cooldown while SMTP hung.
-   */
+  /** Only our own cooldown: a later resend may have started a new one while SMTP hung. */
   async resetCooldown(id: string, sentAt: Date): Promise<void> {
     await this.confirmations.update({ id, lastSentAt: sentAt }, { lastSentAt: null });
   }
@@ -79,10 +73,7 @@ export class EmailConfirmationsService {
     return this.confirmations.findOne({ where: { userId }, lock: WITH_ROW_LOCK });
   }
 
-  /**
-   * Resend: the old secret stops working (its hash is gone), TTL and attempts start over,
-   * the cooldown starts like in create(). attemptId stays the same. Returns the updated row.
-   */
+  /** Resend: the old secret stops working, TTL and attempts start over, attemptId stays. */
   async replaceSecret(
     confirmation: EmailConfirmation,
     secretHash: string,

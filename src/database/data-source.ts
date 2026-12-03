@@ -3,15 +3,7 @@ import 'dotenv/config';
 
 import { DataSource } from 'typeorm';
 
-/**
- * Standalone TypeORM DataSource used by the TypeORM CLI
- * (migration:generate, migration:run, migration:revert, etc.)
- * and by the e2e global setup (with the test database name).
- *
- * The Nest runtime uses the DataSource built inside `DatabaseModule`;
- * this file exists solely so the CLI can load the same connection
- * settings from .env without booting the whole Nest application.
- */
+/** For the TypeORM CLI and e2e global setup, without booting Nest (the app uses DatabaseModule). */
 export function createDataSource(database = process.env.POSTGRES_DB): DataSource {
   return new DataSource({
     type: 'postgres',

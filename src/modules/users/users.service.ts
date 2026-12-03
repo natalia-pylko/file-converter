@@ -15,10 +15,7 @@ export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
 export class UsersService {
   constructor(@InjectRepository(User) private readonly users: Repository<User>) {}
 
-  /**
-   * Inserts a user. No `findOne` pre-check: two concurrent requests would both pass it.
-   * The UNIQUE constraint decides, and its violation becomes 409.
-   */
+  /** No `findOne` pre-check: two concurrent requests would both pass it; UNIQUE decides. */
   async create(data: CreateUserData): Promise<User> {
     try {
       return await this.users.save(this.users.create(data));

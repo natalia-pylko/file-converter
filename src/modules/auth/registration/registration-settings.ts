@@ -4,11 +4,7 @@ import { ConfigService } from '@/core/config/config.service';
 
 import { ConfirmationMethod } from './confirmation-method.enum';
 
-/**
- * Registration scenario settings — the only place that reads them from config.
- * A provider (not direct env reads) so e2e tests can switch otp / magic_link with overrideProvider:
- * env is frozen once ConfigModule is imported.
- */
+/** A provider, not env reads: e2e switch settings with overrideProvider (env is frozen on import). */
 @Injectable()
 export class RegistrationSettings {
   /** Applies only to new registrations; existing pending attempts are confirmed either way. */

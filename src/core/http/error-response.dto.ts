@@ -21,12 +21,7 @@ export class ErrorResponseDto {
   error?: string;
 }
 
-/**
- * The body Nest sends for `exception`, for the `example(s)` option of `@Api…Response`.
- * Built like BaseExceptionFilter does it, so a documented example cannot drift from the real
- * response: an object response is sent as is (`{ message, error, statusCode }`), a string one
- * becomes `{ statusCode, message }` without `error`.
- */
+/** Built like BaseExceptionFilter does it, so an OpenAPI example cannot drift from the real body. */
 export function errorExample(exception: HttpException): ErrorResponseDto {
   const response = exception.getResponse();
   return typeof response === 'object'

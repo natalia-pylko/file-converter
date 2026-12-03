@@ -8,14 +8,10 @@ export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
 
-  /**
-   * Cookie secret
-   */
+  // Cookie secret
   COOKIE_SECRET: Joi.string().required(),
 
-  /**
-   * CORS: comma-separated list of trusted browser origins
-   */
+  // CORS: comma-separated list of trusted browser origins
   CORS_ORIGINS: Joi.string()
     .optional()
     .default('http://localhost:5174,http://localhost:4200,http://localhost:8080')
@@ -23,14 +19,10 @@ export const configValidationSchema = Joi.object<Config>({
       isValidCorsOrigins(value) ? value : helpers.error('any.invalid'),
     ),
 
-  /**
-   * Health check options
-   */
+  // Health check options
   HEALTH_CHECK_ENABLED: Joi.boolean().optional().default(false),
 
-  /**
-   * Throttler options
-   */
+  // Throttler options
   THROTTLE_GLOBAL_TTL: Joi.number().optional().default(10000),
   THROTTLE_GLOBAL_LIMIT: Joi.number().optional().default(10),
   THROTTLE_REGISTER_TTL: Joi.number().optional().default(60000),
@@ -40,9 +32,7 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_CONFIRM_TTL: Joi.number().optional().default(60000),
   THROTTLE_CONFIRM_LIMIT: Joi.number().optional().default(20),
 
-  /**
-   * Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
-   */
+  // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
     .allow('')
     .optional()
@@ -51,10 +41,7 @@ export const configValidationSchema = Joi.object<Config>({
       isValidTrustProxy(value) ? value : helpers.error('any.invalid'),
     ),
 
-  /**
-   * Registration confirmation. The secret and URL are required even when confirmation is off,
-   * so turning it on never fails at the first registration.
-   */
+  // Registration confirmation. Secret and URL are required even when off, so turning it on cannot fail later.
   REGISTRATION_CONFIRMATION_ENABLED: Joi.boolean().optional().default(false),
   REGISTRATION_CONFIRMATION_METHOD: Joi.string()
     .valid('otp', 'magic_link')
@@ -68,9 +55,7 @@ export const configValidationSchema = Joi.object<Config>({
     .pattern(/^[^#]*$/, 'no fragment')
     .required(),
 
-  /**
-   * SMTP (Mailpit locally)
-   */
+  // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),
   SMTP_PORT: Joi.number().port().required(),
   SMTP_SECURE: Joi.boolean().optional().default(false),
@@ -82,9 +67,7 @@ export const configValidationSchema = Joi.object<Config>({
     .email({ tlds: { allow: false } })
     .required(),
 
-  /**
-   * PostgreSQL database options
-   */
+  // PostgreSQL database options
   POSTGRES_HOST: Joi.string().hostname().required(),
   POSTGRES_PORT: Joi.number().port().required(),
   POSTGRES_USER: Joi.string().required(),

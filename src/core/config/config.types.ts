@@ -2,24 +2,16 @@ export interface Config {
   PORT: number;
   NODE_ENV: 'development' | 'production' | 'test';
 
-  /**
-   * Cookie secret
-   */
+  // Cookie secret
   COOKIE_SECRET: string;
 
-  /**
-   * CORS: comma-separated list of trusted browser origins
-   */
+  // CORS: comma-separated list of trusted browser origins
   CORS_ORIGINS?: string;
 
-  /**
-   * Health check options
-   */
+  // Health check options
   HEALTH_CHECK_ENABLED?: boolean;
 
-  /**
-   * Throttler options
-   */
+  // Throttler options
   THROTTLE_GLOBAL_TTL?: number;
   THROTTLE_GLOBAL_LIMIT?: number;
   THROTTLE_REGISTER_TTL?: number;
@@ -29,22 +21,16 @@ export interface Config {
   THROTTLE_CONFIRM_TTL?: number;
   THROTTLE_CONFIRM_LIMIT?: number;
 
-  /**
-   * Proxies trusted to set X-Forwarded-For
-   */
+  // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY?: string;
 
-  /**
-   * Registration confirmation
-   */
+  // Registration confirmation
   REGISTRATION_CONFIRMATION_ENABLED?: boolean;
   REGISTRATION_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
   CONFIRMATION_HMAC_SECRET: string;
   REGISTRATION_CONFIRM_URL: string;
 
-  /**
-   * SMTP (Mailpit locally)
-   */
+  // SMTP (Mailpit locally)
   SMTP_HOST: string;
   SMTP_PORT: number;
   SMTP_SECURE?: boolean;
@@ -52,9 +38,7 @@ export interface Config {
   SMTP_PASSWORD?: string;
   SMTP_FROM: string;
 
-  /**
-   * PostgreSQL database options
-   */
+  // PostgreSQL database options
   POSTGRES_HOST: string;
   POSTGRES_PORT: number;
   POSTGRES_USER: string;

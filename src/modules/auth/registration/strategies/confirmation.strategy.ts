@@ -1,10 +1,7 @@
 import { MailMessage } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
 
-/**
- * What differs between OTP and magic link: the secret's shape and the letter.
- * Everything else (TTL, attempts, cooldown, sending, 503) is shared and lives in RegistrationService.
- */
+/** Only what differs between OTP and magic link; the rest is shared in RegistrationService. */
 export abstract class ConfirmationStrategy {
   abstract readonly method: ConfirmationMethod;
 

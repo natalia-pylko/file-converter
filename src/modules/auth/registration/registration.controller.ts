@@ -47,10 +47,7 @@ import {
 } from './email-confirmation.exceptions';
 import { RegistrationService } from './registration.service';
 
-/**
- * Error examples for Swagger, built from the same exception classes and messages the code throws.
- * Validation lists (400) come from ValidationPipe, so only their messages are shared.
- */
+// Swagger examples from the same exception classes the code throws, so they cannot drift.
 const LETTER_NOT_SENT = errorExample(new ConfirmationEmailNotSentException());
 const RATE_LIMITED = {
   summary: 'Per-IP rate limit',
@@ -63,10 +60,6 @@ const RATE_LIMITED = {
 export class RegistrationController {
   constructor(private readonly registrationService: RegistrationService) {}
 
-  /**
-   * Public (guest). 201 active user · 202 letter sent · 400 validation · 409 email taken ·
-   * 429 rate limit · 503 letter not sent.
-   */
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseThrottler(ThrottlerName.Register)

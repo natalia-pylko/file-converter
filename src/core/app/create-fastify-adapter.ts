@@ -10,11 +10,7 @@ export interface FastifyAdapterOptions {
   trustProxy?: string;
 }
 
-/**
- * The HTTP adapter for main.ts and e2e tests.
- * Fastify gives every request an id (`request.id`); we take it from X-Request-Id or generate one.
- * TRUST_PROXY is checked here: Nest reports Joi errors only after the adapter is built.
- */
+/** TRUST_PROXY is checked here: Nest reports Joi errors only after the adapter is built. */
 export function createFastifyAdapter(options: FastifyAdapterOptions = {}): FastifyAdapter {
   const trustProxy = options.trustProxy ?? process.env.TRUST_PROXY ?? '';
   if (!isValidTrustProxy(trustProxy)) {

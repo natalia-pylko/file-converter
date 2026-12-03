@@ -7,12 +7,7 @@ import { LogEvent } from '@/core/logging/log-event';
 import { pathOf } from './request-logging';
 import { RetryAfterException } from './retry-after.exception';
 
-/**
- * Global filter: logs every failed request, then lets Nest build the usual error response.
- * Covers errors thrown before the handler too (400 from ValidationPipe, 429 from ThrottlerGuard).
- * Logs method, path (no query string), status, reason and request id — never the request body.
- * The access log (request-logging.ts) has the status of every request; this line adds the reason.
- */
+/** Logs why a request failed (the access log has only the status); never the request body. */
 @Catch()
 export class HttpExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger('HTTP');

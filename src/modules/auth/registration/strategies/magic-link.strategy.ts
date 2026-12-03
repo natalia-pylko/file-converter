@@ -24,10 +24,7 @@ export class MagicLinkStrategy extends ConfirmationStrategy {
     return randomBytes(TOKEN_BYTES).toString('base64url');
   }
 
-  /**
-   * The token goes in the fragment (#), not the query (?): browsers never send the fragment
-   * to a server, so it stays out of access logs and Referer. The frontend page POSTs it to confirm.
-   */
+  /** Token in the fragment (#), not the query: browsers never send it, so it stays out of logs. */
   buildEmail(to: string, token: string): MailMessage {
     const link = `${this.settings.confirmUrl}#token=${token}`;
     const minutes = CONFIRMATION_TTL_SECONDS / 60;
