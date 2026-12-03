@@ -25,8 +25,76 @@ describe('OpenAPI (e2e)', () => {
   it('describes POST /auth/register with all its response codes', () => {
     const responses = doc.paths['/auth/register'].post.responses;
 
-    expect(Object.keys(responses).sort()).toEqual(['201', '400', '409', '429']);
+    expect(Object.keys(responses).sort()).toEqual(['201', '202', '400', '409', '429', '503']);
   });
+
+  it('describes POST /auth/register/confirm: both body shapes and its response codes', () => {
+    const operation = doc.paths['/auth/register/confirm'].post as {
+      responses: Record<string, unknown>;
+      requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
+    };
+
+    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429']);
+    const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
+    expect(refs).toEqual([
+      '#/components/schemas/ConfirmOtpDto',
+      '#/components/schemas/ConfirmMagicLinkDto',
+    ]);
+  });
+
+  it('describes POST /auth/register/resend with its response codes and Retry-After', () => {
+    const responses = doc.paths['/auth/register/resend'].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '429', '503']);
+    expect(Object.keys(responses['429'].headers ?? {}).sort()).toEqual([
+      'Retry-After',
+      'Retry-After-resend',
+    ]);
+    expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
+  });
+
+  it.each([
+    ['/auth/register', 'Retry-After-register'],
+    ['/auth/register/confirm', 'Retry-After-confirm'],
+  ])('%s: 429 describes the throttler header %s', (path, header) => {
+    const responses = doc.paths[path].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
+  });
+
+  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend'])(
+    '%s: every error response has its own example with the matching statusCode',
+    (path) => {
+      type Example = { statusCode: number; message: unknown; error?: string };
+      type Content = { example?: Example; examples?: Record<string, { value: Example }> };
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { content: Record<string, Content> }
+      >;
+
+      const errors = Object.entries(responses).filter(([status]) => Number(status) >= 400);
+      expect(errors.length).toBeGreaterThan(0);
+      for (const [status, response] of errors) {
+        const { example, examples } = response.content['application/json'];
+        const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+
+        expect(values.length).toBeGreaterThan(0);
+        for (const value of values) {
+          expect(value.statusCode).toBe(Number(status));
+          // Every 429 here is thrown with a plain string: Nest sends no `error` field.
+          if (status === '429') {
+            expect(value).not.toHaveProperty('error');
+          }
+        }
+      }
+    },
+  );
 
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([

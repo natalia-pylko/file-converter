@@ -21,11 +21,7 @@ type JsonLogObject = {
   stack?: unknown;
 };
 
-/**
- * Nest's ConsoleLogger that understands LogEvent objects:
- * - text (development): prints only `message`, the fields are already in it for humans;
- * - JSON (production): `{ level, timestamp, context, message, ...fields }` — fields are searchable.
- */
+/** LogEvent: text output prints only `message`, JSON spreads the fields so they are searchable. */
 export class AppLogger extends ConsoleLogger {
   static create(nodeEnv: string | undefined): AppLogger {
     const production = nodeEnv === 'production';

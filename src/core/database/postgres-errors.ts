@@ -8,10 +8,7 @@ interface PgDriverError {
   constraint?: string;
 }
 
-/**
- * True when a query failed on a UNIQUE constraint (optionally a specific one).
- * Lets the DB guarantee uniqueness (safe under concurrent requests) and the code map it to 409.
- */
+/** Uniqueness is guaranteed by the DB (safe under concurrent requests); the code maps it to 409. */
 export function isUniqueViolation(error: unknown, constraint?: string): boolean {
   if (!(error instanceof QueryFailedError)) {
     return false;

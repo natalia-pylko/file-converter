@@ -15,6 +15,9 @@ describe('UsersService', () => {
   const repository = {
     create: jest.fn((data: CreateUserData) => ({ ...data }) as User),
     save: jest.fn(),
+    findOneBy: jest.fn(),
+    update: jest.fn(),
+    findOneByOrFail: jest.fn(),
   };
 
   const data: CreateUserData = {
@@ -56,5 +59,37 @@ describe('UsersService', () => {
     repository.save.mockRejectedValue(error);
 
     await expect(service.create(data)).rejects.toBe(error);
+  });
+
+  describe('findByEmail', () => {
+    it('looks the user up by the exact (already normalized) email', async () => {
+      const user = { ...data, id: 'uuid-1' } as User;
+      repository.findOneBy.mockResolvedValue(user);
+
+      await expect(service.findByEmail('user@example.com')).resolves.toBe(user);
+      expect(repository.findOneBy).toHaveBeenCalledWith({ email: 'user@example.com' });
+    });
+
+    it('returns null when there is no such user', async () => {
+      repository.findOneBy.mockResolvedValue(null);
+
+      await expect(service.findByEmail('nobody@example.com')).resolves.toBeNull();
+    });
+  });
+
+  describe('activate', () => {
+    it('sets status active for the given id only and returns the updated user', async () => {
+      const active = { ...data, id: 'uuid-1', status: UserStatus.Active } as User;
+      repository.update.mockResolvedValue({ affected: 1 });
+      repository.findOneByOrFail.mockResolvedValue(active);
+
+      await expect(service.activate('uuid-1')).resolves.toBe(active);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: 'uuid-1' },
+        { status: UserStatus.Active },
+      );
+      expect(repository.findOneByOrFail).toHaveBeenCalledWith({ id: 'uuid-1' });
+    });
   });
 });

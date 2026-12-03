@@ -1,10 +1,12 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
+import { EmailTakenException } from './users.exceptions';
+import { UserStatus } from './user-status.enum';
 
 export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
 
@@ -13,18 +15,26 @@ export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
 export class UsersService {
   constructor(@InjectRepository(User) private readonly users: Repository<User>) {}
 
-  /**
-   * Inserts a user. No `findOne` pre-check: two concurrent requests would both pass it.
-   * The UNIQUE constraint decides, and its violation becomes 409.
-   */
+  /** No `findOne` pre-check: two concurrent requests would both pass it; UNIQUE decides. */
   async create(data: CreateUserData): Promise<User> {
     try {
       return await this.users.save(this.users.create(data));
     } catch (error) {
       if (isUniqueViolation(error, USERS_EMAIL_UNIQUE)) {
-        throw new ConflictException('Email is already registered');
+        throw new EmailTakenException();
       }
       throw error;
     }
+  }
+
+  /** `email` must already be normalized (the DTO does it). Password hash is not selected. */
+  findByEmail(email: string): Promise<User | null> {
+    return this.users.findOneBy({ email });
+  }
+
+  /** Pending → active. Runs inside the caller's transaction. */
+  async activate(id: string): Promise<User> {
+    await this.users.update({ id }, { status: UserStatus.Active });
+    return this.users.findOneByOrFail({ id });
   }
 }
