@@ -31,7 +31,7 @@ export class RegistrationService {
     });
 
     // Never log the password, its hash or the request body.
-    this.logger.log(`Registration succeeded: userId=${user.id}`);
+    this.logger.log({ message: `Registration succeeded: userId=${user.id}`, userId: user.id });
 
     return RegisterResponseDto.fromUser(user);
   }

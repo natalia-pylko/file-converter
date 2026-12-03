@@ -1,21 +1,27 @@
 import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { initializeTransactionalContext, StorageDriver } from 'typeorm-transactional';
 
 import { AppModule } from './core/app/app.module';
 import { configureApp } from '@/core/app/configure-app';
+import { createFastifyAdapter } from '@/core/app/create-fastify-adapter';
 import { ConfigService } from '@/core/config/config.service';
+import { AppLogger } from '@/core/logging/app-logger';
 
 async function bootstrap() {
   initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
 
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+  // Logger is ready before startup, so DB connection retries are printed right away.
+  // NODE_ENV is already in process.env: ConfigModule loaded .env when AppModule was imported.
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule, createFastifyAdapter(), {
+    logger: AppLogger.create(process.env.NODE_ENV),
+  });
+
+  const configService = app.get(ConfigService);
 
   await configureApp(app);
 
-  const port = app.get(ConfigService).get('PORT');
-
-  await app.listen(port);
+  await app.listen(configService.get('PORT'));
 }
 
 void bootstrap();

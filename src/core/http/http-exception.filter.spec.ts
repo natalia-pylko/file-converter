@@ -11,7 +11,7 @@ import { HttpExceptionFilter } from './http-exception.filter';
 
 describe('HttpExceptionFilter', () => {
   const filter = new HttpExceptionFilter();
-  const request = { method: 'POST', url: '/auth/register?debug=1' };
+  const request = { method: 'POST', url: '/auth/register?debug=1', id: 'req-1' };
 
   const host = {
     getType: () => 'http',
@@ -36,24 +36,38 @@ describe('HttpExceptionFilter', () => {
 
     filter.catch(exception, host);
 
-    expect(warn).toHaveBeenCalledWith(
-      'POST /auth/register -> 400: email must be an email; password too short',
-    );
+    expect(warn).toHaveBeenCalledWith({
+      message: 'POST /auth/register -> 400: email must be an email; password too short reqId=req-1',
+      method: 'POST',
+      path: '/auth/register',
+      status: 400,
+      reason: 'email must be an email; password too short',
+      requestId: 'req-1',
+    });
     expect(baseCatch).toHaveBeenCalledWith(exception, host);
   });
 
   it('uses the exception message when there is no message array', () => {
     filter.catch(new ConflictException('Email is already registered'), host);
 
-    expect(warn).toHaveBeenCalledWith('POST /auth/register -> 409: Email is already registered');
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'POST /auth/register -> 409: Email is already registered reqId=req-1',
+        status: 409,
+      }),
+    );
   });
 
   it('logs an unknown error as a 500 error without leaking its message', () => {
     filter.catch(new Error('password=Secret123 leaked in driver error'), host);
 
     expect(error).toHaveBeenCalledWith(
-      `POST /auth/register -> ${HttpStatus.INTERNAL_SERVER_ERROR}: Internal server error`,
+      expect.objectContaining({
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        reason: 'Internal server error',
+      }),
     );
+    expect(JSON.stringify(error.mock.calls)).not.toContain('Secret123');
     expect(warn).not.toHaveBeenCalled();
   });
 });

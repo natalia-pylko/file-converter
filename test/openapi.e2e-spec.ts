@@ -1,0 +1,53 @@
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+
+import { createTestApp } from './create-test-app';
+
+interface OpenApiDoc {
+  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+  components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
+}
+
+describe('OpenAPI (e2e)', () => {
+  let app: NestFastifyApplication;
+  let doc: OpenApiDoc;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    const res = await app.inject({ method: 'GET', url: '/docs-json' });
+    expect(res.statusCode).toBe(200);
+    doc = res.json<OpenApiDoc>();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('describes POST /auth/register with all its response codes', () => {
+    const responses = doc.paths['/auth/register'].post.responses;
+
+    expect(Object.keys(responses).sort()).toEqual(['201', '400', '409', '429']);
+  });
+
+  it('documents the request and response bodies without the password hash', () => {
+    expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
+      'email',
+      'password',
+    ]);
+    expect(Object.keys(doc.components.schemas.RegisterResponseDto.properties ?? {})).toEqual([
+      'id',
+      'email',
+      'status',
+    ]);
+  });
+
+  it('describes GET /health', () => {
+    expect(doc.paths['/health'].get).toBeDefined();
+  });
+
+  it('serves Swagger UI at /docs', async () => {
+    const res = await app.inject({ method: 'GET', url: '/docs' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+  });
+});

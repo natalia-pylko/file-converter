@@ -8,6 +8,11 @@ export interface Config {
   COOKIE_SECRET: string;
 
   /**
+   * CORS: comma-separated list of trusted browser origins
+   */
+  CORS_ORIGINS?: string;
+
+  /**
    * Health check options
    */
   HEALTH_CHECK_ENABLED?: boolean;
