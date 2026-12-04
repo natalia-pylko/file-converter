@@ -19,6 +19,24 @@ export class ErrorResponseDto {
     description: 'Absent when the exception was created from a plain string (e.g. every 429)',
   })
   error?: string;
+
+  @ApiProperty({
+    example: 'invalid_session',
+    required: false,
+    description:
+      'Stable machine-readable code where the contract defines one; the message may change',
+  })
+  code?: string;
+}
+
+/** Nest's body plus `code`: the client branches on the code, not on the message text. */
+export function codedErrorBody(
+  statusCode: number,
+  error: string,
+  message: string,
+  code: string,
+): Required<ErrorResponseDto> {
+  return { statusCode, error, message, code };
 }
 
 /** Built like BaseExceptionFilter does it, so an OpenAPI example cannot drift from the real body. */

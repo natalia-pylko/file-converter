@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { requestContext } from '@/core/logging/request-context';
+import { PasswordService } from '@/modules/auth/password/password.service';
+
 import { createTestApp } from './create-test-app';
+import { truncateTables } from './db-utils';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -69,5 +73,24 @@ describe('X-Request-Id and access log (e2e)', () => {
         requestId: id,
       }),
     );
+  });
+
+  it('services deep inside a POST see the same request id (so their logs carry it)', async () => {
+    await truncateTables(app, 'email_confirmations', 'users');
+    let seen: string | undefined;
+    jest.spyOn(app.get(PasswordService), 'hash').mockImplementation(() => {
+      seen = requestContext.requestId();
+      return Promise.resolve('not-a-real-hash');
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      headers: { 'x-request-id': 'trace-me-1' },
+      payload: { email: 'ctx@example.com', password: 'Secret123' },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(seen).toBe('trace-me-1');
   });
 });

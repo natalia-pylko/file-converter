@@ -1,4 +1,5 @@
 import { AppLogger } from './app-logger';
+import { requestContext } from './request-context';
 
 /** Runs `fn` and returns everything the logger wrote to stdout. */
 function captureStdout(fn: () => void): string {
@@ -32,6 +33,28 @@ describe('AppLogger', () => {
         message: 'Registration succeeded',
         userId: 'uuid-1',
       });
+    });
+
+    it('adds the request id inside a request, also to plain string messages', () => {
+      const output = captureStdout(() =>
+        requestContext.run({ requestId: 'req-7' }, () => {
+          logger.log(event, 'Auth');
+          logger.log('Started', 'App');
+        }),
+      );
+
+      const [first, second] = output
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as object);
+      expect(first).toMatchObject({ message: 'Registration succeeded', requestId: 'req-7' });
+      expect(second).toMatchObject({ message: 'Started', requestId: 'req-7' });
+    });
+
+    it('has no request id outside a request', () => {
+      const output = captureStdout(() => logger.log(event, 'Auth'));
+
+      expect(JSON.parse(output.trim())).not.toHaveProperty('requestId');
     });
 
     it('still accepts a plain string message', () => {

@@ -1,5 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import Fastify from 'fastify';
+
+import { requestContext } from '@/core/logging/request-context';
 
 import { accessEvent, pathOf, registerRequestLogging } from './request-logging';
 
@@ -59,5 +62,41 @@ describe('registerRequestLogging', () => {
       expect.objectContaining({ message: 'GET /health 200 2ms reqId=req-1', status: 200 }),
     );
     expect(done).toHaveBeenCalled();
+  });
+});
+
+describe('request context', () => {
+  type Hook = (request: object, reply: object, done: () => void) => void;
+
+  it('preHandler runs the rest of the request inside the context', () => {
+    const hooks: Record<string, Hook> = {};
+    const fastify = { addHook: (name: string, hook: Hook) => (hooks[name] = hook) };
+    registerRequestLogging({
+      getHttpAdapter: () => ({ getInstance: () => fastify }),
+    } as unknown as NestFastifyApplication);
+
+    let seen: string | undefined;
+    hooks.preHandler({ id: 'req-1' }, {}, () => (seen = requestContext.requestId()));
+
+    expect(seen).toBe('req-1');
+    expect(requestContext.requestId()).toBeUndefined();
+  });
+
+  it('real Fastify: keeps the id after a parsed body and an await in the handler', async () => {
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    const fastify = Fastify({ genReqId: () => 'req-42' });
+    registerRequestLogging({
+      getHttpAdapter: () => ({ getInstance: () => fastify }),
+    } as unknown as NestFastifyApplication);
+    fastify.post('/echo', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { requestId: requestContext.requestId() };
+    });
+
+    const response = await fastify.inject({ method: 'POST', url: '/echo', payload: { a: 1 } });
+
+    expect(response.json()).toEqual({ requestId: 'req-42' });
+    await fastify.close();
+    jest.restoreAllMocks();
   });
 });

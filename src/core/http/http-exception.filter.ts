@@ -2,6 +2,9 @@ import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs
 import { BaseExceptionFilter } from '@nestjs/core';
 import { FastifyReply, FastifyRequest } from 'fastify';
 
+import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
+import { isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { errorCodeOf } from '@/core/logging/error-code';
 import { LogEvent } from '@/core/logging/log-event';
 
 import { pathOf } from './request-logging';
@@ -12,10 +15,13 @@ import { RetryAfterException } from './retry-after.exception';
 export class HttpExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger('HTTP');
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(caught: unknown, host: ArgumentsHost): void {
+    // Any layer may hit a DB outage; mapping it once here keeps services free of try/catch.
+    const exception = isDatabaseUnavailable(caught) ? new DatabaseUnavailableException() : caught;
+
     if (host.getType() === 'http') {
       const http = host.switchToHttp();
-      this.log(exception, http.getRequest<FastifyRequest>());
+      this.log(exception, http.getRequest<FastifyRequest>(), errorCodeOf(caught));
       if (exception instanceof RetryAfterException) {
         // Headers set before super.catch stay on the reply it sends.
         http.getResponse<FastifyReply>().header('Retry-After', exception.retryAfterSeconds);
@@ -25,7 +31,7 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
     super.catch(exception, host);
   }
 
-  private log(exception: unknown, request: FastifyRequest): void {
+  private log(exception: unknown, request: FastifyRequest, errorCode?: string): void {
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const path = pathOf(request.url);
@@ -37,6 +43,7 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
       status,
       reason,
       requestId: request.id,
+      ...(errorCode && { errorCode }),
     };
 
     if (status >= 500) {
