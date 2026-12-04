@@ -11,6 +11,11 @@ const baseEnv = {
   POSTGRES_PASSWORD: 'postgres',
   POSTGRES_DB: 'app',
   CONFIRMATION_HMAC_SECRET: 'a'.repeat(32),
+  JWT_ACCESS_SECRET: 'j'.repeat(32),
+  JWT_REFRESH_SECRET: 'r'.repeat(32),
+  AUDIT_HMAC_KEY: 'h'.repeat(32),
+  JWT_ISSUER: 'file-converter-api',
+  JWT_AUDIENCE: 'file-converter-web',
   REGISTRATION_CONFIRM_URL: 'http://localhost:5174/confirm-email',
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
@@ -44,6 +49,11 @@ describe('configValidationSchema', () => {
       REGISTRATION_CONFIRMATION_ENABLED: false,
       REGISTRATION_CONFIRMATION_METHOD: 'otp',
       SMTP_SECURE: false,
+      THROTTLE_LOGIN_TTL: 60000,
+      THROTTLE_LOGIN_LIMIT: 30,
+      THROTTLE_REFRESH_TTL: 60000,
+      THROTTLE_REFRESH_LIMIT: 30,
+      AUTH_COOKIE_SAME_SITE: 'strict',
     });
   });
 
@@ -68,6 +78,11 @@ describe('configValidationSchema', () => {
     'SMTP_HOST',
     'SMTP_PORT',
     'SMTP_FROM',
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'JWT_ISSUER',
+    'JWT_AUDIENCE',
   ] as const)('rejects a missing required variable %s', (key) => {
     expect(errorFor(without(key))).toContain(key);
   });
@@ -79,6 +94,39 @@ describe('configValidationSchema', () => {
   it('rejects an HMAC secret shorter than 32 characters', () => {
     expect(errorFor({ ...baseEnv, CONFIRMATION_HMAC_SECRET: 'a'.repeat(31) })).toContain(
       'CONFIRMATION_HMAC_SECRET',
+    );
+  });
+
+  it.each(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_HMAC_KEY'] as const)(
+    'rejects %s shorter than 32 bytes or empty',
+    (key) => {
+      expect(errorFor({ ...baseEnv, [key]: 'k'.repeat(31) })).toContain(
+        `"${key}" must be at least 32 bytes`,
+      );
+      expect(errorFor({ ...baseEnv, [key]: '' })).toContain(key);
+    },
+  );
+
+  it('counts bytes, not characters: 16 two-byte chars are 32 bytes', () => {
+    expect(errorFor({ ...baseEnv, JWT_ACCESS_SECRET: 'я'.repeat(16) })).toBeUndefined();
+  });
+
+  it.each([
+    ['JWT_REFRESH_SECRET', 'JWT_ACCESS_SECRET'],
+    ['JWT_ACCESS_SECRET', 'CONFIRMATION_HMAC_SECRET'],
+    ['AUDIT_HMAC_KEY', 'JWT_REFRESH_SECRET'],
+    ['AUDIT_HMAC_KEY', 'COOKIE_SECRET'],
+  ] as const)('rejects %s equal to %s (one shared key is forbidden)', (key, other) => {
+    expect(errorFor({ ...baseEnv, [key]: baseEnv[other] })).toContain(`"${key}" must differ from`);
+  });
+
+  it.each(['none', 'strict'])('accepts AUTH_COOKIE_SAME_SITE=%s', (value) => {
+    expect(errorFor({ ...baseEnv, AUTH_COOKIE_SAME_SITE: value })).toBeUndefined();
+  });
+
+  it('rejects AUTH_COOKIE_SAME_SITE=lax', () => {
+    expect(errorFor({ ...baseEnv, AUTH_COOKIE_SAME_SITE: 'lax' })).toContain(
+      'AUTH_COOKIE_SAME_SITE',
     );
   });
 

@@ -21,6 +21,10 @@ export interface Config {
   THROTTLE_RESEND_LIMIT: number;
   THROTTLE_CONFIRM_TTL: number;
   THROTTLE_CONFIRM_LIMIT: number;
+  THROTTLE_LOGIN_TTL: number;
+  THROTTLE_LOGIN_LIMIT: number;
+  THROTTLE_REFRESH_TTL: number;
+  THROTTLE_REFRESH_LIMIT: number;
 
   // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY: string;
@@ -30,6 +34,14 @@ export interface Config {
   REGISTRATION_CONFIRMATION_METHOD: 'otp' | 'magic_link';
   CONFIRMATION_HMAC_SECRET: string;
   REGISTRATION_CONFIRM_URL: string;
+
+  // Authentication
+  JWT_ACCESS_SECRET: string;
+  JWT_REFRESH_SECRET: string;
+  AUDIT_HMAC_KEY: string;
+  JWT_ISSUER: string;
+  JWT_AUDIENCE: string;
+  AUTH_COOKIE_SAME_SITE: 'strict' | 'none';
 
   // SMTP (Mailpit locally)
   SMTP_HOST: string;

@@ -10,6 +10,11 @@ process.env.COOKIE_SECRET = 'test-cookie-secret-of-at-least-32-characters';
 // Instant activation; confirmation e2e override RegistrationSettings instead (env is frozen on import).
 process.env.REGISTRATION_CONFIRMATION_ENABLED = 'false';
 process.env.CONFIRMATION_HMAC_SECRET = 'test-hmac-secret-of-at-least-32-characters';
+process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-of-at-least-32-bytes';
+process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-of-at-least-32-bytes';
+process.env.AUDIT_HMAC_KEY = 'test-audit-hmac-key-of-at-least-32-bytes';
+process.env.JWT_ISSUER = 'file-converter-api';
+process.env.JWT_AUDIENCE = 'file-converter-web';
 process.env.REGISTRATION_CONFIRM_URL = 'http://localhost:5174/confirm-email';
 process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
