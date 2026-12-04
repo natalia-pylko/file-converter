@@ -15,7 +15,7 @@ export class RegistrationSettings {
   readonly confirmUrl: string;
 
   constructor(config: ConfigService) {
-    this.confirmationEnabled = String(config.get('REGISTRATION_CONFIRMATION_ENABLED')) === 'true';
+    this.confirmationEnabled = config.get('REGISTRATION_CONFIRMATION_ENABLED');
     this.method = config.get('REGISTRATION_CONFIRMATION_METHOD') as ConfirmationMethod;
     this.confirmUrl = config.get('REGISTRATION_CONFIRM_URL');
   }

@@ -4,7 +4,7 @@ import { configValidationSchema } from './config.validation';
 const baseEnv = {
   PORT: '3007',
   NODE_ENV: 'test',
-  COOKIE_SECRET: 'secret',
+  COOKIE_SECRET: 'c'.repeat(32),
   POSTGRES_HOST: 'localhost',
   POSTGRES_PORT: '5433',
   POSTGRES_USER: 'postgres',
@@ -61,6 +61,7 @@ describe('configValidationSchema', () => {
   );
 
   it.each([
+    'COOKIE_SECRET',
     'POSTGRES_HOST',
     'CONFIRMATION_HMAC_SECRET',
     'REGISTRATION_CONFIRM_URL',
@@ -69,6 +70,10 @@ describe('configValidationSchema', () => {
     'SMTP_FROM',
   ] as const)('rejects a missing required variable %s', (key) => {
     expect(errorFor(without(key))).toContain(key);
+  });
+
+  it('rejects a cookie secret shorter than 32 characters', () => {
+    expect(errorFor({ ...baseEnv, COOKIE_SECRET: 'c'.repeat(31) })).toContain('COOKIE_SECRET');
   });
 
   it('rejects an HMAC secret shorter than 32 characters', () => {

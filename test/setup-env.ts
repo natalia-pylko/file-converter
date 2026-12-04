@@ -6,6 +6,7 @@ import { TEST_DB } from './test-db';
 process.env.POSTGRES_DB = TEST_DB;
 process.env.POSTGRES_MIGRATIONS_RUN = 'false';
 process.env.HEALTH_CHECK_ENABLED = 'true';
+process.env.COOKIE_SECRET = 'test-cookie-secret-of-at-least-32-characters';
 // Instant activation; confirmation e2e override RegistrationSettings instead (env is frozen on import).
 process.env.REGISTRATION_CONFIRMATION_ENABLED = 'false';
 process.env.CONFIRMATION_HMAC_SECRET = 'test-hmac-secret-of-at-least-32-characters';

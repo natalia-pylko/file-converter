@@ -12,16 +12,18 @@ import { Config } from '@/core/config/config.types';
 
 import { skipUnlessUsed, ThrottlerName } from './use-throttler.decorator';
 
+type ThrottleKey = Extract<keyof Config, `THROTTLE_${string}`>;
+
 /** Opt-in limit: only routes marked with @UseThrottler(name). */
 const namedLimit = (
   config: ConfigService,
   name: ThrottlerName,
-  ttlKey: keyof Config,
-  limitKey: keyof Config,
+  ttlKey: ThrottleKey,
+  limitKey: ThrottleKey,
 ): ThrottlerOptions => ({
   name,
-  ttl: Number(config.get(ttlKey)),
-  limit: Number(config.get(limitKey)),
+  ttl: config.get(ttlKey),
+  limit: config.get(limitKey),
   skipIf: skipUnlessUsed(name),
 });
 
@@ -34,8 +36,8 @@ const namedLimit = (
         // Global limit: every route.
         {
           name: 'default',
-          ttl: Number(config.get('THROTTLE_GLOBAL_TTL')),
-          limit: Number(config.get('THROTTLE_GLOBAL_LIMIT')),
+          ttl: config.get('THROTTLE_GLOBAL_TTL'),
+          limit: config.get('THROTTLE_GLOBAL_LIMIT'),
         },
         namedLimit(
           config,

@@ -8,8 +8,8 @@ export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
 
-  // Cookie secret
-  COOKIE_SECRET: Joi.string().required(),
+  // Cookie secret: no default and at least 32 chars, so a public placeholder cannot reach production.
+  COOKIE_SECRET: Joi.string().min(32).required(),
 
   // CORS: comma-separated list of trusted browser origins
   CORS_ORIGINS: Joi.string()
