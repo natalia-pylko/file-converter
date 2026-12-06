@@ -16,6 +16,7 @@ describe('UsersService', () => {
     create: jest.fn((data: CreateUserData) => ({ ...data }) as User),
     save: jest.fn(),
     findOneBy: jest.fn(),
+    findOne: jest.fn(),
     update: jest.fn(),
     findOneByOrFail: jest.fn(),
   };
@@ -90,6 +91,19 @@ describe('UsersService', () => {
         { status: UserStatus.Active },
       );
       expect(repository.findOneByOrFail).toHaveBeenCalledWith({ id: 'uuid-1' });
+    });
+  });
+
+  it('findStatusById selects only id and status', async () => {
+    repository.findOne.mockResolvedValue({ id: 'uuid-1', status: UserStatus.Active });
+
+    await expect(service.findStatusById('uuid-1')).resolves.toEqual({
+      id: 'uuid-1',
+      status: UserStatus.Active,
+    });
+    expect(repository.findOne).toHaveBeenCalledWith({
+      where: { id: 'uuid-1' },
+      select: { id: true, status: true },
     });
   });
 });

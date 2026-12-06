@@ -32,6 +32,11 @@ export class UsersService {
     return this.users.findOneBy({ email });
   }
 
+  /** For the per-request session check: only the two columns it needs. */
+  findStatusById(id: string): Promise<Pick<User, 'id' | 'status'> | null> {
+    return this.users.findOne({ where: { id }, select: { id: true, status: true } });
+  }
+
   /** Pending → active. Runs inside the caller's transaction. */
   async activate(id: string): Promise<User> {
     await this.users.update({ id }, { status: UserStatus.Active });
