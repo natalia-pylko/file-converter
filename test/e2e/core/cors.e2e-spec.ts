@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 
-import { createTestApp } from './create-test-app';
+import { createTestApp } from '../../support/create-test-app';
 
 describe('CORS (e2e)', () => {
   let app: NestFastifyApplication;

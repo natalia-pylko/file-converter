@@ -1,6 +1,6 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { createTestApp } from './create-test-app';
+import { createTestApp } from '../../support/create-test-app';
 
 interface OpenApiDoc {
   paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;

@@ -4,9 +4,9 @@ import { DataSource } from 'typeorm';
 
 import { SessionService } from '@/modules/auth/session/session.service';
 
-import { cookieNamed, setCookies, tokenOf } from './auth-cookies';
-import { createTestApp } from './create-test-app';
-import { truncateTables } from './db-utils';
+import { cookieNamed, setCookies, tokenOf } from '../../../support/auth-cookies';
+import { createTestApp } from '../../../support/create-test-app';
+import { truncateTables } from '../../../support/db-utils';
 
 const valid = { email: 'user@example.com', password: 'Secret123' };
 const OTHER_IP = '10.0.0.2';

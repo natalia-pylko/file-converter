@@ -4,8 +4,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { requestContext } from '@/core/logging/request-context';
 import { PasswordService } from '@/modules/auth/password/password.service';
 
-import { createTestApp } from './create-test-app';
-import { truncateTables } from './db-utils';
+import { createTestApp } from '../../support/create-test-app';
+import { truncateTables } from '../../support/db-utils';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

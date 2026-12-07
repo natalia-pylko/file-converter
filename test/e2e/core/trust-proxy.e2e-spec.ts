@@ -2,8 +2,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfigService } from '@/core/config/config.service';
 
-import { createTestApp } from './create-test-app';
-import { truncateTables } from './db-utils';
+import { createTestApp } from '../../support/create-test-app';
+import { truncateTables } from '../../support/db-utils';
 
 /** Rate limits count by `req.ip`: from a trusted proxy's X-Forwarded-For, never from a client's. */
 describe('Client IP for rate limits (e2e)', () => {
