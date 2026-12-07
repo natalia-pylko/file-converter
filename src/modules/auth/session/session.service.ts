@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AuthAudit } from '@/modules/auth/audit/auth-audit';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { TokenService } from '@/modules/auth/tokens/token.service';
-import { TokenUse } from '@/modules/auth/tokens/token.types';
+import type { TokenPair, TokenUse } from '@/modules/auth/tokens/token.types';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
@@ -32,5 +32,16 @@ export class SessionService {
     }
 
     return check.userId;
+  }
+
+  /**
+   * Stateless rotation (course 1.3.4): a new pair, 30 days from now. The old refresh token
+   * is not stored or denylisted, so it stays valid until its own `exp`.
+   */
+  async refresh(refreshToken: string | undefined): Promise<TokenPair> {
+    const userId = await this.authenticate(refreshToken, 'refresh');
+    const pair = await this.tokens.issuePair(userId);
+    this.audit.refreshSucceeded(userId);
+    return pair;
   }
 }

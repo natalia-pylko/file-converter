@@ -58,6 +58,15 @@ export class AuthAudit {
     this.logger.log({ message: 'Logout', event: 'logout' });
   }
 
+  /** A failed refresh is `session_rejected` with `tokenUse: 'refresh'`. */
+  refreshSucceeded(userId: string): void {
+    this.logger.log({
+      message: `Refresh succeeded: userId=${userId}`,
+      event: 'refresh_succeeded',
+      userId,
+    });
+  }
+
   sessionRejected(tokenUse: TokenUse, reason: SessionRejectReason, userId?: string): void {
     this.logger.warn({
       message: `Session rejected: ${tokenUse} token, ${reason}`,

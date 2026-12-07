@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 
 import { SessionService } from '@/modules/auth/session/session.service';
 
+import { cookieNamed, setCookies, tokenOf } from './auth-cookies';
 import { createTestApp } from './create-test-app';
 import { truncateTables } from './db-utils';
 
@@ -21,14 +22,6 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
 
   const logout = (cookies?: Record<string, string>) =>
     app.inject({ method: 'POST', url: '/auth/logout', cookies });
-
-  const setCookies = (res: { headers: Record<string, unknown> }): string[] => {
-    const header = res.headers['set-cookie'];
-    return header === undefined ? [] : ([] as string[]).concat(header as string | string[]);
-  };
-
-  const cookieNamed = (res: { headers: Record<string, unknown> }, name: string): string =>
-    setCookies(res).find((c) => c.startsWith(`${name}=`)) ?? '';
 
   // A fresh app per test: rate limit and failure counters live in memory.
   beforeEach(async () => {
@@ -68,13 +61,14 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
       const [userId] = await app
         .get(DataSource)
         .query<{ id: string }[]>('SELECT id FROM users WHERE email = $1', [valid.email]);
-      const tokenOf = (name: string) => cookieNamed(res, name).split(';')[0].split('=')[1];
       const sessions = app.get(SessionService);
 
-      await expect(sessions.authenticate(tokenOf('access_token'), 'access')).resolves.toBe(
+      await expect(sessions.authenticate(tokenOf(res, 'access_token'), 'access')).resolves.toBe(
         userId.id,
       );
-      await expect(sessions.authenticate(tokenOf('refresh_token'), 'access')).rejects.toThrow();
+      await expect(
+        sessions.authenticate(tokenOf(res, 'refresh_token'), 'access'),
+      ).rejects.toThrow();
     });
 
     it('normalizes the email like registration', async () => {
@@ -173,7 +167,7 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
     for (const secret of ['nobody@example.com', valid.email, 'Wrong1234', valid.password]) {
       expect(logged).not.toContain(secret);
     }
-    const accessToken = cookieNamed(ok, 'access_token').split(';')[0].split('=')[1];
+    const accessToken = tokenOf(ok, 'access_token');
     expect(logged).not.toContain(accessToken);
   });
 

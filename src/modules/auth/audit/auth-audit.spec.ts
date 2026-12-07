@@ -33,6 +33,14 @@ describe('AuthAudit', () => {
     );
   });
 
+  it('refreshSucceeded: event and user id', () => {
+    audit.refreshSucceeded('uuid-1');
+
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'refresh_succeeded', userId: 'uuid-1' }),
+    );
+  });
+
   it('loginFailed for a known user: user id and reason', () => {
     audit.loginFailed({ userId: 'uuid-1' }, 'wrong_password');
 

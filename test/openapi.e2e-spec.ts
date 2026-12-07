@@ -7,6 +7,14 @@ interface OpenApiDoc {
   components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
 }
 
+const TOKEN_AND_REGISTRATION_ROUTES = [
+  '/auth/register',
+  '/auth/register/confirm',
+  '/auth/register/resend',
+  '/auth/login',
+  '/auth/refresh',
+];
+
 describe('OpenAPI (e2e)', () => {
   let app: NestFastifyApplication;
   let doc: OpenApiDoc;
@@ -56,7 +64,7 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
-  it('describes POST /auth/login and POST /auth/logout with their response codes', () => {
+  it('describes POST /auth/login, /auth/logout and /auth/refresh with their response codes', () => {
     const login = doc.paths['/auth/login'].post.responses as Record<
       string,
       { headers?: Record<string, unknown> }
@@ -72,11 +80,18 @@ describe('OpenAPI (e2e)', () => {
       'password',
     ]);
     expect(Object.keys(doc.paths['/auth/logout'].post.responses)).toEqual(['204']);
+    expect(Object.keys(doc.paths['/auth/refresh'].post.responses).sort()).toEqual([
+      '204',
+      '401',
+      '429',
+      '503',
+    ]);
   });
 
   it.each([
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
+    ['/auth/refresh', 'Retry-After-refresh'],
   ])('%s: 429 describes the throttler header %s', (path, header) => {
     const responses = doc.paths[path].post.responses as Record<
       string,
@@ -86,7 +101,7 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
   });
 
-  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend', '/auth/login'])(
+  it.each(TOKEN_AND_REGISTRATION_ROUTES)(
     '%s: every error response has its own example with the matching statusCode',
     (path) => {
       type Example = { statusCode: number; message: unknown; error?: string };
@@ -114,24 +129,21 @@ describe('OpenAPI (e2e)', () => {
     },
   );
 
-  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend', '/auth/login'])(
-    '%s: 503 covers the database outage',
-    (path) => {
-      type Content = { example?: unknown; examples?: Record<string, { value: unknown }> };
-      const responses = doc.paths[path].post.responses as Record<
-        string,
-        { content: Record<string, Content> }
-      >;
+  it.each(TOKEN_AND_REGISTRATION_ROUTES)('%s: 503 covers the database outage', (path) => {
+    type Content = { example?: unknown; examples?: Record<string, { value: unknown }> };
+    const responses = doc.paths[path].post.responses as Record<
+      string,
+      { content: Record<string, Content> }
+    >;
 
-      const { example, examples } = responses['503'].content['application/json'];
-      const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
-      expect(values).toContainEqual({
-        statusCode: 503,
-        message: 'Service temporarily unavailable',
-        error: 'Service Unavailable',
-      });
-    },
-  );
+    const { example, examples } = responses['503'].content['application/json'];
+    const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+    expect(values).toContainEqual({
+      statusCode: 503,
+      message: 'Service temporarily unavailable',
+      error: 'Service Unavailable',
+    });
+  });
 
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([

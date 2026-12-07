@@ -9,9 +9,9 @@ import { SessionService } from './session.service';
 const USER_ID = '6f1c2a4e-9a57-4c39-8a43-0b7f3e1d2c55';
 
 describe('SessionService', () => {
-  const tokens = { verify: jest.fn() };
+  const tokens = { verify: jest.fn(), issuePair: jest.fn() };
   const users = { findStatusById: jest.fn() };
-  const audit = { sessionRejected: jest.fn() };
+  const audit = { sessionRejected: jest.fn(), refreshSucceeded: jest.fn() };
   const service = new SessionService(
     tokens as unknown as TokenService,
     users as unknown as UsersService,
@@ -57,6 +57,39 @@ describe('SessionService', () => {
     users.findStatusById.mockRejectedValue(new Error('connection terminated'));
 
     await expect(service.authenticate('jwt', 'access')).rejects.toThrow('connection terminated');
+  });
+
+  describe('refresh', () => {
+    const pair = { accessToken: 'new-access', refreshToken: 'new-refresh' };
+
+    it('checks the token as a refresh token, issues a new pair and logs success', async () => {
+      tokens.verify.mockResolvedValue({ ok: true, userId: USER_ID });
+      users.findStatusById.mockResolvedValue({ id: USER_ID, status: UserStatus.Active });
+      tokens.issuePair.mockResolvedValue(pair);
+
+      await expect(service.refresh('jwt')).resolves.toBe(pair);
+      expect(tokens.verify).toHaveBeenCalledWith('jwt', 'refresh');
+      expect(tokens.issuePair).toHaveBeenCalledWith(USER_ID);
+      expect(audit.refreshSucceeded).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('issues nothing for an invalid session', async () => {
+      tokens.verify.mockResolvedValue({ ok: false, reason: 'missing' });
+
+      await expect(service.refresh(undefined)).rejects.toBeInstanceOf(InvalidSessionException);
+      expect(audit.sessionRejected).toHaveBeenCalledWith('refresh', 'missing');
+      expect(tokens.issuePair).not.toHaveBeenCalled();
+      expect(audit.refreshSucceeded).not.toHaveBeenCalled();
+    });
+
+    it('logs no success when signing fails (TokenService answers 503)', async () => {
+      tokens.verify.mockResolvedValue({ ok: true, userId: USER_ID });
+      users.findStatusById.mockResolvedValue({ id: USER_ID, status: UserStatus.Active });
+      tokens.issuePair.mockRejectedValue(new Error('signing failed'));
+
+      await expect(service.refresh('jwt')).rejects.toThrow('signing failed');
+      expect(audit.refreshSucceeded).not.toHaveBeenCalled();
+    });
   });
 
   it('the 401 body has the invalid_session code', () => {

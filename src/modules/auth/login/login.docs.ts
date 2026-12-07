@@ -16,10 +16,22 @@ import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decor
 import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import {
   InvalidCredentialsException,
+  InvalidSessionException,
   TokenSigningFailedException,
   TooManyLoginFailuresException,
 } from '@/modules/auth/auth.exceptions';
 import { INVALID_EMAIL_MESSAGE } from '@/modules/auth/registration/dto/register.dto';
+
+/** 503 of every route that issues a token pair. */
+const tokensUnavailable = (description: string): MethodDecorator =>
+  ApiServiceUnavailableResponse({
+    type: ErrorResponseDto,
+    description,
+    examples: {
+      tokens: { summary: 'Signing failed', value: errorExample(new TokenSigningFailedException()) },
+      database: DATABASE_UNAVAILABLE_EXAMPLE,
+    },
+  });
 
 /** OpenAPI for `POST /auth/login`; kept out of the controller so the handler stays readable. */
 export const ApiLoginDocs = (): MethodDecorator =>
@@ -57,15 +69,31 @@ export const ApiLoginDocs = (): MethodDecorator =>
         },
       },
     }),
-    ApiServiceUnavailableResponse({
-      type: ErrorResponseDto,
-      description: 'Database unavailable or tokens could not be signed; no cookie is set',
-      examples: {
-        tokens: {
-          summary: 'Signing failed',
-          value: errorExample(new TokenSigningFailedException()),
-        },
-        database: DATABASE_UNAVAILABLE_EXAMPLE,
-      },
+    tokensUnavailable('Database unavailable or tokens could not be signed; no cookie is set'),
+  );
+
+/** OpenAPI for `POST /auth/refresh`. */
+export const ApiRefreshDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Get a new token pair with the refresh cookie',
+      description:
+        'Reads `refresh_token` only from the cookie (never the body, query or a header), ' +
+        'checks it and that the user is still active, then sets both cookies again: access ' +
+        '15 min, refresh 30 days from now. Stateless: the previous refresh token is not ' +
+        'revoked and stays valid until it expires.',
     }),
+    ApiNoContentResponse({ description: 'A new pair: both cookies are set' }),
+    ApiUnauthorizedResponse({
+      type: ErrorResponseDto,
+      description:
+        'Missing, malformed, expired or wrong-type token, or the user is missing or not active ' +
+        '(one answer for all); cookies are left as they are',
+      example: errorExample(new InvalidSessionException()),
+    }),
+    ApiTooManyRequests(ThrottlerName.Refresh, { description: 'Per-IP rate limit exceeded' }),
+    tokensUnavailable(
+      'Database unavailable or tokens could not be signed; no cookie is set, ' +
+        'so the current refresh cookie can be retried',
+    ),
   );
