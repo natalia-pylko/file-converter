@@ -2,29 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { ConfirmationMethod } from './confirmation-method.enum';
-import { EmailConfirmation } from './email-confirmation.entity';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
 
-/** A code or link is valid for 10 minutes (course 1.3.2). */
-export const CONFIRMATION_TTL_SECONDS = 600;
-/** One letter per minute per email (course 1.3.2). */
-export const RESEND_COOLDOWN_SECONDS = 60;
-/** Wrong code entries per attempt; the 5th may still be right (course 1.3.2). */
-export const MAX_ATTEMPTS = 5;
+import { EmailConfirmation } from './email-confirmation.entity';
 
 /** SELECT … FOR UPDATE until COMMIT: parallel confirms take turns. Needs @Transactional. */
 const WITH_ROW_LOCK = { mode: 'pessimistic_write' } as const;
 
 const expiryFrom = (now: Date): Date => new Date(now.getTime() + CONFIRMATION_TTL_SECONDS * 1000);
-
-/** Seconds until the next letter is allowed; 0 = now. NULL lastSentAt = the last send failed. */
-export function secondsUntilResend(lastSentAt: Date | null, now: Date): number {
-  if (!lastSentAt) {
-    return 0;
-  }
-  const leftMs = lastSentAt.getTime() + RESEND_COOLDOWN_SECONDS * 1000 - now.getTime();
-  return Math.max(0, Math.ceil(leftMs / 1000));
-}
 
 /** The only place that reads and writes `email_confirmations`. */
 @Injectable()

@@ -5,12 +5,12 @@ import type { FastifyReply } from 'fastify';
 
 import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 
-import type { ConfirmBody } from './dto/confirm-body.pipe';
-import { ConfirmBodyPipe } from './dto/confirm-body.pipe';
+import type { ConfirmBody } from './dto/confirm-body';
+import { confirmBodyPipe } from './dto/confirm-body';
 import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
 import { ConfirmOtpDto } from './dto/confirm-otp.dto';
-import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { ResendDto } from './dto/resend.dto';
@@ -45,7 +45,7 @@ export class RegistrationController {
   @HttpCode(HttpStatus.OK)
   @UseThrottler(ThrottlerName.Confirm)
   @ApiConfirmDocs()
-  confirm(@Body(ConfirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {
+  confirm(@Body(confirmBodyPipe) body: ConfirmBody): Promise<RegisterResponseDto> {
     return this.registrationService.confirm(body);
   }
 

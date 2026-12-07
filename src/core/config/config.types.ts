@@ -43,6 +43,12 @@ export interface Config {
   JWT_AUDIENCE: string;
   AUTH_COOKIE_SAME_SITE: 'strict' | 'none';
 
+  // Login email confirmation (second step after the password)
+  LOGIN_EMAIL_CONFIRMATION_ENABLED: boolean;
+  LOGIN_EMAIL_CONFIRMATION_METHOD: 'otp' | 'magic_link';
+  LOGIN_CHALLENGE_HMAC_KEY: string;
+  LOGIN_CONFIRM_URL: string;
+
   // SMTP (Mailpit locally)
   SMTP_HOST: string;
   SMTP_PORT: number;

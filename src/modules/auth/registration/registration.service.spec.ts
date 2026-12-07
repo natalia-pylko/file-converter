@@ -10,15 +10,15 @@ import { Test } from '@nestjs/testing';
 
 import { RetryAfterException } from '@/core/http/retry-after.exception';
 import { MailService } from '@/core/mail/mail.service';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { ConfirmationMethod } from './confirmation-method.enum';
 import { ConfirmationSecretService } from './confirmation-secret.service';
-import type { ConfirmBody } from './dto/confirm-body.pipe';
-import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
+import type { ConfirmBody } from './dto/confirm-body';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { EmailConfirmation } from './email-confirmation.entity';
 import { EmailConfirmationsService } from './email-confirmations.service';

@@ -20,6 +20,16 @@ const secretKey = (...differentFrom: (keyof Config)[]) =>
       'any.invalid': `{{#label}} must differ from ${differentFrom.join(', ')}`,
     });
 
+/**
+ * Goes into a letter as a link: only web schemes, never javascript: or data:.
+ * No '#': the token is appended as #token=…, a second fragment would break it (hash-routed SPA).
+ */
+const confirmUrl = () =>
+  Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .pattern(/^[^#]*$/, 'no fragment')
+    .required();
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
@@ -73,12 +83,7 @@ export const configValidationSchema = Joi.object<Config>({
     .optional()
     .default('otp'),
   CONFIRMATION_HMAC_SECRET: Joi.string().min(32).required(),
-  // Goes into the letter as a link: only web schemes, never javascript: or data:.
-  // No '#': the token is appended as #token=…, a second fragment would break it (hash-routed SPA).
-  REGISTRATION_CONFIRM_URL: Joi.string()
-    .uri({ scheme: ['http', 'https'] })
-    .pattern(/^[^#]*$/, 'no fragment')
-    .required(),
+  REGISTRATION_CONFIRM_URL: confirmUrl(),
 
   // Authentication: JWT keys, audit key for log ids of unknown emails, auth cookies.
   JWT_ACCESS_SECRET: secretKey('CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
@@ -94,6 +99,21 @@ export const configValidationSchema = Joi.object<Config>({
   JWT_AUDIENCE: Joi.string().required(),
   // strict: frontend and API share one site; none: a trusted frontend on another site (needs HTTPS).
   AUTH_COOKIE_SAME_SITE: Joi.string().valid('strict', 'none').optional().default('strict'),
+
+  // Login email confirmation. Key and URL are required even when off, so turning it on cannot fail later.
+  LOGIN_EMAIL_CONFIRMATION_ENABLED: Joi.boolean().optional().default(false),
+  LOGIN_EMAIL_CONFIRMATION_METHOD: Joi.string()
+    .valid('otp', 'magic_link')
+    .optional()
+    .default('otp'),
+  LOGIN_CHALLENGE_HMAC_KEY: secretKey(
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'CONFIRMATION_HMAC_SECRET',
+    'COOKIE_SECRET',
+  ),
+  LOGIN_CONFIRM_URL: confirmUrl(),
 
   // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),

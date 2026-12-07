@@ -1,4 +1,4 @@
-/** How a new user confirms the email. Values match REGISTRATION_CONFIRMATION_METHOD. */
+/** How the email is confirmed. Values match REGISTRATION_ / LOGIN_EMAIL_CONFIRMATION_METHOD. */
 export enum ConfirmationMethod {
   /** 6-digit code in the letter, sent back together with attemptId. */
   Otp = 'otp',
