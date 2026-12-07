@@ -9,16 +9,17 @@ jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
 
 const sendMail = jest.fn();
 
-const configValues: Partial<Record<keyof Config, string>> = {
+/** Typed like the validated env: numbers and booleans are already converted by Joi. */
+const configValues: Partial<Config> = {
   SMTP_HOST: 'localhost',
-  SMTP_PORT: '1025',
-  SMTP_SECURE: 'false',
+  SMTP_PORT: 1025,
+  SMTP_SECURE: false,
   SMTP_USER: '',
   SMTP_PASSWORD: '',
   SMTP_FROM: 'no-reply@file-converter.local',
 };
 
-const createService = (overrides: Partial<Record<keyof Config, string>> = {}): SmtpMailService => {
+const createService = (overrides: Partial<Config> = {}): SmtpMailService => {
   const values = { ...configValues, ...overrides };
   const config = { get: (key: keyof Config) => values[key] } as ConfigService;
   return new SmtpMailService(config);
@@ -47,7 +48,7 @@ describe('SmtpMailService', () => {
   });
 
   it('passes credentials and secure=true when they are configured', () => {
-    createService({ SMTP_SECURE: 'true', SMTP_USER: 'mailer', SMTP_PASSWORD: 'pw' });
+    createService({ SMTP_SECURE: true, SMTP_USER: 'mailer', SMTP_PASSWORD: 'pw' });
 
     expect(createTransport).toHaveBeenCalledWith(
       expect.objectContaining({ secure: true, auth: { user: 'mailer', pass: 'pw' } }),

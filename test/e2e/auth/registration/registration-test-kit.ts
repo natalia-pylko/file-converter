@@ -5,9 +5,9 @@ import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
 import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
-import { createTestApp } from './create-test-app';
-import { truncateTables } from './db-utils';
-import { FakeMailService } from './fake-mail.service';
+import { createTestApp } from '../../../support/create-test-app';
+import { truncateTables } from '../../../support/db-utils';
+import { FakeMailService } from '../../../support/fake-mail.service';
 
 /** Shared by the registration-with-confirmation e2e files (register, confirm, resend). */
 

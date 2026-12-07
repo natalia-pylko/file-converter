@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 
+import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
+
 import { HttpExceptionFilter } from './http-exception.filter';
 import { RetryAfterException } from './retry-after.exception';
 
@@ -93,5 +95,22 @@ describe('HttpExceptionFilter', () => {
     );
     expect(JSON.stringify(error.mock.calls)).not.toContain('Secret123');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('turns a DB outage into 503 and logs only the error code', () => {
+    const outage = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:5432'), {
+      code: 'ECONNREFUSED',
+    });
+
+    filter.catch(outage, host);
+
+    expect(baseCatch).toHaveBeenCalledWith(expect.any(DatabaseUnavailableException), host);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
+        errorCode: 'ECONNREFUSED',
+      }),
+    );
+    expect(JSON.stringify(error.mock.calls)).not.toContain('10.0.0.5');
   });
 });

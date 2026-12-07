@@ -10,18 +10,20 @@ import { ConfigModule } from '@/core/config/config.module';
 import { ConfigService } from '@/core/config/config.service';
 import { Config } from '@/core/config/config.types';
 
-import { skipUnlessUsed, ThrottlerName } from './use-throttler.decorator';
+import { GLOBAL_THROTTLER, skipUnlessUsed, ThrottlerName } from './use-throttler.decorator';
+
+type ThrottleKey = Extract<keyof Config, `THROTTLE_${string}`>;
 
 /** Opt-in limit: only routes marked with @UseThrottler(name). */
 const namedLimit = (
   config: ConfigService,
   name: ThrottlerName,
-  ttlKey: keyof Config,
-  limitKey: keyof Config,
+  ttlKey: ThrottleKey,
+  limitKey: ThrottleKey,
 ): ThrottlerOptions => ({
   name,
-  ttl: Number(config.get(ttlKey)),
-  limit: Number(config.get(limitKey)),
+  ttl: config.get(ttlKey),
+  limit: config.get(limitKey),
   skipIf: skipUnlessUsed(name),
 });
 
@@ -33,9 +35,9 @@ const namedLimit = (
       useFactory: (config: ConfigService) => [
         // Global limit: every route.
         {
-          name: 'default',
-          ttl: Number(config.get('THROTTLE_GLOBAL_TTL')),
-          limit: Number(config.get('THROTTLE_GLOBAL_LIMIT')),
+          name: GLOBAL_THROTTLER,
+          ttl: config.get('THROTTLE_GLOBAL_TTL'),
+          limit: config.get('THROTTLE_GLOBAL_LIMIT'),
         },
         namedLimit(
           config,
@@ -45,6 +47,8 @@ const namedLimit = (
         ),
         namedLimit(config, ThrottlerName.Resend, 'THROTTLE_RESEND_TTL', 'THROTTLE_RESEND_LIMIT'),
         namedLimit(config, ThrottlerName.Confirm, 'THROTTLE_CONFIRM_TTL', 'THROTTLE_CONFIRM_LIMIT'),
+        namedLimit(config, ThrottlerName.Login, 'THROTTLE_LOGIN_TTL', 'THROTTLE_LOGIN_LIMIT'),
+        namedLimit(config, ThrottlerName.Refresh, 'THROTTLE_REFRESH_TTL', 'THROTTLE_REFRESH_LIMIT'),
       ],
     }),
   ],

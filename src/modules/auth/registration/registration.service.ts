@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
+import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { User } from '@/modules/users/user.entity';
@@ -297,9 +298,4 @@ export class RegistrationService {
       });
     }
   }
-}
-
-/** Only the code, never the message: SMTP messages may contain the address. */
-function errorCodeOf(error: unknown): string | undefined {
-  return error instanceof Error && 'code' in error ? String(error.code) : undefined;
 }

@@ -1,5 +1,7 @@
 import { HttpException } from '@nestjs/common';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiResponseExamples } from '@nestjs/swagger';
+
+import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
 
 /** Shape of Nest's default error body (BaseExceptionFilter). Used only to document 4xx/5xx in OpenAPI. */
 export class ErrorResponseDto {
@@ -19,6 +21,24 @@ export class ErrorResponseDto {
     description: 'Absent when the exception was created from a plain string (e.g. every 429)',
   })
   error?: string;
+
+  @ApiProperty({
+    example: 'invalid_session',
+    required: false,
+    description:
+      'Stable machine-readable code where the contract defines one; the message may change',
+  })
+  code?: string;
+}
+
+/** Nest's body plus `code`: the client branches on the code, not on the message text. */
+export function codedErrorBody(
+  statusCode: number,
+  error: string,
+  message: string,
+  code: string,
+): Required<ErrorResponseDto> {
+  return { statusCode, error, message, code };
 }
 
 /** Built like BaseExceptionFilter does it, so an OpenAPI example cannot drift from the real body. */
@@ -28,3 +48,9 @@ export function errorExample(exception: HttpException): ErrorResponseDto {
     ? (response as ErrorResponseDto)
     : { statusCode: exception.getStatus(), message: response };
 }
+
+/** Any route that touches the DB can answer 503 (HttpExceptionFilter maps a lost connection). */
+export const DATABASE_UNAVAILABLE_EXAMPLE: ApiResponseExamples = {
+  summary: 'Database unavailable',
+  value: errorExample(new DatabaseUnavailableException()),
+};

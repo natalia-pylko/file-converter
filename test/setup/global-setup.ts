@@ -1,6 +1,6 @@
 import 'dotenv/config';
 
-import { createDataSource } from '../src/database/data-source';
+import { createDataSource } from '../../src/database/data-source';
 
 import { TEST_DB } from './test-db';
 

@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 
-import { createTestApp } from './create-test-app';
+import { createTestApp } from '../../support/create-test-app';
 
 describe('CORS (e2e)', () => {
   let app: NestFastifyApplication;
@@ -36,6 +36,23 @@ describe('CORS (e2e)', () => {
     expect(res.statusCode).toBe(204);
     expect(res.headers['access-control-allow-origin']).toBe(trusted);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('lets a trusted origin send the CSRF header', async () => {
+    const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
+
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/auth/logout',
+      headers: {
+        origin: trusted,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'x-csrf-protection',
+      },
+    });
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-headers']).toContain('x-csrf-protection');
   });
 
   it('does not allow an unknown origin', async () => {
