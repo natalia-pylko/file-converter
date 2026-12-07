@@ -6,6 +6,8 @@ import { MailModule } from '@/core/mail/mail.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { AuthAudit } from './audit/auth-audit';
+import { LoginChallenge } from './login/confirmation/login-challenge.entity';
+import { LoginChallengesRepository } from './login/confirmation/login-challenges.repository';
 import { FailedLoginLimiter } from './login/failed-login-limiter';
 import { LoginController } from './login/login.controller';
 import { LoginService } from './login/login.service';
@@ -26,7 +28,7 @@ import { TokenService } from './tokens/token.service';
   imports: [
     UsersModule,
     MailModule,
-    TypeOrmModule.forFeature([EmailConfirmation]),
+    TypeOrmModule.forFeature([EmailConfirmation, LoginChallenge]),
     // No global secret: TokenService passes the access or refresh key on every call.
     JwtModule.register({}),
   ],
@@ -45,6 +47,7 @@ import { TokenService } from './tokens/token.service';
     SessionService,
     LoginService,
     FailedLoginLimiter,
+    LoginChallengesRepository,
   ],
   // For AccessTokenGuard: it is built in the module of the route that uses it.
   exports: [SessionService, AuthCookies],

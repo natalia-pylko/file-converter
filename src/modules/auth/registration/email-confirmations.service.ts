@@ -2,13 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
 
 import { EmailConfirmation } from './email-confirmation.entity';
-
-/** SELECT … FOR UPDATE until COMMIT: parallel confirms take turns. Needs @Transactional. */
-const WITH_ROW_LOCK = { mode: 'pessimistic_write' } as const;
 
 const expiryFrom = (now: Date): Date => new Date(now.getTime() + CONFIRMATION_TTL_SECONDS * 1000);
 
