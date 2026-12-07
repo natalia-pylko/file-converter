@@ -1,18 +1,70 @@
 import { Logger } from '@nestjs/common';
 
+import { ConfigService } from '@/core/config/config.service';
+import { KeyedHmac } from '@/core/crypto/keyed-hmac';
+
 import { AuthAudit } from './auth-audit';
 
+const AUDIT_KEY = 'a'.repeat(32);
+const EMAIL = 'user@example.com';
+
 describe('AuthAudit', () => {
-  const audit = new AuthAudit();
+  const audit = new AuthAudit({ get: () => AUDIT_KEY } as unknown as ConfigService);
+  const emailRef = new KeyedHmac(AUDIT_KEY).hash(EMAIL);
+  let log: jest.SpyInstance;
   let warn: jest.SpyInstance;
   let error: jest.SpyInstance;
 
   beforeEach(() => {
+    log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  const logged = (spy: jest.SpyInstance): string => JSON.stringify(spy.mock.calls);
+
+  it('loginSucceeded: event and user id', () => {
+    audit.loginSucceeded('uuid-1');
+
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'login_succeeded', userId: 'uuid-1' }),
+    );
+  });
+
+  it('loginFailed for a known user: user id and reason', () => {
+    audit.loginFailed({ userId: 'uuid-1' }, 'wrong_password');
+
+    expect(warn).toHaveBeenCalledWith({
+      message: 'Login failed: wrong_password',
+      event: 'login_failed',
+      reason: 'wrong_password',
+      userId: 'uuid-1',
+    });
+  });
+
+  it('loginFailed for an unknown email: keyed emailRef, never the email', () => {
+    audit.loginFailed({ email: EMAIL }, 'unknown_email');
+
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ emailRef }));
+    expect(logged(warn)).not.toContain(EMAIL);
+  });
+
+  it('loginRateLimited: emailRef and seconds, never the email', () => {
+    audit.loginRateLimited(EMAIL, 900);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'login_rate_limited', emailRef, retryAfterSeconds: 900 }),
+    );
+    expect(logged(warn)).not.toContain(EMAIL);
+  });
+
+  it('logout: event only', () => {
+    audit.logout();
+
+    expect(log).toHaveBeenCalledWith({ message: 'Logout', event: 'logout' });
+  });
 
   it('sessionRejected: event name, token type, category and user id', () => {
     audit.sessionRejected('access', 'user_inactive', 'uuid-1');

@@ -47,6 +47,8 @@ const namedLimit = (
         ),
         namedLimit(config, ThrottlerName.Resend, 'THROTTLE_RESEND_TTL', 'THROTTLE_RESEND_LIMIT'),
         namedLimit(config, ThrottlerName.Confirm, 'THROTTLE_CONFIRM_TTL', 'THROTTLE_CONFIRM_LIMIT'),
+        namedLimit(config, ThrottlerName.Login, 'THROTTLE_LOGIN_TTL', 'THROTTLE_LOGIN_LIMIT'),
+        namedLimit(config, ThrottlerName.Refresh, 'THROTTLE_REFRESH_TTL', 'THROTTLE_REFRESH_LIMIT'),
       ],
     }),
   ],

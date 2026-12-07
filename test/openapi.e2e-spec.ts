@@ -34,7 +34,7 @@ describe('OpenAPI (e2e)', () => {
       requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
     };
 
-    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429']);
+    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429', '503']);
     const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
     expect(refs).toEqual([
       '#/components/schemas/ConfirmOtpDto',
@@ -56,6 +56,24 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
+  it('describes POST /auth/login and POST /auth/logout with their response codes', () => {
+    const login = doc.paths['/auth/login'].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(login).sort()).toEqual(['204', '400', '401', '429', '503']);
+    expect(Object.keys(login['429'].headers ?? {}).sort()).toEqual([
+      'Retry-After',
+      'Retry-After-login',
+    ]);
+    expect(Object.keys(doc.components.schemas.LoginDto.properties ?? {})).toEqual([
+      'email',
+      'password',
+    ]);
+    expect(Object.keys(doc.paths['/auth/logout'].post.responses)).toEqual(['204']);
+  });
+
   it.each([
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
@@ -68,7 +86,7 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
   });
 
-  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend'])(
+  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend', '/auth/login'])(
     '%s: every error response has its own example with the matching statusCode',
     (path) => {
       type Example = { statusCode: number; message: unknown; error?: string };
@@ -93,6 +111,25 @@ describe('OpenAPI (e2e)', () => {
           }
         }
       }
+    },
+  );
+
+  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend', '/auth/login'])(
+    '%s: 503 covers the database outage',
+    (path) => {
+      type Content = { example?: unknown; examples?: Record<string, { value: unknown }> };
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { content: Record<string, Content> }
+      >;
+
+      const { example, examples } = responses['503'].content['application/json'];
+      const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+      expect(values).toContainEqual({
+        statusCode: 503,
+        message: 'Service temporarily unavailable',
+        error: 'Service Unavailable',
+      });
     },
   );
 

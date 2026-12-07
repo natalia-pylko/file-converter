@@ -94,6 +94,16 @@ describe('UsersService', () => {
     });
   });
 
+  it('findForLogin selects the password hash, which is hidden by default', async () => {
+    repository.findOne.mockResolvedValue(null);
+
+    await expect(service.findForLogin('user@example.com')).resolves.toBeNull();
+    expect(repository.findOne).toHaveBeenCalledWith({
+      where: { email: 'user@example.com' },
+      select: { id: true, status: true, passwordHash: true },
+    });
+  });
+
   it('findStatusById selects only id and status', async () => {
     repository.findOne.mockResolvedValue({ id: 'uuid-1', status: UserStatus.Active });
 

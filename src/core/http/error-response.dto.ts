@@ -1,5 +1,7 @@
 import { HttpException } from '@nestjs/common';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiResponseExamples } from '@nestjs/swagger';
+
+import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
 
 /** Shape of Nest's default error body (BaseExceptionFilter). Used only to document 4xx/5xx in OpenAPI. */
 export class ErrorResponseDto {
@@ -46,3 +48,9 @@ export function errorExample(exception: HttpException): ErrorResponseDto {
     ? (response as ErrorResponseDto)
     : { statusCode: exception.getStatus(), message: response };
 }
+
+/** Any route that touches the DB can answer 503 (HttpExceptionFilter maps a lost connection). */
+export const DATABASE_UNAVAILABLE_EXAMPLE: ApiResponseExamples = {
+  summary: 'Database unavailable',
+  value: errorExample(new DatabaseUnavailableException()),
+};

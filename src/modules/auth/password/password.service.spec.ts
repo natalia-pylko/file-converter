@@ -24,3 +24,31 @@ describe('PasswordService', () => {
     await expect(service.verify(hash, 'Secret124')).resolves.toBe(false);
   });
 });
+
+describe('PasswordService.verifyOrDummy', () => {
+  const service = new PasswordService();
+
+  beforeAll(() => service.onModuleInit());
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('checks a real hash like verify', async () => {
+    const hash = await service.hash('Secret123');
+
+    await expect(service.verifyOrDummy(hash, 'Secret123')).resolves.toBe(true);
+    await expect(service.verifyOrDummy(hash, 'Secret124')).resolves.toBe(false);
+  });
+
+  it('without a hash still runs argon2 on the dummy hash and returns false', async () => {
+    const verify = jest.spyOn(service, 'verify');
+
+    await expect(service.verifyOrDummy(undefined, 'Secret123')).resolves.toBe(false);
+    expect(verify).toHaveBeenCalledWith(expect.stringMatching(/^\$argon2id\$/), 'Secret123');
+  });
+
+  it('refuses to skip the dummy check if the hash was not prepared', async () => {
+    await expect(new PasswordService().verifyOrDummy(undefined, 'x')).rejects.toThrow(
+      'not initialized',
+    );
+  });
+});

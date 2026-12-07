@@ -12,6 +12,10 @@ export enum ThrottlerName {
   Resend = 'resend',
   /** POST /auth/register/confirm: THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
   Confirm = 'confirm',
+  /** POST /auth/login: THROTTLE_LOGIN_TTL / THROTTLE_LOGIN_LIMIT. */
+  Login = 'login',
+  /** POST /auth/refresh: THROTTLE_REFRESH_TTL / THROTTLE_REFRESH_LIMIT. */
+  Refresh = 'refresh',
 }
 
 /** Opt-in named limits on top of the global one; without this decorator they are skipped. */

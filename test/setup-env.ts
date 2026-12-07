@@ -20,8 +20,8 @@ process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
 process.env.TRUST_PROXY = '';
-// 10 parallel confirms + their registers must not hit the global limit (default 10).
-process.env.THROTTLE_GLOBAL_LIMIT = '30';
+// Above every named limit (login: 30/min), so e2e can reach each of them; default is 10.
+process.env.THROTTLE_GLOBAL_LIMIT = '60';
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });

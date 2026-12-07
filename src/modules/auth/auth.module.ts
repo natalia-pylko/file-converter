@@ -6,6 +6,9 @@ import { MailModule } from '@/core/mail/mail.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { AuthAudit } from './audit/auth-audit';
+import { FailedLoginLimiter } from './login/failed-login-limiter';
+import { LoginController } from './login/login.controller';
+import { LoginService } from './login/login.service';
 import { PasswordService } from './password/password.service';
 import { ConfirmationSecretService } from './registration/confirmation-secret.service';
 import { EmailConfirmation } from './registration/email-confirmation.entity';
@@ -27,7 +30,7 @@ import { TokenService } from './tokens/token.service';
     // No global secret: TokenService passes the access or refresh key on every call.
     JwtModule.register({}),
   ],
-  controllers: [RegistrationController],
+  controllers: [RegistrationController, LoginController],
   providers: [
     RegistrationService,
     PasswordService,
@@ -40,6 +43,8 @@ import { TokenService } from './tokens/token.service';
     TokenService,
     AuthCookies,
     SessionService,
+    LoginService,
+    FailedLoginLimiter,
   ],
 })
 export class AuthModule {}
