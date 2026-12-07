@@ -38,6 +38,23 @@ describe('CORS (e2e)', () => {
     expect(res.headers['access-control-allow-credentials']).toBe('true');
   });
 
+  it('lets a trusted origin send the CSRF header', async () => {
+    const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
+
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/auth/logout',
+      headers: {
+        origin: trusted,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'x-csrf-protection',
+      },
+    });
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-headers']).toContain('x-csrf-protection');
+  });
+
   it('does not allow an unknown origin', async () => {
     const res = await preflight('https://evil.example.com');
 

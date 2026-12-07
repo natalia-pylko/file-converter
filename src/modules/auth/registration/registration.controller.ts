@@ -3,6 +3,7 @@ import { ApiExtraModels, ApiTags } from '@nestjs/swagger';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply } from 'fastify';
 
+import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 
 import type { ConfirmBody } from './dto/confirm-body.pipe';
@@ -17,6 +18,7 @@ import { ApiConfirmDocs, ApiRegisterDocs, ApiResendDocs } from './registration.d
 import { RegistrationService } from './registration.service';
 
 @ApiTags('auth')
+@ApiCsrfProtection()
 @ApiExtraModels(ConfirmOtpDto, ConfirmMagicLinkDto)
 @Controller('auth/register')
 export class RegistrationController {

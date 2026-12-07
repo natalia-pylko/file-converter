@@ -3,6 +3,7 @@ import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 import { AuthAudit } from '@/modules/auth/audit/auth-audit';
 import { SessionService } from '@/modules/auth/session/session.service';
@@ -13,6 +14,7 @@ import { ApiLoginDocs, ApiRefreshDocs } from './login.docs';
 import { LoginService } from './login.service';
 
 @ApiTags('auth')
+@ApiCsrfProtection()
 @Controller('auth')
 export class LoginController {
   constructor(

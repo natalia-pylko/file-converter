@@ -33,7 +33,15 @@ describe('OpenAPI (e2e)', () => {
   it('describes POST /auth/register with all its response codes', () => {
     const responses = doc.paths['/auth/register'].post.responses;
 
-    expect(Object.keys(responses).sort()).toEqual(['201', '202', '400', '409', '429', '503']);
+    expect(Object.keys(responses).sort()).toEqual([
+      '201',
+      '202',
+      '400',
+      '403',
+      '409',
+      '429',
+      '503',
+    ]);
   });
 
   it('describes POST /auth/register/confirm: both body shapes and its response codes', () => {
@@ -42,7 +50,7 @@ describe('OpenAPI (e2e)', () => {
       requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
     };
 
-    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429', '503']);
+    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '403', '429', '503']);
     const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
     expect(refs).toEqual([
       '#/components/schemas/ConfirmOtpDto',
@@ -56,7 +64,7 @@ describe('OpenAPI (e2e)', () => {
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(responses).sort()).toEqual(['202', '400', '429', '503']);
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '403', '429', '503']);
     expect(Object.keys(responses['429'].headers ?? {}).sort()).toEqual([
       'Retry-After',
       'Retry-After-resend',
@@ -70,7 +78,7 @@ describe('OpenAPI (e2e)', () => {
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(login).sort()).toEqual(['204', '400', '401', '429', '503']);
+    expect(Object.keys(login).sort()).toEqual(['204', '400', '401', '403', '429', '503']);
     expect(Object.keys(login['429'].headers ?? {}).sort()).toEqual([
       'Retry-After',
       'Retry-After-login',
@@ -79,10 +87,11 @@ describe('OpenAPI (e2e)', () => {
       'email',
       'password',
     ]);
-    expect(Object.keys(doc.paths['/auth/logout'].post.responses)).toEqual(['204']);
+    expect(Object.keys(doc.paths['/auth/logout'].post.responses).sort()).toEqual(['204', '403']);
     expect(Object.keys(doc.paths['/auth/refresh'].post.responses).sort()).toEqual([
       '204',
       '401',
+      '403',
       '429',
       '503',
     ]);
@@ -144,6 +153,23 @@ describe('OpenAPI (e2e)', () => {
       error: 'Service Unavailable',
     });
   });
+
+  it.each([...TOKEN_AND_REGISTRATION_ROUTES, '/auth/logout'])(
+    '%s: 403 csrf_rejected and the X-CSRF-Protection header are documented',
+    (path) => {
+      const operation = doc.paths[path].post as unknown as {
+        parameters?: { name: string; in: string }[];
+        responses: Record<string, { content: Record<string, { example?: { code?: string } }> }>;
+      };
+
+      expect(operation.responses['403'].content['application/json'].example?.code).toBe(
+        'csrf_rejected',
+      );
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'X-CSRF-Protection', in: 'header' }),
+      );
+    },
+  );
 
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
