@@ -7,7 +7,7 @@ import { ThrottlerException } from '@nestjs/throttler';
 
 import { ErrorResponseDto, errorExample } from '@/core/http/error-response.dto';
 
-import { ThrottlerName } from './use-throttler.decorator';
+import { GLOBAL_THROTTLER, ThrottlerName } from './use-throttler.decorator';
 
 export interface TooManyRequestsDocs {
   description: string;
@@ -18,11 +18,12 @@ export interface TooManyRequestsDocs {
 }
 
 /**
- * The one 429 response of a route limited by `@UseThrottler(name)`.
+ * The one 429 response of a route: the global limit (`Retry-After`) applies to every route,
+ * a named one (`Retry-After-<name>`) only with `@UseThrottler(name)`.
  * One decorator per route: a second `@ApiTooManyRequestsResponse` would replace this one.
  */
 export const ApiTooManyRequests = (
-  name: ThrottlerName,
+  name: ThrottlerName | typeof GLOBAL_THROTTLER,
   docs: TooManyRequestsDocs = { description: 'Rate limit exceeded' },
 ): MethodDecorator =>
   ApiTooManyRequestsResponse({
@@ -33,10 +34,17 @@ export const ApiTooManyRequests = (
       rateLimited: { summary: 'Per-IP rate limit', value: errorExample(new ThrottlerException()) },
     },
     headers: {
-      [`Retry-After-${name}`]: {
-        description: `Seconds until this IP may call ${name} again (rate limit)`,
+      // Same names as ThrottlerGuard sets: no suffix for the default throttler.
+      'Retry-After': {
+        description: 'Seconds until this IP may call the API again (global rate limit)',
         schema: { type: 'integer' },
       },
+      ...(name !== GLOBAL_THROTTLER && {
+        [`Retry-After-${name}`]: {
+          description: `Seconds until this IP may call ${name} again (rate limit)`,
+          schema: { type: 'integer' },
+        },
+      }),
       ...docs.headers,
     },
   });

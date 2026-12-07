@@ -185,7 +185,9 @@ export const ApiResendDocs = (): MethodDecorator =>
       },
       headers: {
         'Retry-After': {
-          description: 'Seconds until resend is allowed for this email (60 s cooldown)',
+          description:
+            'Seconds until resend is allowed for this email (60 s cooldown), ' +
+            'or until this IP may call the API again (global rate limit)',
           schema: { type: 'integer' },
         },
       },

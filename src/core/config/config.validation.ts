@@ -27,10 +27,15 @@ export const configValidationSchema = Joi.object<Config>({
   // Cookie secret: no default and at least 32 chars, so a public placeholder cannot reach production.
   COOKIE_SECRET: Joi.string().min(32).required(),
 
-  // CORS: comma-separated list of trusted browser origins
+  // CORS + CSRF: comma-separated trusted browser origins. Required in production: localhost defaults would 403 the real frontend.
   CORS_ORIGINS: Joi.string()
-    .optional()
-    .default('http://localhost:5174,http://localhost:4200,http://localhost:8080')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.required(),
+      otherwise: Joi.optional().default(
+        'http://localhost:5174,http://localhost:4200,http://localhost:8080',
+      ),
+    })
     .custom((value: string, helpers) =>
       isValidCorsOrigins(value) ? value : helpers.error('any.invalid'),
     ),

@@ -4,6 +4,9 @@ import { Reflector } from '@nestjs/core';
 const USE_THROTTLERS = 'throttler:use';
 const reflector = new Reflector();
 
+/** The global per-IP limit on every route (THROTTLE_GLOBAL_*); its header is plain `Retry-After`. */
+export const GLOBAL_THROTTLER = 'default';
+
 /** Named rate limits configured in ThrottlerModule. */
 export enum ThrottlerName {
   /** POST /auth/register: THROTTLE_REGISTER_TTL / THROTTLE_REGISTER_LIMIT. */

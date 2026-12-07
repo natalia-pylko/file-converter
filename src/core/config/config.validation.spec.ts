@@ -57,6 +57,13 @@ describe('configValidationSchema', () => {
     });
   });
 
+  it('requires CORS_ORIGINS in production', () => {
+    expect(errorFor({ ...baseEnv, NODE_ENV: 'production' })).toBe('"CORS_ORIGINS" is required');
+    expect(
+      errorFor({ ...baseEnv, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' }),
+    ).toBeUndefined();
+  });
+
   it('accepts a list of origins', () => {
     expect(
       errorFor({ ...baseEnv, CORS_ORIGINS: 'https://app.example.com, http://localhost:4200' }),

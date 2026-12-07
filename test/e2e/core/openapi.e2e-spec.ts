@@ -99,7 +99,11 @@ describe('OpenAPI (e2e)', () => {
       'email',
       'password',
     ]);
-    expect(Object.keys(doc.paths['/auth/logout'].post.responses).sort()).toEqual(['204', '403']);
+    expect(Object.keys(doc.paths['/auth/logout'].post.responses).sort()).toEqual([
+      '204',
+      '403',
+      '429',
+    ]);
     expect(Object.keys(doc.paths['/auth/refresh'].post.responses).sort()).toEqual([
       '204',
       '401',
@@ -113,13 +117,15 @@ describe('OpenAPI (e2e)', () => {
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
     ['/auth/refresh', 'Retry-After-refresh'],
-  ])('%s: 429 describes the throttler header %s', (path, header) => {
+    ['/auth/logout', undefined],
+  ])('%s: 429 describes the global Retry-After and the throttler header %s', (path, header) => {
     const responses = doc.paths[path].post.responses as Record<
       string,
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
+    const expected = header ? ['Retry-After', header] : ['Retry-After'];
+    expect(Object.keys(responses['429'].headers ?? {})).toEqual(expected);
   });
 
   it.each(TOKEN_AND_REGISTRATION_ROUTES)(

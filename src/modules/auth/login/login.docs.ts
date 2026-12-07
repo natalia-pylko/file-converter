@@ -13,7 +13,7 @@ import {
   errorExample,
 } from '@/core/http/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
-import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
+import { GLOBAL_THROTTLER, ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import {
   InvalidCredentialsException,
   InvalidSessionException,
@@ -77,7 +77,9 @@ export const ApiLoginDocs = (): MethodDecorator =>
       },
       headers: {
         'Retry-After': {
-          description: 'Seconds until this email may be tried again from this IP',
+          description:
+            'Seconds until this email may be tried again from this IP, ' +
+            'or until this IP may call the API again (global rate limit)',
           schema: { type: 'integer' },
         },
       },
@@ -120,7 +122,7 @@ export const ApiLogoutDocs = (): MethodDecorator =>
     ApiOperation({
       summary: 'Log out: clear both auth cookies',
       description:
-        'Always 204, with or without cookies. Stateless: a copy of the refresh token on ' +
+        '204 with or without cookies. Stateless: a copy of the refresh token on ' +
         'another device keeps working until it expires.',
     }),
     ApiNoContentResponse({
@@ -134,4 +136,5 @@ export const ApiLogoutDocs = (): MethodDecorator =>
         },
       },
     }),
+    ApiTooManyRequests(GLOBAL_THROTTLER, { description: 'Global per-IP rate limit exceeded' }),
   );

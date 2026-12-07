@@ -10,7 +10,7 @@ import { ConfigModule } from '@/core/config/config.module';
 import { ConfigService } from '@/core/config/config.service';
 import { Config } from '@/core/config/config.types';
 
-import { skipUnlessUsed, ThrottlerName } from './use-throttler.decorator';
+import { GLOBAL_THROTTLER, skipUnlessUsed, ThrottlerName } from './use-throttler.decorator';
 
 type ThrottleKey = Extract<keyof Config, `THROTTLE_${string}`>;
 
@@ -35,7 +35,7 @@ const namedLimit = (
       useFactory: (config: ConfigService) => [
         // Global limit: every route.
         {
-          name: 'default',
+          name: GLOBAL_THROTTLER,
           ttl: config.get('THROTTLE_GLOBAL_TTL'),
           limit: config.get('THROTTLE_GLOBAL_LIMIT'),
         },
