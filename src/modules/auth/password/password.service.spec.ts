@@ -1,5 +1,8 @@
 import { PasswordService } from './password.service';
 
+// Real argon2 (~64 MB, ~100 ms per hash): under a parallel full run 5 s was not always enough.
+jest.setTimeout(20_000);
+
 describe('PasswordService', () => {
   const service = new PasswordService();
   const password = 'Secret123';

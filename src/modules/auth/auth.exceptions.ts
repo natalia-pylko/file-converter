@@ -16,7 +16,15 @@ export class InvalidCredentialsException extends UnauthorizedException {
 /** 429: 5 failed logins for this email from this IP; the seconds go to `Retry-After`. */
 export class TooManyLoginFailuresException extends RetryAfterException {
   constructor(retryAfterSeconds: number = LOGIN_FAILURE_WINDOW_SECONDS) {
-    super('Too many failed login attempts, try again later', retryAfterSeconds);
+    super(
+      codedErrorBody(
+        429,
+        'Too Many Requests',
+        'Too many failed login attempts, try again later',
+        'too_many_login_failures',
+      ),
+      retryAfterSeconds,
+    );
   }
 }
 

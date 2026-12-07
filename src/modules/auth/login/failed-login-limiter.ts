@@ -4,53 +4,67 @@ import { Injectable } from '@nestjs/common';
 export const LOGIN_FAILURE_LIMIT = 5;
 export const LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60;
 
-/** Above this many tracked pairs, expired ones are swept, so memory stays bounded. */
-const SWEEP_THRESHOLD = 10_000;
-
-interface Window {
-  attempts: number;
-  resetsAt: number;
-}
+const WINDOW_MS = LOGIN_FAILURE_WINDOW_SECONDS * 1000;
+const SWEEP_INTERVAL_MS = 60_000;
+export const MAX_TRACKED_PAIRS = 50_000;
 
 /**
- * In process memory, like the throttler (a shared store is a later step).
- * An attempt is counted before the slow password check: 30 parallel requests must not
- * all pass `tryBegin` before the first failure is recorded.
+ * Sliding window in process memory, like the throttler (a shared store is a later step).
+ * An attempt is reserved before the slow password check, so parallel requests cannot all pass.
  */
 @Injectable()
 export class FailedLoginLimiter {
-  private readonly windows = new Map<string, Window>();
+  /** Attempt times (ms) per pair, oldest first. */
+  private readonly attempts = new Map<string, number[]>();
+  private lastSweep = Date.now();
 
-  /** Counts the attempt; returns seconds to wait if the limit is already reached, else null. */
+  /** Reserves an attempt; returns seconds to wait if 5 are already in the window, else null. */
   tryBegin(email: string, ip: string): number | null {
     const now = Date.now();
+    this.sweepIfDue(now);
     const key = keyOf(email, ip);
-    let window = this.windows.get(key);
+    const times = this.recent(key, now);
 
-    if (!window || window.resetsAt <= now) {
-      this.sweepIfLarge(now);
-      window = { attempts: 0, resetsAt: now + LOGIN_FAILURE_WINDOW_SECONDS * 1000 };
-      this.windows.set(key, window);
+    if (times.length >= LOGIN_FAILURE_LIMIT) {
+      // A slot frees when the oldest attempt leaves the window.
+      return Math.ceil((times[0] + WINDOW_MS - now) / 1000);
     }
-    if (window.attempts >= LOGIN_FAILURE_LIMIT) {
-      return Math.ceil((window.resetsAt - now) / 1000);
+    if (!this.attempts.has(key) && this.attempts.size >= MAX_TRACKED_PAIRS) {
+      // Bounded memory: evicting the oldest pair beats refusing every new one.
+      this.attempts.delete(this.attempts.keys().next().value as string);
     }
-    window.attempts += 1;
+    times.push(now);
+    this.attempts.set(key, times);
     return null;
   }
 
   /** A correct password: the attempt was not a failure, the pair starts clean. */
   succeeded(email: string, ip: string): void {
-    this.windows.delete(keyOf(email, ip));
+    this.attempts.delete(keyOf(email, ip));
   }
 
-  private sweepIfLarge(now: number): void {
-    if (this.windows.size < SWEEP_THRESHOLD) {
+  /** The request ended before a password check (e.g. DB down): the reserved attempt does not count. */
+  release(email: string, ip: string): void {
+    const key = keyOf(email, ip);
+    const times = this.attempts.get(key);
+    times?.pop();
+    if (times?.length === 0) {
+      this.attempts.delete(key);
+    }
+  }
+
+  private recent(key: string, now: number): number[] {
+    return (this.attempts.get(key) ?? []).filter((time) => time > now - WINDOW_MS);
+  }
+
+  private sweepIfDue(now: number): void {
+    if (now - this.lastSweep < SWEEP_INTERVAL_MS) {
       return;
     }
-    for (const [key, window] of this.windows) {
-      if (window.resetsAt <= now) {
-        this.windows.delete(key);
+    this.lastSweep = now;
+    for (const [key, times] of this.attempts) {
+      if (times[times.length - 1] <= now - WINDOW_MS) {
+        this.attempts.delete(key);
       }
     }
   }

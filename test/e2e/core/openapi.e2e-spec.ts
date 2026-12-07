@@ -141,9 +141,9 @@ describe('OpenAPI (e2e)', () => {
         expect(values.length).toBeGreaterThan(0);
         for (const value of values) {
           expect(value.statusCode).toBe(Number(status));
-          // Every 429 here is thrown with a plain string: Nest sends no `error` field.
+          // A 429 thrown with a plain string has no `error` field; a coded one has both.
           if (status === '429') {
-            expect(value).not.toHaveProperty('error');
+            expect('error' in value).toBe('code' in value);
           }
         }
       }

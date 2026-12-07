@@ -33,9 +33,13 @@ export class LoginService {
       throw new TooManyLoginFailuresException(retryAfter);
     }
 
-    const user = await this.users.findForLogin(email);
-    // Always argon2, even for an unknown email: the response time does not tell it apart.
-    const passwordOk = await this.passwords.verifyOrDummy(user?.passwordHash, password);
+    const { user, passwordOk } = await this.checkPassword(email, password).catch(
+      (error: unknown) => {
+        // DB down is not a failed password check: a 503 must not lock the user out.
+        this.failures.release(email, ip);
+        throw error;
+      },
+    );
 
     if (!user) {
       this.audit.loginFailed({ email }, 'unknown_email');
@@ -50,5 +54,12 @@ export class LoginService {
     const pair = await this.tokens.issuePair(user.id);
     this.audit.loginSucceeded(user.id);
     return pair;
+  }
+
+  private async checkPassword(email: string, password: string) {
+    const user = await this.users.findForLogin(email);
+    // Always argon2, even for an unknown email: the response time does not tell it apart.
+    const passwordOk = await this.passwords.verifyOrDummy(user?.passwordHash, password);
+    return { user, passwordOk };
   }
 }

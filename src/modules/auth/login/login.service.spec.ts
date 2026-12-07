@@ -20,7 +20,7 @@ describe('LoginService', () => {
   const users = { findForLogin: jest.fn() };
   const passwords = { verifyOrDummy: jest.fn() };
   const tokens = { issuePair: jest.fn() };
-  const failures = { tryBegin: jest.fn(), succeeded: jest.fn() };
+  const failures = { tryBegin: jest.fn(), succeeded: jest.fn(), release: jest.fn() };
   const audit = { loginSucceeded: jest.fn(), loginFailed: jest.fn(), loginRateLimited: jest.fn() };
 
   const service = new LoginService(
@@ -75,6 +75,21 @@ describe('LoginService', () => {
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(InvalidCredentialsException);
     expect(audit.loginFailed).toHaveBeenCalledWith({ userId: 'uuid-1' }, 'wrong_password');
     expect(failures.succeeded).not.toHaveBeenCalled();
+    expect(failures.release).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'the DB is down',
+      () => users.findForLogin.mockRejectedValue(new Error('connection terminated')),
+    ],
+    ['argon2 fails', () => passwords.verifyOrDummy.mockRejectedValue(new Error('argon2'))],
+  ])('%s: the attempt is released, so a 503 does not lock the user out', async (_case, fail) => {
+    fail();
+
+    await expect(service.login(dto, ip)).rejects.toThrow();
+    expect(failures.release).toHaveBeenCalledWith(dto.email, ip);
+    expect(audit.loginFailed).not.toHaveBeenCalled();
   });
 
   it('right password but not active: the same 401, no tokens', async () => {

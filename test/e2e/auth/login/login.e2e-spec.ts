@@ -131,6 +131,8 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
 
       const blocked = await login();
       expect(blocked.statusCode).toBe(429);
+      // The client can tell this lock from the per-IP limit, which has no code.
+      expect(blocked.json()).toMatchObject({ code: 'too_many_login_failures' });
       const retryAfter = Number(blocked.headers['retry-after']);
       expect(retryAfter).toBeGreaterThan(890);
       expect(retryAfter).toBeLessThanOrEqual(900);
