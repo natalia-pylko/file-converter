@@ -22,6 +22,16 @@ import {
 } from '@/modules/auth/auth.exceptions';
 import { INVALID_EMAIL_MESSAGE } from '@/modules/auth/registration/dto/register.dto';
 
+// OpenAPI allows one entry per header name: both cookies are described in it.
+const PAIR_SET_COOKIE = {
+  'Set-Cookie': {
+    description:
+      '`access_token=…; Path=/; Max-Age=900` and `refresh_token=…; Path=/auth/refresh; ' +
+      'Max-Age=2592000`, both `HttpOnly; Secure; SameSite=Strict` (`None` for a cross-site frontend)',
+    schema: { type: 'string' },
+  },
+};
+
 /** 503 of every route that issues a token pair. */
 const tokensUnavailable = (description: string): MethodDecorator =>
   ApiServiceUnavailableResponse({
@@ -43,7 +53,10 @@ export const ApiLoginDocs = (): MethodDecorator =>
         '(30 days, Path=/auth/refresh). Tokens are never in the body. One 401 ' +
         '`invalid_credentials` for an unknown email, a wrong password or an inactive account.',
     }),
-    ApiNoContentResponse({ description: 'Logged in: both cookies are set' }),
+    ApiNoContentResponse({
+      description: 'Logged in: both cookies are set',
+      headers: PAIR_SET_COOKIE,
+    }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
       description: 'Invalid email or missing password',
@@ -83,7 +96,10 @@ export const ApiRefreshDocs = (): MethodDecorator =>
         '15 min, refresh 30 days from now. Stateless: the previous refresh token is not ' +
         'revoked and stays valid until it expires.',
     }),
-    ApiNoContentResponse({ description: 'A new pair: both cookies are set' }),
+    ApiNoContentResponse({
+      description: 'A new pair: both cookies are set',
+      headers: PAIR_SET_COOKIE,
+    }),
     ApiUnauthorizedResponse({
       type: ErrorResponseDto,
       description:
@@ -96,4 +112,26 @@ export const ApiRefreshDocs = (): MethodDecorator =>
       'Database unavailable or tokens could not be signed; no cookie is set, ' +
         'so the current refresh cookie can be retried',
     ),
+  );
+
+/** OpenAPI for `POST /auth/logout`. */
+export const ApiLogoutDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Log out: clear both auth cookies',
+      description:
+        'Always 204, with or without cookies. Stateless: a copy of the refresh token on ' +
+        'another device keeps working until it expires.',
+    }),
+    ApiNoContentResponse({
+      description: 'Both cookies are cleared',
+      headers: {
+        'Set-Cookie': {
+          description:
+            'Expired `access_token` and `refresh_token` (`Max-Age=0`) with the same Path, ' +
+            'Secure and SameSite as when they were set',
+          schema: { type: 'string' },
+        },
+      },
+    }),
   );

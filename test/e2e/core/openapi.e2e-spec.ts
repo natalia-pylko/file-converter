@@ -72,6 +72,18 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
+  it.each(['/auth/login', '/auth/refresh', '/auth/logout'])(
+    '%s: the 204 response documents Set-Cookie',
+    (path) => {
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { headers?: Record<string, unknown> }
+      >;
+
+      expect(Object.keys(responses['204'].headers ?? {})).toEqual(['Set-Cookie']);
+    },
+  );
+
   it('describes POST /auth/login, /auth/logout and /auth/refresh with their response codes', () => {
     const login = doc.paths['/auth/login'].post.responses as Record<
       string,
