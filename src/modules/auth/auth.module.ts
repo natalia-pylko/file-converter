@@ -46,5 +46,7 @@ import { TokenService } from './tokens/token.service';
     LoginService,
     FailedLoginLimiter,
   ],
+  // For AccessTokenGuard: it is built in the module of the route that uses it.
+  exports: [SessionService, AuthCookies],
 })
 export class AuthModule {}
