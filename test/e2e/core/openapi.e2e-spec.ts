@@ -12,6 +12,7 @@ const TOKEN_AND_REGISTRATION_ROUTES = [
   '/auth/register/confirm',
   '/auth/register/resend',
   '/auth/login',
+  '/auth/login/confirm',
   '/auth/refresh',
 ];
 
@@ -72,7 +73,28 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
-  it.each(['/auth/login', '/auth/refresh', '/auth/logout'])(
+  it('describes POST /auth/login/confirm: both body shapes and its response codes', () => {
+    const operation = doc.paths['/auth/login/confirm'].post as {
+      responses: Record<string, unknown>;
+      requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
+    };
+
+    expect(Object.keys(operation.responses).sort()).toEqual([
+      '204',
+      '400',
+      '401',
+      '403',
+      '429',
+      '503',
+    ]);
+    const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
+    expect(refs).toEqual([
+      '#/components/schemas/LoginConfirmOtpDto',
+      '#/components/schemas/LoginConfirmMagicLinkDto',
+    ]);
+  });
+
+  it.each(['/auth/login', '/auth/login/confirm', '/auth/refresh', '/auth/logout'])(
     '%s: the 204 response documents Set-Cookie',
     (path) => {
       const responses = doc.paths[path].post.responses as Record<
@@ -129,6 +151,7 @@ describe('OpenAPI (e2e)', () => {
   it.each([
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
+    ['/auth/login/confirm', 'Retry-After-confirm'],
     ['/auth/refresh', 'Retry-After-refresh'],
     ['/auth/logout', undefined],
   ])('%s: 429 describes the global Retry-After and the throttler header %s', (path, header) => {

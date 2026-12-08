@@ -1,6 +1,11 @@
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
-import { generateLoginSecret, loginConfirmationEmail } from './login-confirmation-mail';
+import {
+  generateLoginSecret,
+  loginConfirmationEmail,
+  loginLinkToken,
+  parseLoginLinkToken,
+} from './login-confirmation-mail';
 
 const params = {
   to: 'user@example.com',
@@ -12,6 +17,15 @@ describe('login confirmation letters', () => {
   it('generates a 6-digit code or a 43-char link secret by method', () => {
     expect(generateLoginSecret(ConfirmationMethod.Otp)).toMatch(/^\d{6}$/);
     expect(generateLoginSecret(ConfirmationMethod.MagicLink)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('the link token splits back into the attempt and the secret', () => {
+    const secret = generateLoginSecret(ConfirmationMethod.MagicLink);
+
+    expect(parseLoginLinkToken(loginLinkToken(params.attemptId, secret))).toEqual({
+      attemptId: params.attemptId,
+      secret,
+    });
   });
 
   it('OTP: the code and its lifetime, no link', () => {

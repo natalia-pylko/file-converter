@@ -117,6 +117,23 @@ describe('AuthAudit', () => {
       );
     });
 
+    it('challengeConfirmed: event, user, attempt and method', () => {
+      audit.challengeConfirmed(ref);
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'login_challenge_confirmed', ...ref }),
+      );
+    });
+
+    it('challengeRejected for an unknown attempt: only its id', () => {
+      audit.challengeRejected('not_found', { attemptId: 'attempt-x' });
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'not_found', attemptId: 'attempt-x' }),
+      );
+      expect(logged(warn)).not.toContain('userId');
+    });
+
     it('challengeRejected: a warning with the reason', () => {
       audit.challengeRejected('cooldown', ref);
 

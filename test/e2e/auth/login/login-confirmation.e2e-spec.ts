@@ -17,8 +17,12 @@ interface ChallengeRow {
   id: string;
   method: string;
   secret_hash: string;
+  attempts: number;
   consumed_reason: string | null;
 }
+
+/** Another 6 digits: never the right code by chance. */
+const otherCode = (code: string): string => (code === '000000' ? '000001' : '000000');
 
 describe.each([
   [ConfirmationMethod.Otp, (mail: FakeMailService) => mail.lastOtp()],
@@ -31,6 +35,19 @@ describe.each([
     app.inject({ method: 'POST', url: '/auth/login', payload: body });
   const rows = () =>
     app.get(DataSource).query<ChallengeRow[]>('SELECT * FROM login_challenges ORDER BY created_at');
+  const confirm = (body: object) =>
+    app.inject({ method: 'POST', url: '/auth/login/confirm', payload: body });
+  /** The body the letter gives: a code with the attempt, or the link token. */
+  const rightBody = (attemptId: string): object =>
+    method === ConfirmationMethod.Otp
+      ? { attemptId, code: mail.lastOtp() }
+      : { token: mail.lastLoginToken() };
+  const wrongBody = (attemptId: string): object =>
+    method === ConfirmationMethod.Otp
+      ? { attemptId, code: otherCode(mail.lastOtp()) }
+      : { token: `${attemptId}.${'A'.repeat(43)}` };
+  const loginForAttempt = async (): Promise<string> =>
+    (await login()).json<{ attemptId: string }>().attemptId;
   /** Moves the last letter into the past instead of waiting for the pause. */
   const sentSecondsAgo = (seconds: number) =>
     app
@@ -155,5 +172,116 @@ describe.each([
     expect(logged).toContain('"event":"login_challenge_created"');
     expect(logged).not.toContain(secretFrom(mail));
     expect(logged).not.toContain(valid.email);
+  });
+
+  describe('POST /auth/login/confirm', () => {
+    /** A well-formed body for an attempt that has no letter. */
+    const rightBodyFor = (attemptId: string): object =>
+      method === ConfirmationMethod.Otp
+        ? { attemptId, code: '004217' }
+        : { token: `${attemptId}.${'A'.repeat(43)}` };
+
+    it('the right code or link: 204, both cookies, the attempt confirmed', async () => {
+      const attemptId = await loginForAttempt();
+
+      const res = await confirm(rightBody(attemptId));
+
+      expect(res.statusCode).toBe(204);
+      const cookies = [res.headers['set-cookie']].flat().join(';');
+      expect(cookies).toContain('access_token=');
+      expect(cookies).toContain('refresh_token=');
+      expect((await rows())[0].consumed_reason).toBe('confirmed');
+    });
+
+    it('the same code or link again after success: 400', async () => {
+      const attemptId = await loginForAttempt();
+      await confirm(rightBody(attemptId));
+
+      expect((await confirm(rightBody(attemptId))).statusCode).toBe(400);
+    });
+
+    it('expired (10 min after the letter): 400, the try is not counted', async () => {
+      const attemptId = await loginForAttempt();
+      await sentSecondsAgo(600);
+
+      const res = await confirm(wrongBody(attemptId));
+
+      expect(res.statusCode).toBe(400);
+      expect((await rows())[0]).toMatchObject({ attempts: 0, consumed_reason: null });
+    });
+
+    it('5 wrong tries: 400 each; OTP then 429 even with the right code, a link is not counted', async () => {
+      const attemptId = await loginForAttempt();
+
+      for (let i = 0; i < 5; i++) {
+        expect((await confirm(wrongBody(attemptId))).statusCode).toBe(400);
+      }
+      const res = await confirm(rightBody(attemptId));
+
+      if (method === ConfirmationMethod.Otp) {
+        expect(res.statusCode).toBe(429);
+        expect((await rows())[0]).toMatchObject({
+          attempts: 5,
+          consumed_reason: 'attempts_exhausted',
+        });
+      } else {
+        expect(res.statusCode).toBe(204);
+        expect((await rows())[0].attempts).toBe(0);
+      }
+    });
+
+    it('the old code or link after a new login: 400, the new one works', async () => {
+      const first = await loginForAttempt();
+      const oldBody = rightBody(first);
+      await sentSecondsAgo(61);
+      const second = await loginForAttempt();
+
+      expect((await confirm(oldBody)).statusCode).toBe(400);
+      expect((await confirm(rightBody(second))).statusCode).toBe(204);
+    });
+
+    it('the account was blocked after the password: 401, the attempt closed as user_inactive', async () => {
+      const attemptId = await loginForAttempt();
+      await app.get(DataSource).query(`UPDATE users SET status = 'pending'`);
+
+      const res = await confirm(rightBody(attemptId));
+
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject({ code: 'invalid_credentials' });
+      expect((await rows())[0].consumed_reason).toBe('user_inactive');
+    });
+
+    it('a body of the other method: 400, the try is not counted', async () => {
+      const attemptId = await loginForAttempt();
+      const other =
+        method === ConfirmationMethod.Otp
+          ? { token: `${attemptId}.${'A'.repeat(43)}` }
+          : { attemptId, code: '004217' };
+
+      expect((await confirm(other)).statusCode).toBe(400);
+      expect((await rows())[0]).toMatchObject({ attempts: 0, consumed_reason: null });
+    });
+
+    it('an unknown attempt or a malformed token: 400', async () => {
+      const unknown = '00000000-0000-4000-8000-000000000000';
+
+      expect((await confirm(rightBodyFor(unknown))).statusCode).toBe(400);
+      expect((await confirm({ token: 'not-a-uuid.' + 'A'.repeat(43) })).statusCode).toBe(400);
+    });
+
+    it('logs the confirmation without the code, token or email', async () => {
+      const attemptId = await loginForAttempt();
+      const spies = (['log', 'warn', 'error'] as const).map((level) =>
+        jest.spyOn(Logger.prototype, level).mockImplementation(),
+      );
+
+      await confirm(rightBody(attemptId));
+
+      const logged = JSON.stringify(spies.map((spy) => spy.mock.calls));
+      expect(logged).toContain('"event":"login_challenge_confirmed"');
+      expect(logged).toContain('"event":"login_succeeded"');
+      expect(logged).not.toContain(secretFrom(mail));
+      expect(logged).not.toContain(valid.email);
+    });
   });
 });

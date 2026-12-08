@@ -10,6 +10,12 @@ export const generateLoginSecret = (method: ConfirmationMethod): string =>
 export const loginLinkToken = (attemptId: string, secret: string): string =>
   `${attemptId}.${secret}`;
 
+/** The DTO has already checked the format, so the split always gives two parts. */
+export function parseLoginLinkToken(token: string): { attemptId: string; secret: string } {
+  const [attemptId, secret] = token.split('.');
+  return { attemptId, secret };
+}
+
 export function loginConfirmationEmail(params: {
   to: string;
   method: ConfirmationMethod;

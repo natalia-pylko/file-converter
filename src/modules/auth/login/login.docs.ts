@@ -2,6 +2,7 @@ import { BadRequestException, applyDecorators } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiBody,
   ApiExtraModels,
   ApiNoContentResponse,
   ApiOperation,
@@ -25,11 +26,18 @@ import {
 } from '@/modules/auth/auth.exceptions';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
-import { ResendCooldownException } from '@/modules/auth/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/modules/auth/email-challenge/email-challenge.exceptions';
 import { RESEND_COOLDOWN_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
+import { INVALID_CODE_MESSAGE } from '@/modules/auth/registration/dto/confirm-otp.dto';
 import { INVALID_EMAIL_MESSAGE } from '@/modules/auth/registration/dto/register.dto';
 
 import { ConfirmationEmailNotSentResponseDto } from './confirmation/dto/confirmation-email-not-sent-response.dto';
+import { LoginConfirmMagicLinkDto } from './confirmation/dto/login-confirm-magic-link.dto';
+import { LoginConfirmOtpDto } from './confirmation/dto/login-confirm-otp.dto';
 import { LoginConfirmationEmailNotSentException } from './confirmation/login-confirmation.exceptions';
 
 const EXAMPLE_ATTEMPT = {
@@ -139,6 +147,84 @@ export const ApiLoginDocs = (): MethodDecorator =>
         },
       },
     }),
+  );
+
+/** OpenAPI for `POST /auth/login/confirm`. */
+export const ApiLoginConfirmDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiExtraModels(LoginConfirmOtpDto, LoginConfirmMagicLinkDto),
+    ApiOperation({
+      summary: 'Finish login with the code or link from the letter',
+      description:
+        'Send either `attemptId` + `code` (OTP) or `token` (magic link: everything after ' +
+        '`#token=` in the link from the letter). The right one sets the same two cookies as ' +
+        'login. The attempt is valid for 10 minutes after the last letter; 5 wrong codes ' +
+        'lock it (429), only a new letter (resend or login) unlocks it.',
+    }),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(LoginConfirmOtpDto) },
+          { $ref: getSchemaPath(LoginConfirmMagicLinkDto) },
+        ],
+      },
+      examples: {
+        otp: {
+          summary: 'Code (OTP)',
+          value: { attemptId: EXAMPLE_ATTEMPT.id, code: '004217' },
+        },
+        magicLink: {
+          summary: 'Magic link token',
+          value: { token: `${EXAMPLE_ATTEMPT.id}.q3Zr1dC0b8yXnV6m2Lk9Pw4sT7aE5hJ0uF1gR2iO3pM` },
+        },
+      },
+    }),
+    ApiNoContentResponse({
+      description: 'Logged in: both cookies are set',
+      headers: PAIR_SET_COOKIE,
+    }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed body, or the code/link is wrong, expired, already used, of the other ' +
+        'method or unknown (one answer for all)',
+      examples: {
+        validation: {
+          summary: 'Malformed body',
+          value: errorExample(new BadRequestException([INVALID_CODE_MESSAGE])),
+        },
+        invalid: {
+          summary: 'Wrong, expired, used or unknown code/link',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+      },
+    }),
+    ApiUnauthorizedResponse({
+      type: ErrorResponseDto,
+      description: 'The account was blocked after the password step: the attempt is closed',
+      example: errorExample(new InvalidCredentialsException()),
+    }),
+    ApiTooManyRequests(ThrottlerName.Confirm, {
+      description: '5 wrong codes for this attempt (get a new letter), or the rate limit',
+      examples: {
+        attemptsExhausted: {
+          summary: '5 wrong codes: request a new letter via resend or login',
+          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+        },
+      },
+      headers: {
+        'Retry-After-confirm': {
+          description:
+            'Rate limit only: seconds until this IP may call confirm again. ' +
+            'Not sent for exhausted attempts — only a new letter unlocks them',
+          schema: { type: 'integer' },
+        },
+      },
+    }),
+    tokensUnavailable(
+      'Database unavailable or tokens could not be signed; no cookie is set and the attempt ' +
+        'stays open, so the same code or link can be sent again',
+    ),
   );
 
 /** OpenAPI for `POST /auth/refresh`. */

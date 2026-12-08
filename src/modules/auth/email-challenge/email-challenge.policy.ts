@@ -7,6 +7,11 @@ export const RESEND_COOLDOWN_SECONDS = 60;
 /** Wrong code entries per attempt; the 5th may still be right. */
 export const MAX_ATTEMPTS = 5;
 
+/** The code or link of the last letter no longer works: TTL counts from the last send. */
+export function confirmationExpired(lastSentAt: Date, now: Date): boolean {
+  return lastSentAt.getTime() + CONFIRMATION_TTL_SECONDS * 1000 <= now.getTime();
+}
+
 /** Seconds until the next letter is allowed; 0 = now. NULL lastSentAt = the last send failed. */
 export function secondsUntilResend(lastSentAt: Date | null, now: Date): number {
   if (!lastSentAt) {

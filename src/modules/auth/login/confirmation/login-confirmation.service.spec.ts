@@ -1,8 +1,16 @@
 import { MailMessage, MailService } from '@/core/mail/mail.service';
 import { AuthAudit } from '@/modules/auth/audit/auth-audit';
-import { InvalidCredentialsException } from '@/modules/auth/auth.exceptions';
+import {
+  InvalidCredentialsException,
+  TokenSigningFailedException,
+} from '@/modules/auth/auth.exceptions';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { ResendCooldownException } from '@/modules/auth/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/modules/auth/email-challenge/email-challenge.exceptions';
+import { TokenService } from '@/modules/auth/tokens/token.service';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
@@ -59,6 +67,7 @@ describe('LoginConfirmationService.start', () => {
     mail as unknown as MailService,
     settings as unknown as LoginConfirmationSettings,
     audit as unknown as AuthAudit,
+    {} as TokenService,
   );
 
   beforeEach(() => {
@@ -195,5 +204,193 @@ describe('LoginConfirmationService.start', () => {
       'ECONNECTION',
     );
     expect(challenges.consume).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginConfirmationService.confirm', () => {
+  const ATTEMPT_ID = '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70';
+  const SECRET = 'q3Zr1dC0b8yXnV6m2Lk9Pw4sT7aE5hJ0uF1gR2iO3pM';
+  const pair = { accessToken: 'access', refreshToken: 'refresh' };
+  const challenges = {
+    findUserId: jest.fn(),
+    findByIdWithLock: jest.fn(),
+    consume: jest.fn(),
+    incrementAttempts: jest.fn(),
+  };
+  const users = { findStatusByIdWithLock: jest.fn() };
+  // The stored hash is `hmac(<secret>)`; matches() compares the same way.
+  const secrets = {
+    matches: jest.fn((secret: string, hash: string) => hash === `hmac(${secret})`),
+  };
+  const audit = {
+    challengeConfirmed: jest.fn(),
+    challengeRejected: jest.fn(),
+    loginSucceeded: jest.fn(),
+  };
+  const tokens = { issuePair: jest.fn() };
+  const service = new LoginConfirmationService(
+    challenges as unknown as LoginChallengesRepository,
+    users as unknown as UsersService,
+    secrets as unknown as LoginConfirmationSecretService,
+    {} as MailService,
+    {} as LoginConfirmationSettings,
+    audit as unknown as AuthAudit,
+    tokens as unknown as TokenService,
+  );
+
+  const open = (fields: Partial<LoginChallenge> = {}): LoginChallenge =>
+    attempt({
+      id: ATTEMPT_ID,
+      secretHash: 'hmac(004217)',
+      attempts: 0,
+      consumedAt: null,
+      consumedReason: null,
+      ...fields,
+    });
+  const byCode = (code = '004217') => ({ attemptId: ATTEMPT_ID, code });
+  const byLink = (secret = SECRET) => ({ token: `${ATTEMPT_ID}.${secret}` });
+  const ref = { userId: USER_ID, attemptId: ATTEMPT_ID, method: ConfirmationMethod.Otp };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    challenges.findUserId.mockResolvedValue(USER_ID);
+    challenges.findByIdWithLock.mockResolvedValue(open());
+    users.findStatusByIdWithLock.mockResolvedValue({ id: USER_ID, status: UserStatus.Active });
+    tokens.issuePair.mockResolvedValue(pair);
+  });
+
+  it('the right code: the pair, the attempt consumed as confirmed, login logged', async () => {
+    await expect(service.confirm(byCode())).resolves.toBe(pair);
+
+    expect(tokens.issuePair).toHaveBeenCalledWith(USER_ID);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      ATTEMPT_ID,
+      LoginChallengeConsumedReason.Confirmed,
+      expect.any(Date),
+    );
+    expect(audit.challengeConfirmed).toHaveBeenCalledWith(ref);
+    expect(audit.loginSucceeded).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('the right link: the attempt is found by the id from the token, the secret is compared', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(
+      open({ method: ConfirmationMethod.MagicLink, secretHash: `hmac(${SECRET})` }),
+    );
+
+    await expect(service.confirm(byLink())).resolves.toBe(pair);
+    expect(challenges.findUserId).toHaveBeenCalledWith(ATTEMPT_ID);
+    expect(secrets.matches).toHaveBeenCalledWith(SECRET, `hmac(${SECRET})`);
+  });
+
+  it('locks the user before the attempt', async () => {
+    await service.confirm(byCode());
+
+    expect(users.findStatusByIdWithLock.mock.invocationCallOrder[0]).toBeLessThan(
+      challenges.findByIdWithLock.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('unknown attempt: 400 before any lock, logged with the id only', async () => {
+    challenges.findUserId.mockResolvedValue(null);
+
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(users.findStatusByIdWithLock).not.toHaveBeenCalled();
+    expect(audit.challengeRejected).toHaveBeenCalledWith('not_found', { attemptId: ATTEMPT_ID });
+  });
+
+  it.each([
+    [
+      'consumed',
+      open({ consumedAt: new Date(), consumedReason: LoginChallengeConsumedReason.Confirmed }),
+    ],
+    ['method_mismatch', open({ method: ConfirmationMethod.MagicLink })],
+    ['expired', open({ lastSentAt: secondsAgo(600) })],
+  ])('%s: 400, the code is not counted, nothing is consumed', async (reason, challenge) => {
+    challenges.findByIdWithLock.mockResolvedValue(challenge);
+
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(audit.challengeRejected).toHaveBeenCalledWith(reason, expect.anything());
+    expect(challenges.incrementAttempts).not.toHaveBeenCalled();
+    expect(challenges.consume).not.toHaveBeenCalled();
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('exhausted earlier: 429 even with the right code', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(
+      open({
+        attempts: 5,
+        consumedAt: new Date(),
+        consumedReason: LoginChallengeConsumedReason.AttemptsExhausted,
+      }),
+    );
+
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(
+      ConfirmationAttemptsExhaustedException,
+    );
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['blocked', { id: USER_ID, status: UserStatus.Pending }],
+    ['deleted', null],
+  ])('user %s: the login 401, the attempt consumed as user_inactive', async (_case, user) => {
+    users.findStatusByIdWithLock.mockResolvedValue(user);
+
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(InvalidCredentialsException);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      ATTEMPT_ID,
+      LoginChallengeConsumedReason.UserInactive,
+      expect.any(Date),
+    );
+    expect(audit.challengeRejected).toHaveBeenCalledWith('user_inactive', ref);
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('a wrong code: 400 and one more attempt counted', async () => {
+    await expect(service.confirm(byCode('000000'))).rejects.toBeInstanceOf(
+      InvalidConfirmationException,
+    );
+    expect(challenges.incrementAttempts).toHaveBeenCalledWith(ATTEMPT_ID);
+    expect(challenges.consume).not.toHaveBeenCalled();
+    expect(audit.challengeRejected).toHaveBeenCalledWith('wrong_secret', ref);
+  });
+
+  it('the 5th wrong code: still 400, the attempt is consumed as attempts_exhausted', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ attempts: 4 }));
+
+    await expect(service.confirm(byCode('000000'))).rejects.toBeInstanceOf(
+      InvalidConfirmationException,
+    );
+    expect(challenges.consume).toHaveBeenCalledWith(
+      ATTEMPT_ID,
+      LoginChallengeConsumedReason.AttemptsExhausted,
+      expect.any(Date),
+    );
+    expect(audit.challengeRejected).toHaveBeenCalledWith('attempts_exhausted', ref);
+  });
+
+  it('the 5th try may still be right', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ attempts: 4 }));
+
+    await expect(service.confirm(byCode())).resolves.toBe(pair);
+  });
+
+  it('a wrong link: 400, link tries are not counted', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(
+      open({ method: ConfirmationMethod.MagicLink, secretHash: `hmac(${SECRET})` }),
+    );
+
+    await expect(service.confirm(byLink('A'.repeat(43)))).rejects.toBeInstanceOf(
+      InvalidConfirmationException,
+    );
+    expect(challenges.incrementAttempts).not.toHaveBeenCalled();
+  });
+
+  it('signing fails: the error goes up (rollback), the attempt is not consumed', async () => {
+    tokens.issuePair.mockRejectedValue(new TokenSigningFailedException());
+
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(TokenSigningFailedException);
+    expect(challenges.consume).not.toHaveBeenCalled();
+    expect(audit.loginSucceeded).not.toHaveBeenCalled();
   });
 });

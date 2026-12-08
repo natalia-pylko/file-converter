@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@/core/config/config.service';
 import { KeyedHmac } from '@/core/crypto/keyed-hmac';
 import type {
+  ChallengeLogRef,
   ChallengeRef,
   ChallengeRejectReason,
   LoginFailureReason,
@@ -58,7 +59,16 @@ export class AuthAudit {
     });
   }
 
-  challengeRejected(reason: ChallengeRejectReason, ref: ChallengeRef): void {
+  /** The code or link was right: the login finishes with the token pair. */
+  challengeConfirmed(ref: ChallengeRef): void {
+    this.logger.log({
+      message: `Login challenge confirmed: userId=${ref.userId}`,
+      event: 'login_challenge_confirmed',
+      ...ref,
+    });
+  }
+
+  challengeRejected(reason: ChallengeRejectReason, ref: ChallengeLogRef): void {
     this.logger.warn({
       message: `Login challenge rejected: ${reason}`,
       event: 'login_challenge_rejected',

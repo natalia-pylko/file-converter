@@ -10,8 +10,11 @@ import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
+import type { LoginConfirmBody } from './confirmation/dto/login-confirm-body';
+import { loginConfirmBodyPipe } from './confirmation/dto/login-confirm-body';
+import { LoginConfirmationService } from './confirmation/login-confirmation.service';
 import { LoginDto } from './dto/login.dto';
-import { ApiLoginDocs, ApiLogoutDocs, ApiRefreshDocs } from './login.docs';
+import { ApiLoginConfirmDocs, ApiLoginDocs, ApiLogoutDocs, ApiRefreshDocs } from './login.docs';
 import { LoginService } from './login.service';
 
 @ApiTags('auth')
@@ -23,6 +26,7 @@ export class LoginController {
     private readonly sessions: SessionService,
     private readonly cookies: AuthCookies,
     private readonly audit: AuthAudit,
+    private readonly confirmation: LoginConfirmationService,
   ) {}
 
   /** Public (guest): no auth guard. */
@@ -41,6 +45,19 @@ export class LoginController {
       return result.response;
     }
     this.cookies.set(reply, result.pair);
+  }
+
+  /** Public (guest): the attempt and the secret from the letter are the credentials. */
+  @Post('login/confirm')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseThrottler(ThrottlerName.Confirm)
+  @ApiLoginConfirmDocs()
+  async confirmLogin(
+    @Body(loginConfirmBodyPipe) body: LoginConfirmBody,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<void> {
+    const pair = await this.confirmation.confirm(body);
+    this.cookies.set(reply, pair);
   }
 
   /** Authenticated by the refresh cookie itself (no access guard): it is how an expired access is renewed. */

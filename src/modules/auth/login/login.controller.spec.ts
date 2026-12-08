@@ -4,6 +4,7 @@ import { AuthAudit } from '@/modules/auth/audit/auth-audit';
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
+import { LoginConfirmationService } from './confirmation/login-confirmation.service';
 import { LoginController } from './login.controller';
 import { LoginService } from './login.service';
 
@@ -15,11 +16,13 @@ describe('LoginController', () => {
   const sessions = { refresh: jest.fn() };
   const cookies = { set: jest.fn(), clear: jest.fn(), read: jest.fn() };
   const audit = { logout: jest.fn() };
+  const confirmation = { confirm: jest.fn() };
   const controller = new LoginController(
     loginService as unknown as LoginService,
     sessions as unknown as SessionService,
     cookies as unknown as AuthCookies,
     audit as unknown as AuthAudit,
+    confirmation as unknown as LoginConfirmationService,
   );
 
   beforeEach(() => jest.resetAllMocks());
@@ -52,6 +55,23 @@ describe('LoginController', () => {
     await expect(
       controller.login({ email: 'user@example.com', password: 'x' }, '10.0.0.1', asReply),
     ).rejects.toThrow('x');
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it('confirmLogin sets the pair from the confirmed attempt', async () => {
+    const body = { attemptId: 'attempt-1', code: '004217' };
+    confirmation.confirm.mockResolvedValue(pair);
+
+    await expect(controller.confirmLogin(body, asReply)).resolves.toBeUndefined();
+
+    expect(confirmation.confirm).toHaveBeenCalledWith(body);
+    expect(cookies.set).toHaveBeenCalledWith(asReply, pair);
+  });
+
+  it('confirmLogin sets no cookies when the attempt is rejected', async () => {
+    confirmation.confirm.mockRejectedValue(new Error('400'));
+
+    await expect(controller.confirmLogin({ token: 'x' }, asReply)).rejects.toThrow('400');
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
