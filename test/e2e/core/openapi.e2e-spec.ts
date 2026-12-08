@@ -13,6 +13,7 @@ const TOKEN_AND_REGISTRATION_ROUTES = [
   '/auth/register/resend',
   '/auth/login',
   '/auth/login/confirm',
+  '/auth/login/resend',
   '/auth/refresh',
 ];
 
@@ -94,6 +95,15 @@ describe('OpenAPI (e2e)', () => {
     ]);
   });
 
+  it('describes POST /auth/login/resend with its response codes and body', () => {
+    const responses = doc.paths['/auth/login/resend'].post.responses;
+
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '403', '429', '503']);
+    expect(Object.keys(doc.components.schemas.LoginResendDto.properties ?? {})).toEqual([
+      'attemptId',
+    ]);
+  });
+
   it.each(['/auth/login', '/auth/login/confirm', '/auth/refresh', '/auth/logout'])(
     '%s: the 204 response documents Set-Cookie',
     (path) => {
@@ -152,6 +162,7 @@ describe('OpenAPI (e2e)', () => {
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
     ['/auth/login/confirm', 'Retry-After-confirm'],
+    ['/auth/login/resend', 'Retry-After-resend'],
     ['/auth/refresh', 'Retry-After-refresh'],
     ['/auth/logout', undefined],
   ])('%s: 429 describes the global Retry-After and the throttler header %s', (path, header) => {

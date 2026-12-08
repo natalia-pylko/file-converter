@@ -117,6 +117,14 @@ describe('AuthAudit', () => {
       );
     });
 
+    it('challengeResent: event, user, attempt and method', () => {
+      audit.challengeResent(ref);
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'login_challenge_resent', ...ref }),
+      );
+    });
+
     it('challengeConfirmed: event, user, attempt and method', () => {
       audit.challengeConfirmed(ref);
 

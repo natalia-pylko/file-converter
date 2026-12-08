@@ -59,6 +59,15 @@ export class AuthAudit {
     });
   }
 
+  /** Same attempt, new secret: the letter is about to go out. */
+  challengeResent(ref: ChallengeRef): void {
+    this.logger.log({
+      message: `Login challenge resent: userId=${ref.userId}`,
+      event: 'login_challenge_resent',
+      ...ref,
+    });
+  }
+
   /** The code or link was right: the login finishes with the token pair. */
   challengeConfirmed(ref: ChallengeRef): void {
     this.logger.log({

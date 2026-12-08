@@ -284,4 +284,95 @@ describe.each([
       expect(logged).not.toContain(valid.email);
     });
   });
+
+  describe('POST /auth/login/resend', () => {
+    const resend = (attemptId: string) =>
+      app.inject({ method: 'POST', url: '/auth/login/resend', payload: { attemptId } });
+
+    it('after the pause: 202, the same attempt, a new secret; the old one stops working', async () => {
+      const attemptId = await loginForAttempt();
+      const oldBody = rightBody(attemptId);
+      const oldHash = (await rows())[0].secret_hash;
+      await sentSecondsAgo(61);
+
+      const res = await resend(attemptId);
+
+      expect(res.statusCode).toBe(202);
+      expect(res.json()).toMatchObject({ method, attemptId, resendAfterSeconds: 60 });
+      expect(mail.sent).toHaveLength(2);
+      expect((await rows())[0].secret_hash).not.toBe(oldHash);
+      expect((await confirm(oldBody)).statusCode).toBe(400);
+      expect((await confirm(rightBody(attemptId))).statusCode).toBe(204);
+    });
+
+    it('resets the wrong tries: attempts back to 0', async () => {
+      const attemptId = await loginForAttempt();
+      await confirm(wrongBody(attemptId));
+      await sentSecondsAgo(61);
+
+      await resend(attemptId);
+
+      expect((await rows())[0].attempts).toBe(0);
+    });
+
+    it('less than 60 s after the letter: 429 with Retry-After, no letter', async () => {
+      const attemptId = await loginForAttempt();
+
+      const res = await resend(attemptId);
+
+      expect(res.statusCode).toBe(429);
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(55);
+      expect(mail.sent).toHaveLength(1);
+    });
+
+    it('an expired attempt (10 min) may be resent', async () => {
+      const attemptId = await loginForAttempt();
+      await sentSecondsAgo(600);
+
+      expect((await resend(attemptId)).statusCode).toBe(202);
+      expect((await confirm(rightBody(attemptId))).statusCode).toBe(204);
+    });
+
+    it('a confirmed or replaced attempt: 400', async () => {
+      const first = await loginForAttempt();
+      await sentSecondsAgo(61);
+      const second = await loginForAttempt();
+      await confirm(rightBody(second));
+      await app
+        .get(DataSource)
+        .query(`UPDATE login_challenges SET last_sent_at = now() - interval '61 seconds'`);
+
+      expect((await resend(first)).statusCode).toBe(400);
+      expect((await resend(second)).statusCode).toBe(400);
+    });
+
+    it('the account was blocked: 400, the attempt closed as user_inactive', async () => {
+      const attemptId = await loginForAttempt();
+      await sentSecondsAgo(61);
+      await app.get(DataSource).query(`UPDATE users SET status = 'pending'`);
+
+      expect((await resend(attemptId)).statusCode).toBe(400);
+      expect((await rows())[0].consumed_reason).toBe('user_inactive');
+      expect(mail.sent).toHaveLength(1);
+    });
+
+    it('SMTP down: 503 with the attempt; the new code is saved, the pause holds', async () => {
+      const attemptId = await loginForAttempt();
+      const oldHash = (await rows())[0].secret_hash;
+      await sentSecondsAgo(61);
+      mail.failNext = true;
+
+      const res = await resend(attemptId);
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toMatchObject({ attemptId, retryAfterSeconds: 60 });
+      expect((await rows())[0].secret_hash).not.toBe(oldHash);
+      expect((await resend(attemptId)).statusCode).toBe(429);
+    });
+
+    it('unknown or malformed attemptId: 400', async () => {
+      expect((await resend('00000000-0000-4000-8000-000000000000')).statusCode).toBe(400);
+      expect((await resend('not-a-uuid')).statusCode).toBe(400);
+    });
+  });
 });

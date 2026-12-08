@@ -16,7 +16,7 @@ describe('LoginController', () => {
   const sessions = { refresh: jest.fn() };
   const cookies = { set: jest.fn(), clear: jest.fn(), read: jest.fn() };
   const audit = { logout: jest.fn() };
-  const confirmation = { confirm: jest.fn() };
+  const confirmation = { confirm: jest.fn(), resend: jest.fn() };
   const controller = new LoginController(
     loginService as unknown as LoginService,
     sessions as unknown as SessionService,
@@ -72,6 +72,15 @@ describe('LoginController', () => {
     confirmation.confirm.mockRejectedValue(new Error('400'));
 
     await expect(controller.confirmLogin({ token: 'x' }, asReply)).rejects.toThrow('400');
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it('resendLogin passes the attempt id and returns the 202 body, no cookies', async () => {
+    const response = { attemptId: 'attempt-1', resendAfterSeconds: 60 };
+    confirmation.resend.mockResolvedValue(response);
+
+    await expect(controller.resendLogin({ attemptId: 'attempt-1' })).resolves.toBe(response);
+    expect(confirmation.resend).toHaveBeenCalledWith('attempt-1');
     expect(cookies.set).not.toHaveBeenCalled();
   });
 

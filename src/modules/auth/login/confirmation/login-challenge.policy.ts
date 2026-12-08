@@ -16,6 +16,19 @@ export interface Rejection {
 
 type AttemptState = Pick<LoginChallenge, 'consumedAt' | 'consumedReason' | 'method' | 'lastSentAt'>;
 
+/** Confirm and resend: 5 wrong codes -> 429 (only a new login helps), any other close -> 400; null = open. */
+export function consumedRejection(
+  attempt: Pick<LoginChallenge, 'consumedAt' | 'consumedReason'>,
+): Rejection | null {
+  if (attempt.consumedReason === LoginChallengeConsumedReason.AttemptsExhausted) {
+    return { kind: 'exhausted', reason: 'attempts_exhausted' };
+  }
+  if (attempt.consumedAt) {
+    return { kind: 'invalid', reason: 'consumed' };
+  }
+  return null;
+}
+
 /**
  * Why the attempt itself can't be confirmed, before the user and the secret are checked; null = go on.
  * Order matters: an exhausted attempt stays 429 even with the right code, and an expired or
@@ -26,11 +39,9 @@ export function rejectionOf(
   method: ConfirmationMethod,
   now: Date,
 ): Rejection | null {
-  if (attempt.consumedReason === LoginChallengeConsumedReason.AttemptsExhausted) {
-    return { kind: 'exhausted', reason: 'attempts_exhausted' };
-  }
-  if (attempt.consumedAt) {
-    return { kind: 'invalid', reason: 'consumed' };
+  const consumed = consumedRejection(attempt);
+  if (consumed) {
+    return consumed;
   }
   if (attempt.method !== method) {
     return { kind: 'invalid', reason: 'method_mismatch' };

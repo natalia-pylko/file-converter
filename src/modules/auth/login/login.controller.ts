@@ -12,9 +12,16 @@ import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
 import type { LoginConfirmBody } from './confirmation/dto/login-confirm-body';
 import { loginConfirmBodyPipe } from './confirmation/dto/login-confirm-body';
+import { LoginResendDto } from './confirmation/dto/login-resend.dto';
 import { LoginConfirmationService } from './confirmation/login-confirmation.service';
 import { LoginDto } from './dto/login.dto';
-import { ApiLoginConfirmDocs, ApiLoginDocs, ApiLogoutDocs, ApiRefreshDocs } from './login.docs';
+import {
+  ApiLoginConfirmDocs,
+  ApiLoginDocs,
+  ApiLoginResendDocs,
+  ApiLogoutDocs,
+  ApiRefreshDocs,
+} from './login.docs';
 import { LoginService } from './login.service';
 
 @ApiTags('auth')
@@ -58,6 +65,15 @@ export class LoginController {
   ): Promise<void> {
     const pair = await this.confirmation.confirm(body);
     this.cookies.set(reply, pair);
+  }
+
+  /** Public (guest): a new letter for an open attempt, once a minute. */
+  @Post('login/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseThrottler(ThrottlerName.Resend)
+  @ApiLoginResendDocs()
+  resendLogin(@Body() dto: LoginResendDto): Promise<ConfirmationRequiredResponseDto> {
+    return this.confirmation.resend(dto.attemptId);
   }
 
   /** Authenticated by the refresh cookie itself (no access guard): it is how an expired access is renewed. */

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
 import { errorCodeOf } from '@/core/logging/error-code';
@@ -29,7 +29,7 @@ import { UsersService } from '@/modules/users/users.service';
 import type { LoginConfirmBody } from './dto/login-confirm-body';
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import { LoginChallenge } from './login-challenge.entity';
-import { RejectKind, rejectionOf } from './login-challenge.policy';
+import { RejectKind, Rejection, consumedRejection, rejectionOf } from './login-challenge.policy';
 import { LoginChallengesRepository } from './login-challenges.repository';
 import {
   generateLoginSecret,
@@ -57,9 +57,31 @@ interface ConfirmInput {
  * Returned, not thrown: a throw inside @Transactional would roll back `attempts + 1`
  * and the consumed attempt. `kind` picks the status, `reason` goes to the log only.
  */
-type ConfirmOutcome =
-  | { kind: 'confirmed'; ref: ChallengeRef; pair: TokenPair }
-  | { kind: RejectKind; reason: ChallengeRejectReason; ref: ChallengeLogRef };
+type Rejected = { kind: RejectKind; reason: ChallengeRejectReason; ref: ChallengeLogRef };
+
+type ConfirmOutcome = { kind: 'confirmed'; ref: ChallengeRef; pair: TokenPair } | Rejected;
+
+type ResendOutcome =
+  | { kind: 'resent'; challenge: LoginChallenge; email: string; secret: string }
+  | Rejected;
+
+/** The attempt passed its rule and the user is active: both rows are locked till COMMIT. */
+interface LockedAttempt {
+  kind: 'locked';
+  challenge: LoginChallenge;
+  email: string;
+  ref: ChallengeRef;
+  now: Date;
+}
+
+/** Confirm checks method + expiry + closed, resend only closed (an expired attempt may get a new letter). */
+type AttemptRule = (challenge: LoginChallenge, now: Date) => Rejection | null;
+
+const notFound = (attemptId: string): Rejected => ({
+  kind: 'invalid',
+  reason: 'not_found',
+  ref: { attemptId },
+});
 
 const inputOf = (body: LoginConfirmBody): ConfirmInput =>
   'token' in body
@@ -122,48 +144,27 @@ export class LoginConfirmationService {
   /** Code or link -> token pair (course 1.3.2); ignores `enabled`, an open attempt can be finished. */
   async confirm(body: LoginConfirmBody): Promise<TokenPair> {
     const input = inputOf(body);
-    // No lock: only to know which user to lock first (user, then attempt).
-    const userId = await this.challenges.findUserId(input.attemptId);
-    const outcome: ConfirmOutcome = userId
-      ? await this.confirmInTransaction(userId, input)
-      : { kind: 'invalid', reason: 'not_found', ref: { attemptId: input.attemptId } };
-
-    if (outcome.kind === 'confirmed') {
-      this.audit.challengeConfirmed(outcome.ref);
-      this.audit.loginSucceeded(outcome.ref.userId);
-      return outcome.pair;
+    const outcome = await this.forAttempt(input.attemptId, (userId) =>
+      this.confirmInTransaction(userId, input),
+    );
+    if (outcome.kind !== 'confirmed') {
+      throw this.rejected(outcome, InvalidCredentialsException);
     }
-    this.audit.challengeRejected(outcome.reason, outcome.ref);
-    switch (outcome.kind) {
-      case 'exhausted':
-        throw new ConfirmationAttemptsExhaustedException();
-      case 'inactive':
-        throw new InvalidCredentialsException();
-      case 'invalid':
-        throw new InvalidConfirmationException();
-    }
+    this.audit.challengeConfirmed(outcome.ref);
+    this.audit.loginSucceeded(outcome.ref.userId);
+    return outcome.pair;
   }
 
   /** Attempt rules first (no writes), then the user, then the secret. */
   @Transactional()
   private async confirmInTransaction(userId: string, input: ConfirmInput): Promise<ConfirmOutcome> {
-    const user = await this.users.findStatusByIdWithLock(userId);
-    const challenge = await this.challenges.findByIdWithLock(input.attemptId);
-    // After the locks: a request that waited for them must not use its arrival time.
-    const now = new Date();
-    if (!challenge) {
-      return { kind: 'invalid', reason: 'not_found', ref: { attemptId: input.attemptId } };
+    const locked = await this.lockAttempt(userId, input.attemptId, (challenge, now) =>
+      rejectionOf(challenge, input.method, now),
+    );
+    if (locked.kind !== 'locked') {
+      return locked;
     }
-
-    const ref = refOf(challenge);
-    const rejection = rejectionOf(challenge, input.method, now);
-    if (rejection) {
-      return { ...rejection, ref };
-    }
-    if (user?.status !== UserStatus.Active) {
-      await this.challenges.consume(challenge.id, LoginChallengeConsumedReason.UserInactive, now);
-      return { kind: 'inactive', reason: 'user_inactive', ref };
-    }
+    const { challenge, ref, now } = locked;
     if (!this.secrets.matches(input.secret, challenge.secretHash)) {
       return {
         kind: 'invalid',
@@ -176,6 +177,92 @@ export class LoginConfirmationService {
     const pair = await this.tokens.issuePair(challenge.userId);
     await this.challenges.consume(challenge.id, LoginChallengeConsumedReason.Confirmed, now);
     return { kind: 'confirmed', ref, pair };
+  }
+
+  /** Same attempt, new letter (course 1.3.2): new secret of the attempt's own method, attempts back to 0. */
+  async resend(attemptId: string): Promise<ConfirmationRequiredResponseDto> {
+    const outcome = await this.forAttempt(attemptId, (userId) =>
+      this.resendInTransaction(userId, attemptId),
+    );
+    if (outcome.kind !== 'resent') {
+      // 400, not the login 401 (decision B11): resend proves nothing about the password.
+      throw this.rejected(outcome, InvalidConfirmationException);
+    }
+    const { challenge, email, secret } = outcome;
+    this.audit.challengeResent(refOf(challenge));
+
+    // After COMMIT, as in start: the new hash stays even if SMTP fails, the pause is not reset.
+    await this.sendLetter(email, challenge, secret);
+    return ConfirmationRequiredResponseDto.of(challenge);
+  }
+
+  @Transactional()
+  private async resendInTransaction(userId: string, attemptId: string): Promise<ResendOutcome> {
+    const locked = await this.lockAttempt(userId, attemptId, consumedRejection);
+    if (locked.kind !== 'locked') {
+      return locked;
+    }
+    const { challenge, email, now } = locked;
+    // Nothing is written yet: this throw rolls nothing back.
+    this.throwIfCoolingDown(challenge);
+
+    const secret = generateLoginSecret(challenge.method);
+    const secretHash = this.secrets.hash(secret);
+    await this.challenges.replaceSecret(challenge.id, secretHash, now);
+    return {
+      kind: 'resent',
+      challenge: { ...challenge, secretHash, lastSentAt: now, attempts: 0 },
+      email,
+      secret,
+    };
+  }
+
+  /** No lock here: only to know which user to lock first (user, then attempt). */
+  private async forAttempt<O>(
+    attemptId: string,
+    inTransaction: (userId: string) => Promise<O>,
+  ): Promise<O | Rejected> {
+    const userId = await this.challenges.findUserId(attemptId);
+    return userId ? inTransaction(userId) : notFound(attemptId);
+  }
+
+  /** Runs inside the caller's transaction: locks user → attempt, applies the rule, closes it for an inactive user. */
+  private async lockAttempt(
+    userId: string,
+    attemptId: string,
+    rule: AttemptRule,
+  ): Promise<LockedAttempt | Rejected> {
+    const user = await this.users.findStatusByIdWithLock(userId);
+    const challenge = await this.challenges.findByIdWithLock(attemptId);
+    // After the locks: a request that waited for them must not use its arrival time.
+    const now = new Date();
+    if (!challenge) {
+      return notFound(attemptId);
+    }
+
+    const ref = refOf(challenge);
+    const rejection = rule(challenge, now);
+    if (rejection) {
+      return { ...rejection, ref };
+    }
+    if (user?.status !== UserStatus.Active) {
+      await this.challenges.consume(challenge.id, LoginChallengeConsumedReason.UserInactive, now);
+      return { kind: 'inactive', reason: 'user_inactive', ref };
+    }
+    return { kind: 'locked', challenge, email: user.email, ref, now };
+  }
+
+  /** Logs the refusal and picks its exception; only `inactive` differs per caller. */
+  private rejected(outcome: Rejected, Inactive: new () => HttpException): HttpException {
+    this.audit.challengeRejected(outcome.reason, outcome.ref);
+    switch (outcome.kind) {
+      case 'exhausted':
+        return new ConfirmationAttemptsExhaustedException();
+      case 'inactive':
+        return new Inactive();
+      case 'invalid':
+        return new InvalidConfirmationException();
+    }
   }
 
   /** Runs inside the caller's transaction. Only codes count: a 43-char link secret can't be guessed in 5 tries. */

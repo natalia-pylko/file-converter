@@ -46,11 +46,11 @@ export class UsersService {
     return this.users.findOne({ where: { id }, select: { id: true, status: true } });
   }
 
-  /** FOR UPDATE: a parallel status change waits for the caller's COMMIT. Needs @Transactional. */
-  findStatusByIdWithLock(id: string): Promise<Pick<User, 'id' | 'status'> | null> {
+  /** FOR UPDATE: a parallel status change waits for the caller's COMMIT. Needs @Transactional. Email: for a resent letter. */
+  findStatusByIdWithLock(id: string): Promise<Pick<User, 'id' | 'status' | 'email'> | null> {
     return this.users.findOne({
       where: { id },
-      select: { id: true, status: true },
+      select: { id: true, status: true, email: true },
       lock: WITH_ROW_LOCK,
     });
   }

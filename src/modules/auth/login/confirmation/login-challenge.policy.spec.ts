@@ -1,7 +1,32 @@
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
-import { rejectionOf } from './login-challenge.policy';
+import { consumedRejection, rejectionOf } from './login-challenge.policy';
+
+describe('consumedRejection', () => {
+  it.each([
+    ['open', null, null],
+    [
+      'exhausted: 429',
+      LoginChallengeConsumedReason.AttemptsExhausted,
+      { kind: 'exhausted', reason: 'attempts_exhausted' },
+    ],
+    [
+      'confirmed: 400',
+      LoginChallengeConsumedReason.Confirmed,
+      { kind: 'invalid', reason: 'consumed' },
+    ],
+    [
+      'user_inactive: 400',
+      LoginChallengeConsumedReason.UserInactive,
+      { kind: 'invalid', reason: 'consumed' },
+    ],
+  ])('%s', (_case, consumedReason, expected) => {
+    const consumedAt = consumedReason ? new Date() : null;
+
+    expect(consumedRejection({ consumedAt, consumedReason })).toEqual(expected);
+  });
+});
 
 describe('rejectionOf', () => {
   const now = new Date('2026-12-08T12:00:00Z');

@@ -117,13 +117,13 @@ describe('UsersService', () => {
     });
   });
 
-  it('findStatusByIdWithLock selects id and status FOR UPDATE', async () => {
+  it('findStatusByIdWithLock selects id, status and email FOR UPDATE', async () => {
     repository.findOne.mockResolvedValue(null);
 
     await expect(service.findStatusByIdWithLock('uuid-1')).resolves.toBeNull();
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 'uuid-1' },
-      select: { id: true, status: true },
+      select: { id: true, status: true, email: true },
       lock: { mode: 'pessimistic_write' },
     });
   });

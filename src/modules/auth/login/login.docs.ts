@@ -159,7 +159,7 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
         'Send either `attemptId` + `code` (OTP) or `token` (magic link: everything after ' +
         '`#token=` in the link from the letter). The right one sets the same two cookies as ' +
         'login. The attempt is valid for 10 minutes after the last letter; 5 wrong codes ' +
-        'lock it (429), only a new letter (resend or login) unlocks it.',
+        'lock it (429) for good: start a new login.',
     }),
     ApiBody({
       schema: {
@@ -208,7 +208,7 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
       description: '5 wrong codes for this attempt (get a new letter), or the rate limit',
       examples: {
         attemptsExhausted: {
-          summary: '5 wrong codes: request a new letter via resend or login',
+          summary: '5 wrong codes: start a new login',
           value: errorExample(new ConfirmationAttemptsExhaustedException()),
         },
       },
@@ -216,7 +216,7 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
         'Retry-After-confirm': {
           description:
             'Rate limit only: seconds until this IP may call confirm again. ' +
-            'Not sent for exhausted attempts — only a new letter unlocks them',
+            'Not sent for exhausted attempts — only a new login helps',
           schema: { type: 'integer' },
         },
       },
@@ -225,6 +225,83 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
       'Database unavailable or tokens could not be signed; no cookie is set and the attempt ' +
         'stays open, so the same code or link can be sent again',
     ),
+  );
+
+/** OpenAPI for `POST /auth/login/resend`. */
+export const ApiLoginResendDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Send a new login code or link',
+      description:
+        'Same `attemptId`; the previous code/link stops working, the 10-minute TTL and the ' +
+        '5 code entries start over. The method is the one of the attempt, not the current ' +
+        'server setting. An expired attempt may be resent; once a minute per attempt.',
+    }),
+    ApiAcceptedResponse({
+      type: ConfirmationRequiredResponseDto,
+      description: 'A new letter is sent',
+    }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed attemptId, or the attempt is unknown, confirmed, replaced or closed ' +
+        'because the account is no longer active (one answer for all)',
+      examples: {
+        validation: {
+          summary: 'Malformed attemptId',
+          value: errorExample(new BadRequestException(['attemptId must be a UUID'])),
+        },
+        invalid: {
+          summary: 'Unknown or closed attempt',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+      },
+    }),
+    ApiTooManyRequests(ThrottlerName.Resend, {
+      description:
+        `Less than ${RESEND_COOLDOWN_SECONDS} s since the last letter, 5 wrong codes ` +
+        '(start a new login), or the rate limit',
+      examples: {
+        cooldown: {
+          summary: 'Once a minute per attempt (see Retry-After)',
+          value: errorExample(new ResendCooldownException()),
+        },
+        attemptsExhausted: {
+          summary: '5 wrong codes: start a new login',
+          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+        },
+      },
+      headers: {
+        'Retry-After': {
+          description:
+            'Seconds until a new letter may be sent for this attempt (60 s pause), ' +
+            'or until this IP may call the API again (global rate limit)',
+          schema: { type: 'integer' },
+        },
+      },
+    }),
+    ApiExtraModels(ErrorResponseDto, ConfirmationEmailNotSentResponseDto),
+    ApiServiceUnavailableResponse({
+      // Only the unsent letter carries the attempt: the database outage is a plain error.
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(ErrorResponseDto) },
+          { $ref: getSchemaPath(ConfirmationEmailNotSentResponseDto) },
+        ],
+      },
+      description:
+        'Database unavailable, or the letter was not sent: the new code is saved, ' +
+        'retry after the pause',
+      examples: {
+        database: DATABASE_UNAVAILABLE_EXAMPLE,
+        email: {
+          summary: 'Letter not sent',
+          value: errorExample(
+            new LoginConfirmationEmailNotSentException(EXAMPLE_ATTEMPT, RESEND_COOLDOWN_SECONDS),
+          ),
+        },
+      },
+    }),
   );
 
 /** OpenAPI for `POST /auth/refresh`. */

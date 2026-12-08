@@ -394,3 +394,161 @@ describe('LoginConfirmationService.confirm', () => {
     expect(audit.loginSucceeded).not.toHaveBeenCalled();
   });
 });
+
+describe('LoginConfirmationService.resend', () => {
+  const ATTEMPT_ID = '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70';
+  const challenges = {
+    findUserId: jest.fn(),
+    findByIdWithLock: jest.fn(),
+    consume: jest.fn(),
+    replaceSecret: jest.fn(),
+  };
+  const users = { findStatusByIdWithLock: jest.fn() };
+  const secrets = { hash: jest.fn((secret: string) => `hmac(${secret})`) };
+  const mail = { send: jest.fn<Promise<void>, [MailMessage]>() };
+  const settings = { confirmUrl: 'http://localhost:5174/confirm-login' };
+  const audit = {
+    challengeResent: jest.fn(),
+    challengeRejected: jest.fn(),
+    challengeEmailFailed: jest.fn(),
+  };
+  const service = new LoginConfirmationService(
+    challenges as unknown as LoginChallengesRepository,
+    users as unknown as UsersService,
+    secrets as unknown as LoginConfirmationSecretService,
+    mail as unknown as MailService,
+    settings as unknown as LoginConfirmationSettings,
+    audit as unknown as AuthAudit,
+    {} as TokenService,
+  );
+
+  const open = (fields: Partial<LoginChallenge> = {}): LoginChallenge =>
+    attempt({
+      id: ATTEMPT_ID,
+      secretHash: 'hmac(old)',
+      attempts: 3,
+      lastSentAt: secondsAgo(61),
+      consumedAt: null,
+      consumedReason: null,
+      ...fields,
+    });
+  const sentCode = (): string => /code: (\d{6})/.exec(mail.send.mock.calls[0][0].text)![1];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    challenges.findUserId.mockResolvedValue(USER_ID);
+    challenges.findByIdWithLock.mockResolvedValue(open());
+    users.findStatusByIdWithLock.mockResolvedValue({
+      id: USER_ID,
+      status: UserStatus.Active,
+      email: EMAIL,
+    });
+    mail.send.mockResolvedValue(undefined);
+  });
+
+  it('after the pause: a new secret in the same attempt, the letter, the 202 body', async () => {
+    const response = await service.resend(ATTEMPT_ID);
+
+    expect(response).toMatchObject({
+      method: ConfirmationMethod.Otp,
+      attemptId: ATTEMPT_ID,
+      expiresInSeconds: 600,
+      resendAfterSeconds: 60,
+    });
+    expect(challenges.replaceSecret).toHaveBeenCalledWith(
+      ATTEMPT_ID,
+      `hmac(${sentCode()})`,
+      expect.any(Date),
+    );
+    expect(mail.send).toHaveBeenCalledWith(expect.objectContaining({ to: EMAIL }));
+    expect(audit.challengeResent).toHaveBeenCalledWith({
+      userId: USER_ID,
+      attemptId: ATTEMPT_ID,
+      method: ConfirmationMethod.Otp,
+    });
+  });
+
+  it("keeps the attempt's own method", async () => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ method: ConfirmationMethod.MagicLink }));
+
+    await service.resend(ATTEMPT_ID);
+
+    expect(mail.send.mock.calls[0][0].text).toContain(`#token=${ATTEMPT_ID}.`);
+  });
+
+  it('an expired attempt still gets a new letter', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ lastSentAt: secondsAgo(3600) }));
+
+    await expect(service.resend(ATTEMPT_ID)).resolves.toMatchObject({ attemptId: ATTEMPT_ID });
+  });
+
+  it('locks the user before the attempt', async () => {
+    await service.resend(ATTEMPT_ID);
+
+    expect(users.findStatusByIdWithLock.mock.invocationCallOrder[0]).toBeLessThan(
+      challenges.findByIdWithLock.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('unknown attempt: 400 before any lock', async () => {
+    challenges.findUserId.mockResolvedValue(null);
+
+    await expect(service.resend(ATTEMPT_ID)).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(users.findStatusByIdWithLock).not.toHaveBeenCalled();
+    expect(audit.challengeRejected).toHaveBeenCalledWith('not_found', { attemptId: ATTEMPT_ID });
+  });
+
+  it.each([
+    [LoginChallengeConsumedReason.Confirmed, InvalidConfirmationException],
+    [LoginChallengeConsumedReason.Replaced, InvalidConfirmationException],
+    [LoginChallengeConsumedReason.UserInactive, InvalidConfirmationException],
+    [LoginChallengeConsumedReason.AttemptsExhausted, ConfirmationAttemptsExhaustedException],
+  ])('consumed as %s: %p, no new secret, no letter', async (consumedReason, exception) => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ consumedAt: new Date(), consumedReason }));
+
+    await expect(service.resend(ATTEMPT_ID)).rejects.toBeInstanceOf(exception);
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['blocked', { id: USER_ID, status: UserStatus.Pending, email: EMAIL }],
+    ['deleted', null],
+  ])('user %s: 400, the attempt consumed as user_inactive, no letter', async (_case, user) => {
+    users.findStatusByIdWithLock.mockResolvedValue(user);
+
+    await expect(service.resend(ATTEMPT_ID)).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      ATTEMPT_ID,
+      LoginChallengeConsumedReason.UserInactive,
+      expect.any(Date),
+    );
+    expect(audit.challengeRejected).toHaveBeenCalledWith('user_inactive', expect.anything());
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('less than 60 s since the last letter: 429 with the seconds left, nothing written', async () => {
+    challenges.findByIdWithLock.mockResolvedValue(open({ lastSentAt: secondsAgo(20) }));
+
+    const error = await service.resend(ATTEMPT_ID).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ResendCooldownException);
+    expect((error as ResendCooldownException).retryAfterSeconds).toBe(40);
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('SMTP fails after COMMIT: 503 with the attempt and a full pause, the new hash stays', async () => {
+    mail.send.mockRejectedValue(Object.assign(new Error('smtp down'), { code: 'ECONNECTION' }));
+
+    const error = await service.resend(ATTEMPT_ID).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(LoginConfirmationEmailNotSentException);
+    expect((error as LoginConfirmationEmailNotSentException).getResponse()).toMatchObject({
+      attemptId: ATTEMPT_ID,
+      retryAfterSeconds: 60,
+    });
+    expect(challenges.replaceSecret).toHaveBeenCalled();
+    expect(audit.challengeEmailFailed).toHaveBeenCalled();
+  });
+});
