@@ -6,6 +6,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 import { AuthAudit } from '@/modules/auth/audit/auth-audit';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
@@ -33,9 +34,13 @@ export class LoginController {
     @Body() dto: LoginDto,
     @Ip() ip: string,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<void> {
-    const pair = await this.loginService.login(dto, ip);
-    this.cookies.set(reply, pair);
+  ): Promise<ConfirmationRequiredResponseDto | void> {
+    const result = await this.loginService.login(dto, ip);
+    if (result.kind === 'confirmation') {
+      reply.status(HttpStatus.ACCEPTED);
+      return result.response;
+    }
+    this.cookies.set(reply, result.pair);
   }
 
   /** Authenticated by the refresh cookie itself (no access guard): it is how an expired access is renewed. */

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 import { KeyedHmac } from '@/core/crypto/keyed-hmac';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
 import { AuthAudit } from './auth-audit';
 
@@ -103,5 +104,37 @@ describe('AuthAudit', () => {
         errorCode: 'ERR_X',
       }),
     );
+  });
+
+  describe('login challenge', () => {
+    const ref = { userId: 'uuid-1', attemptId: 'attempt-1', method: ConfirmationMethod.Otp };
+
+    it('challengeCreated: event, user, attempt and method', () => {
+      audit.challengeCreated(ref);
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'login_challenge_created', ...ref }),
+      );
+    });
+
+    it('challengeRejected: a warning with the reason', () => {
+      audit.challengeRejected('cooldown', ref);
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'login_challenge_rejected', reason: 'cooldown', ...ref }),
+      );
+    });
+
+    it('challengeEmailFailed: an error with the code only', () => {
+      audit.challengeEmailFailed(ref, 'ECONNECTION');
+
+      expect(error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'login_challenge_email_failed',
+          errorCode: 'ECONNECTION',
+          ...ref,
+        }),
+      );
+    });
   });
 });

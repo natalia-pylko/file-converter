@@ -2,20 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 import { KeyedHmac } from '@/core/crypto/keyed-hmac';
-import type { TokenRejectReason, TokenUse } from '@/modules/auth/tokens/token.types';
+import type {
+  ChallengeRef,
+  ChallengeRejectReason,
+  LoginFailureReason,
+  LoginSubject,
+  SessionRejectReason,
+} from '@/modules/auth/audit/auth-audit.types';
+import type { TokenUse } from '@/modules/auth/tokens/token.types';
 
-export type SessionRejectReason = TokenRejectReason | 'user_inactive';
-export type LoginFailureReason = 'unknown_email' | 'wrong_password' | 'user_inactive';
-
-/** A known user is logged by id; an unknown email only as `emailRef`. */
-export type LoginSubject = { userId: string } | { email: string };
-
-/**
- * The one place that names auth log events and their fields (course 1.5).
- * Methods take ids and categories only, so a caller cannot log a password, token or cookie;
- * an email is turned into `emailRef` here and never logged as is.
- * The request id is added by the logger from the request context.
- */
+/** The only place that writes auth log events: takes ids only, so secrets can't leak; an email becomes `emailRef`. */
 @Injectable()
 export class AuthAudit {
   private readonly logger = new Logger('AuthAudit');
@@ -50,6 +46,34 @@ export class AuthAudit {
       event: 'login_rate_limited',
       emailRef: this.emailRefs.hash(email),
       retryAfterSeconds,
+    });
+  }
+
+  /** Password accepted, the letter is about to go out. */
+  challengeCreated(ref: ChallengeRef): void {
+    this.logger.log({
+      message: `Login challenge created: userId=${ref.userId}`,
+      event: 'login_challenge_created',
+      ...ref,
+    });
+  }
+
+  challengeRejected(reason: ChallengeRejectReason, ref: ChallengeRef): void {
+    this.logger.warn({
+      message: `Login challenge rejected: ${reason}`,
+      event: 'login_challenge_rejected',
+      reason,
+      ...ref,
+    });
+  }
+
+  /** Only the code: an SMTP error message may contain the address. */
+  challengeEmailFailed(ref: ChallengeRef, errorCode?: string): void {
+    this.logger.error({
+      message: `Login challenge email failed: userId=${ref.userId}`,
+      event: 'login_challenge_email_failed',
+      ...ref,
+      ...(errorCode && { errorCode }),
     });
   }
 

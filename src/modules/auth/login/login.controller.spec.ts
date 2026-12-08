@@ -9,7 +9,8 @@ import { LoginService } from './login.service';
 
 describe('LoginController', () => {
   const pair = { accessToken: 'a', refreshToken: 'r' };
-  const reply = {} as FastifyReply;
+  const reply = { status: jest.fn() };
+  const asReply = reply as unknown as FastifyReply;
   const loginService = { login: jest.fn() };
   const sessions = { refresh: jest.fn() };
   const cookies = { set: jest.fn(), clear: jest.fn(), read: jest.fn() };
@@ -24,20 +25,32 @@ describe('LoginController', () => {
   beforeEach(() => jest.resetAllMocks());
 
   it('login passes the client IP and sets cookies only after the pair is issued', async () => {
-    loginService.login.mockResolvedValue(pair);
+    loginService.login.mockResolvedValue({ kind: 'tokens', pair });
     const dto = { email: 'user@example.com', password: 'Secret123' };
 
-    await controller.login(dto, '10.0.0.1', reply);
+    await expect(controller.login(dto, '10.0.0.1', asReply)).resolves.toBeUndefined();
 
     expect(loginService.login).toHaveBeenCalledWith(dto, '10.0.0.1');
-    expect(cookies.set).toHaveBeenCalledWith(reply, pair);
+    expect(cookies.set).toHaveBeenCalledWith(asReply, pair);
+    expect(reply.status).not.toHaveBeenCalled();
+  });
+
+  it('login with an email step: 202 and the body, no cookies', async () => {
+    const response = { confirmationRequired: true, attemptId: 'attempt-1' };
+    loginService.login.mockResolvedValue({ kind: 'confirmation', response });
+
+    await expect(
+      controller.login({ email: 'user@example.com', password: 'x' }, '10.0.0.1', asReply),
+    ).resolves.toBe(response);
+    expect(reply.status).toHaveBeenCalledWith(202);
+    expect(cookies.set).not.toHaveBeenCalled();
   });
 
   it('login sets no cookies when the service fails', async () => {
     loginService.login.mockRejectedValue(new Error('x'));
 
     await expect(
-      controller.login({ email: 'user@example.com', password: 'x' }, '10.0.0.1', reply),
+      controller.login({ email: 'user@example.com', password: 'x' }, '10.0.0.1', asReply),
     ).rejects.toThrow('x');
     expect(cookies.set).not.toHaveBeenCalled();
   });
@@ -47,25 +60,25 @@ describe('LoginController', () => {
     cookies.read.mockReturnValue('old-refresh');
     sessions.refresh.mockResolvedValue(pair);
 
-    await controller.refresh(request, reply);
+    await controller.refresh(request, asReply);
 
     expect(cookies.read).toHaveBeenCalledWith(request, 'refresh');
     expect(sessions.refresh).toHaveBeenCalledWith('old-refresh');
-    expect(cookies.set).toHaveBeenCalledWith(reply, pair);
+    expect(cookies.set).toHaveBeenCalledWith(asReply, pair);
   });
 
   it('refresh touches no cookie when the session is rejected', async () => {
     sessions.refresh.mockRejectedValue(new Error('401'));
 
-    await expect(controller.refresh({} as FastifyRequest, reply)).rejects.toThrow('401');
+    await expect(controller.refresh({} as FastifyRequest, asReply)).rejects.toThrow('401');
     expect(cookies.set).not.toHaveBeenCalled();
     expect(cookies.clear).not.toHaveBeenCalled();
   });
 
   it('logout clears both cookies and logs the event', () => {
-    controller.logout(reply);
+    controller.logout(asReply);
 
-    expect(cookies.clear).toHaveBeenCalledWith(reply);
+    expect(cookies.clear).toHaveBeenCalledWith(asReply);
     expect(audit.logout).toHaveBeenCalled();
   });
 });
