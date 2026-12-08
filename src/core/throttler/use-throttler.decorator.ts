@@ -11,9 +11,9 @@ export const GLOBAL_THROTTLER = 'default';
 export enum ThrottlerName {
   /** POST /auth/register: THROTTLE_REGISTER_TTL / THROTTLE_REGISTER_LIMIT. */
   Register = 'register',
-  /** POST /auth/register/resend: THROTTLE_RESEND_TTL / THROTTLE_RESEND_LIMIT. */
+  /** POST /auth/register/resend and /auth/login/resend (separate counters): THROTTLE_RESEND_TTL / THROTTLE_RESEND_LIMIT. */
   Resend = 'resend',
-  /** POST /auth/register/confirm: THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
+  /** POST /auth/register/confirm and /auth/login/confirm (separate counters): THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
   Confirm = 'confirm',
   /** POST /auth/login: THROTTLE_LOGIN_TTL / THROTTLE_LOGIN_LIMIT. */
   Login = 'login',

@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 
 import { codedErrorBody } from '@/core/http/error-response.dto';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
@@ -18,5 +18,12 @@ export class LoginConfirmationEmailNotSentException extends ServiceUnavailableEx
       attemptId: attempt.id,
       retryAfterSeconds,
     });
+  }
+}
+
+/** 429: 5 wrong codes. Unlike registration, resend does not unlock it: only a new login does. */
+export class LoginAttemptsExhaustedException extends HttpException {
+  constructor() {
+    super('Too many invalid attempts, start a new login', HttpStatus.TOO_MANY_REQUESTS);
   }
 }

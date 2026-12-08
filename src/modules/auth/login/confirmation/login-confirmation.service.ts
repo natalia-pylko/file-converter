@@ -13,7 +13,6 @@ import { InvalidCredentialsException } from '@/modules/auth/auth.exceptions';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import {
-  ConfirmationAttemptsExhaustedException,
   InvalidConfirmationException,
   ResendCooldownException,
 } from '@/modules/auth/email-challenge/email-challenge.exceptions';
@@ -38,7 +37,10 @@ import {
 } from './login-confirmation-mail';
 import { LoginConfirmationSecretService } from './login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login-confirmation-settings';
-import { LoginConfirmationEmailNotSentException } from './login-confirmation.exceptions';
+import {
+  LoginAttemptsExhaustedException,
+  LoginConfirmationEmailNotSentException,
+} from './login-confirmation.exceptions';
 
 const refOf = (challenge: LoginChallenge): ChallengeRef => ({
   userId: challenge.userId,
@@ -257,7 +259,7 @@ export class LoginConfirmationService {
     this.audit.challengeRejected(outcome.reason, outcome.ref);
     switch (outcome.kind) {
       case 'exhausted':
-        return new ConfirmationAttemptsExhaustedException();
+        return new LoginAttemptsExhaustedException();
       case 'inactive':
         return new Inactive();
       case 'invalid':

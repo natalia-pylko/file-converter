@@ -6,7 +6,6 @@ import {
 } from '@/modules/auth/auth.exceptions';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import {
-  ConfirmationAttemptsExhaustedException,
   InvalidConfirmationException,
   ResendCooldownException,
 } from '@/modules/auth/email-challenge/email-challenge.exceptions';
@@ -19,7 +18,10 @@ import { LoginChallenge } from './login-challenge.entity';
 import { LoginChallengesRepository } from './login-challenges.repository';
 import { LoginConfirmationSecretService } from './login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login-confirmation-settings';
-import { LoginConfirmationEmailNotSentException } from './login-confirmation.exceptions';
+import {
+  LoginAttemptsExhaustedException,
+  LoginConfirmationEmailNotSentException,
+} from './login-confirmation.exceptions';
 import { LoginConfirmationService } from './login-confirmation.service';
 
 // Unit tests have no transactional context; the real wrapper is checked in e2e.
@@ -324,9 +326,7 @@ describe('LoginConfirmationService.confirm', () => {
       }),
     );
 
-    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(
-      ConfirmationAttemptsExhaustedException,
-    );
+    await expect(service.confirm(byCode())).rejects.toBeInstanceOf(LoginAttemptsExhaustedException);
     expect(tokens.issuePair).not.toHaveBeenCalled();
   });
 
@@ -502,7 +502,7 @@ describe('LoginConfirmationService.resend', () => {
     [LoginChallengeConsumedReason.Confirmed, InvalidConfirmationException],
     [LoginChallengeConsumedReason.Replaced, InvalidConfirmationException],
     [LoginChallengeConsumedReason.UserInactive, InvalidConfirmationException],
-    [LoginChallengeConsumedReason.AttemptsExhausted, ConfirmationAttemptsExhaustedException],
+    [LoginChallengeConsumedReason.AttemptsExhausted, LoginAttemptsExhaustedException],
   ])('consumed as %s: %p, no new secret, no letter', async (consumedReason, exception) => {
     challenges.findByIdWithLock.mockResolvedValue(open({ consumedAt: new Date(), consumedReason }));
 

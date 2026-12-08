@@ -27,18 +27,23 @@ import {
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import {
-  ConfirmationAttemptsExhaustedException,
   InvalidConfirmationException,
   ResendCooldownException,
 } from '@/modules/auth/email-challenge/email-challenge.exceptions';
 import { RESEND_COOLDOWN_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
-import { INVALID_CODE_MESSAGE } from '@/modules/auth/registration/dto/confirm-otp.dto';
+import {
+  INVALID_ATTEMPT_ID_MESSAGE,
+  INVALID_CODE_MESSAGE,
+} from '@/modules/auth/registration/dto/confirm-otp.dto';
 import { INVALID_EMAIL_MESSAGE } from '@/modules/auth/registration/dto/register.dto';
 
 import { ConfirmationEmailNotSentResponseDto } from './confirmation/dto/confirmation-email-not-sent-response.dto';
 import { LoginConfirmMagicLinkDto } from './confirmation/dto/login-confirm-magic-link.dto';
 import { LoginConfirmOtpDto } from './confirmation/dto/login-confirm-otp.dto';
-import { LoginConfirmationEmailNotSentException } from './confirmation/login-confirmation.exceptions';
+import {
+  LoginAttemptsExhaustedException,
+  LoginConfirmationEmailNotSentException,
+} from './confirmation/login-confirmation.exceptions';
 
 const EXAMPLE_ATTEMPT = {
   id: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70',
@@ -132,7 +137,8 @@ export const ApiLoginDocs = (): MethodDecorator =>
       },
       description:
         'Database unavailable or tokens could not be signed (no cookie is set), or the ' +
-        'confirmation letter was not sent: the attempt stays, retry via resend after the pause',
+        'confirmation letter was not sent: the attempt stays, retry via resend after the pause ' +
+        '(the previous attempt is already replaced, its code no longer works)',
       examples: {
         tokens: {
           summary: 'Signing failed',
@@ -205,11 +211,11 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
       example: errorExample(new InvalidCredentialsException()),
     }),
     ApiTooManyRequests(ThrottlerName.Confirm, {
-      description: '5 wrong codes for this attempt (get a new letter), or the rate limit',
+      description: '5 wrong codes for this attempt (start a new login), or the rate limit',
       examples: {
         attemptsExhausted: {
           summary: '5 wrong codes: start a new login',
-          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+          value: errorExample(new LoginAttemptsExhaustedException()),
         },
       },
       headers: {
@@ -249,7 +255,7 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
       examples: {
         validation: {
           summary: 'Malformed attemptId',
-          value: errorExample(new BadRequestException(['attemptId must be a UUID'])),
+          value: errorExample(new BadRequestException([INVALID_ATTEMPT_ID_MESSAGE])),
         },
         invalid: {
           summary: 'Unknown or closed attempt',
@@ -268,7 +274,7 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
         },
         attemptsExhausted: {
           summary: '5 wrong codes: start a new login',
-          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+          value: errorExample(new LoginAttemptsExhaustedException()),
         },
       },
       headers: {
