@@ -251,7 +251,7 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
       type: ErrorResponseDto,
       description:
         'Malformed attemptId, or the attempt is unknown, confirmed, replaced or closed ' +
-        'because the account is no longer active (one answer for all)',
+        'earlier because the account was no longer active (one answer for all)',
       examples: {
         validation: {
           summary: 'Malformed attemptId',
@@ -262,6 +262,11 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
           value: errorExample(new InvalidConfirmationException()),
         },
       },
+    }),
+    ApiUnauthorizedResponse({
+      type: ErrorResponseDto,
+      description: 'The account is no longer active: the attempt is closed, no letter',
+      example: errorExample(new InvalidCredentialsException()),
     }),
     ApiTooManyRequests(ThrottlerName.Resend, {
       description:

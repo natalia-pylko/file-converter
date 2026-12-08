@@ -182,6 +182,14 @@ describe('LoginConfirmationService.start', () => {
     expect(mail.send).not.toHaveBeenCalled();
   });
 
+  it('the attempt is not saved: the error goes up, no letter', async () => {
+    challenges.create.mockRejectedValue(new Error('Connection terminated unexpectedly'));
+
+    await expect(service.start(USER_ID, EMAIL)).rejects.toThrow('Connection terminated');
+    expect(audit.challengeCreated).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
   it('SMTP fails after COMMIT: 503 with the attempt and the pause, the attempt stays', async () => {
     mail.send.mockRejectedValue(
       Object.assign(new Error('smtp down, to user@example.com'), { code: 'ECONNECTION' }),
@@ -514,18 +522,21 @@ describe('LoginConfirmationService.resend', () => {
   it.each([
     ['blocked', { id: USER_ID, status: UserStatus.Pending, email: EMAIL }],
     ['deleted', null],
-  ])('user %s: 400, the attempt consumed as user_inactive, no letter', async (_case, user) => {
-    users.findStatusByIdWithLock.mockResolvedValue(user);
+  ])(
+    'user %s: the login 401, the attempt consumed as user_inactive, no letter',
+    async (_case, user) => {
+      users.findStatusByIdWithLock.mockResolvedValue(user);
 
-    await expect(service.resend(ATTEMPT_ID)).rejects.toBeInstanceOf(InvalidConfirmationException);
-    expect(challenges.consume).toHaveBeenCalledWith(
-      ATTEMPT_ID,
-      LoginChallengeConsumedReason.UserInactive,
-      expect.any(Date),
-    );
-    expect(audit.challengeRejected).toHaveBeenCalledWith('user_inactive', expect.anything());
-    expect(mail.send).not.toHaveBeenCalled();
-  });
+      await expect(service.resend(ATTEMPT_ID)).rejects.toBeInstanceOf(InvalidCredentialsException);
+      expect(challenges.consume).toHaveBeenCalledWith(
+        ATTEMPT_ID,
+        LoginChallengeConsumedReason.UserInactive,
+        expect.any(Date),
+      );
+      expect(audit.challengeRejected).toHaveBeenCalledWith('user_inactive', expect.anything());
+      expect(mail.send).not.toHaveBeenCalled();
+    },
+  );
 
   it('less than 60 s since the last letter: 429 with the seconds left, nothing written', async () => {
     challenges.findByIdWithLock.mockResolvedValue(open({ lastSentAt: secondsAgo(20) }));

@@ -1,9 +1,11 @@
 import { Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/login-challenges.repository';
 import { LoginConfirmationSettings } from '@/modules/auth/login/confirmation/login-confirmation-settings';
 
 import { createTestApp } from '../../../support/create-test-app';
@@ -155,6 +157,23 @@ describe.each([
     expect((await login()).statusCode).toBe(429);
   });
 
+  it('the attempt is not saved (DB connection lost): 503, the old attempt stays, no letter', async () => {
+    await login();
+    await sentSecondsAgo(61);
+    jest
+      .spyOn(app.get(LoginChallengesRepository), 'create')
+      .mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+
+    const res = await login();
+
+    expect(res.statusCode).toBe(503);
+    const [row, ...others] = await rows();
+    expect(others).toEqual([]);
+    expect(row.consumed_reason).toBeNull();
+    expect(mail.sent).toHaveLength(1);
+    expect((await login()).statusCode).toBe(202);
+  });
+
   it('wrong password: the usual 401, no attempt and no letter', async () => {
     const res = await login({ ...valid, password: 'Wrong1234' });
 
@@ -253,6 +272,18 @@ describe.each([
       expect((await rows())[0].consumed_reason).toBe('user_inactive');
     });
 
+    it('signing fails: 503 without cookies, the attempt stays open, the same code or link works', async () => {
+      const attemptId = await loginForAttempt();
+      jest.spyOn(app.get(JwtService), 'signAsync').mockRejectedValueOnce(new Error('kms down'));
+
+      const failed = await confirm(rightBody(attemptId));
+
+      expect(failed.statusCode).toBe(503);
+      expect(failed.headers['set-cookie']).toBeUndefined();
+      expect((await rows())[0].consumed_reason).toBeNull();
+      expect((await confirm(rightBody(attemptId))).statusCode).toBe(204);
+    });
+
     it('a body of the other method: 400, the try is not counted', async () => {
       const attemptId = await loginForAttempt();
       const other =
@@ -345,14 +376,18 @@ describe.each([
       expect((await resend(second)).statusCode).toBe(400);
     });
 
-    it('the account was blocked: 400, the attempt closed as user_inactive', async () => {
+    it('the account was blocked: the login 401, the attempt closed as user_inactive; then 400', async () => {
       const attemptId = await loginForAttempt();
       await sentSecondsAgo(61);
       await app.get(DataSource).query(`UPDATE users SET status = 'pending'`);
 
-      expect((await resend(attemptId)).statusCode).toBe(400);
+      const res = await resend(attemptId);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject({ code: 'invalid_credentials' });
       expect((await rows())[0].consumed_reason).toBe('user_inactive');
       expect(mail.sent).toHaveLength(1);
+      expect((await resend(attemptId)).statusCode).toBe(400);
     });
 
     it('SMTP down: 503 with the attempt; the new code is saved, the pause holds', async () => {

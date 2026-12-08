@@ -98,7 +98,7 @@ describe('OpenAPI (e2e)', () => {
   it('describes POST /auth/login/resend with its response codes and body', () => {
     const responses = doc.paths['/auth/login/resend'].post.responses;
 
-    expect(Object.keys(responses).sort()).toEqual(['202', '400', '403', '429', '503']);
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '401', '403', '429', '503']);
     expect(Object.keys(doc.components.schemas.LoginResendDto.properties ?? {})).toEqual([
       'attemptId',
     ]);

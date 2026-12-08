@@ -150,7 +150,7 @@ export class LoginConfirmationService {
       this.confirmInTransaction(userId, input),
     );
     if (outcome.kind !== 'confirmed') {
-      throw this.rejected(outcome, InvalidCredentialsException);
+      throw this.rejected(outcome);
     }
     this.audit.challengeConfirmed(outcome.ref);
     this.audit.loginSucceeded(outcome.ref.userId);
@@ -187,8 +187,7 @@ export class LoginConfirmationService {
       this.resendInTransaction(userId, attemptId),
     );
     if (outcome.kind !== 'resent') {
-      // 400, not the login 401 (decision B11): resend proves nothing about the password.
-      throw this.rejected(outcome, InvalidConfirmationException);
+      throw this.rejected(outcome);
     }
     const { challenge, email, secret } = outcome;
     this.audit.challengeResent(refOf(challenge));
@@ -254,14 +253,14 @@ export class LoginConfirmationService {
     return { kind: 'locked', challenge, email: user.email, ref, now };
   }
 
-  /** Logs the refusal and picks its exception; only `inactive` differs per caller. */
-  private rejected(outcome: Rejected, Inactive: new () => HttpException): HttpException {
+  /** Logs the refusal and picks its exception; an inactive user gets the login 401 (course 1.4). */
+  private rejected(outcome: Rejected): HttpException {
     this.audit.challengeRejected(outcome.reason, outcome.ref);
     switch (outcome.kind) {
       case 'exhausted':
         return new LoginAttemptsExhaustedException();
       case 'inactive':
-        return new Inactive();
+        return new InvalidCredentialsException();
       case 'invalid':
         return new InvalidConfirmationException();
     }
