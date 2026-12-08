@@ -1,24 +1,18 @@
-import { randomInt } from 'node:crypto';
-
 import { Injectable } from '@nestjs/common';
 
 import { MailMessage } from '@/core/mail/mail.service';
-import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
-import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/registration/email-confirmations.service';
+import { generateOtp } from '@/modules/auth/email-challenge/challenge-secrets';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
 
 import { ConfirmationStrategy } from './confirmation.strategy';
-
-const OTP_LENGTH = 6;
 
 @Injectable()
 export class OtpStrategy extends ConfirmationStrategy {
   readonly method = ConfirmationMethod.Otp;
 
-  /** Cryptographic randomness (not Math.random); leading zeros kept: "004217". */
   generateSecret(): string {
-    return randomInt(0, 10 ** OTP_LENGTH)
-      .toString()
-      .padStart(OTP_LENGTH, '0');
+    return generateOtp();
   }
 
   buildEmail(to: string, code: string): MailMessage {

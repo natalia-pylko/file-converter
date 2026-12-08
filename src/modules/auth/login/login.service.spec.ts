@@ -8,6 +8,8 @@ import { TokenService } from '@/modules/auth/tokens/token.service';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
+import { LoginConfirmationService } from './confirmation/login-confirmation.service';
+import { LoginConfirmationSettings } from './confirmation/login-confirmation-settings';
 import { FailedLoginLimiter } from './failed-login-limiter';
 import { LoginService } from './login.service';
 
@@ -22,6 +24,9 @@ describe('LoginService', () => {
   const tokens = { issuePair: jest.fn() };
   const failures = { tryBegin: jest.fn(), succeeded: jest.fn(), release: jest.fn() };
   const audit = { loginSucceeded: jest.fn(), loginFailed: jest.fn(), loginRateLimited: jest.fn() };
+  const confirmationSettings = { enabled: false };
+  const confirmation = { start: jest.fn() };
+  const accepted = { confirmationRequired: true, attemptId: 'attempt-1' };
 
   const service = new LoginService(
     users as unknown as UsersService,
@@ -29,6 +34,8 @@ describe('LoginService', () => {
     tokens as unknown as TokenService,
     failures as unknown as FailedLoginLimiter,
     audit as unknown as AuthAudit,
+    confirmationSettings as unknown as LoginConfirmationSettings,
+    confirmation as unknown as LoginConfirmationService,
   );
 
   beforeEach(() => {
@@ -37,10 +44,12 @@ describe('LoginService', () => {
     users.findForLogin.mockResolvedValue(activeUser);
     passwords.verifyOrDummy.mockResolvedValue(true);
     tokens.issuePair.mockResolvedValue(pair);
+    confirmation.start.mockResolvedValue(accepted);
+    confirmationSettings.enabled = false;
   });
 
   it('active user, right password: clears the failures, issues a pair, logs success', async () => {
-    await expect(service.login(dto, ip)).resolves.toBe(pair);
+    await expect(service.login(dto, ip)).resolves.toEqual({ kind: 'tokens', pair });
 
     expect(passwords.verifyOrDummy).toHaveBeenCalledWith(activeUser.passwordHash, dto.password);
     expect(failures.succeeded).toHaveBeenCalledWith(dto.email, ip);
@@ -98,5 +107,30 @@ describe('LoginService', () => {
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(InvalidCredentialsException);
     expect(audit.loginFailed).toHaveBeenCalledWith({ userId: 'uuid-1' }, 'user_inactive');
     expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  describe('email confirmation on', () => {
+    beforeEach(() => {
+      confirmationSettings.enabled = true;
+    });
+
+    it('right password: an email step instead of tokens; the failures are cleared', async () => {
+      await expect(service.login(dto, ip)).resolves.toEqual({
+        kind: 'confirmation',
+        response: accepted,
+      });
+
+      expect(confirmation.start).toHaveBeenCalledWith('uuid-1', dto.email);
+      expect(failures.succeeded).toHaveBeenCalledWith(dto.email, ip);
+      expect(tokens.issuePair).not.toHaveBeenCalled();
+      expect(audit.loginSucceeded).not.toHaveBeenCalled();
+    });
+
+    it('wrong password: 401 and no letter', async () => {
+      passwords.verifyOrDummy.mockResolvedValue(false);
+
+      await expect(service.login(dto, ip)).rejects.toBeInstanceOf(InvalidCredentialsException);
+      expect(confirmation.start).not.toHaveBeenCalled();
+    });
   });
 });

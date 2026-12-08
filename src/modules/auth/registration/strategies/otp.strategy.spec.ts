@@ -1,37 +1,14 @@
-import * as crypto from 'node:crypto';
-
-import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
 import { OtpStrategy } from './otp.strategy';
 
-jest.mock('node:crypto', () => ({
-  ...jest.requireActual<typeof crypto>('node:crypto'),
-  randomInt: jest.fn(),
-}));
-
+// Code generation itself: email-challenge/challenge-secrets.spec.ts.
 describe('OtpStrategy', () => {
   const strategy = new OtpStrategy();
-  const randomInt = jest.mocked(crypto.randomInt) as unknown as jest.Mock<number>;
 
-  beforeEach(() => {
-    randomInt.mockReset();
-  });
-
-  it('is the otp method', () => {
+  it('is the otp method and generates 6 digits', () => {
     expect(strategy.method).toBe(ConfirmationMethod.Otp);
-  });
-
-  it('generates 6 digits from a cryptographic source', () => {
-    randomInt.mockReturnValue(987654);
-
-    expect(strategy.generateSecret()).toBe('987654');
-    expect(randomInt).toHaveBeenCalledWith(0, 1_000_000);
-  });
-
-  it('keeps leading zeros', () => {
-    randomInt.mockReturnValue(4217);
-
-    expect(strategy.generateSecret()).toBe('004217');
+    expect(strategy.generateSecret()).toMatch(/^\d{6}$/);
   });
 
   it('puts the code and its lifetime into the letter', () => {

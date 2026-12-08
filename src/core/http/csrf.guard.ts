@@ -9,7 +9,7 @@ import { CsrfRejectedException } from './csrf-rejected.exception';
 export const CSRF_HEADER = 'x-csrf-protection';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-export type CsrfRejectReason = 'untrusted_origin' | 'missing_header';
+export type CsrfRejectReason = 'untrusted_origin' | 'missing_header' | 'cross_site_without_origin';
 
 /** Course 1.3.3: a state-changing request from another origin needs a trusted Origin and the header. */
 @Injectable()
@@ -24,12 +24,13 @@ export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const origin = request.headers.origin?.toLowerCase();
-    // No Origin: not a cross-origin browser request (decision 7 in feature.md).
-    if (SAFE_METHODS.has(request.method) || !origin || origin === ownOrigin(request)) {
+    if (SAFE_METHODS.has(request.method) || origin === ownOrigin(request)) {
       return true;
     }
 
-    const reason = this.rejectReason(origin, request.headers[CSRF_HEADER]);
+    const reason = origin
+      ? this.rejectReason(origin, request.headers[CSRF_HEADER])
+      : rejectWithoutOrigin(request.headers['sec-fetch-site']);
     if (!reason) {
       return true;
     }
@@ -49,6 +50,10 @@ export class CsrfGuard implements CanActivate {
     return header === '1' ? null : 'missing_header';
   }
 }
+
+/** No Origin: curl and server clients pass; a browser saying cross-site lost it on the way (decision 7). */
+const rejectWithoutOrigin = (secFetchSite: unknown): CsrfRejectReason | null =>
+  secFetchSite === 'cross-site' ? 'cross_site_without_origin' : null;
 
 // protocol and host honour TRUST_PROXY, so behind a proxy this is the public origin.
 const ownOrigin = (request: FastifyRequest): string =>

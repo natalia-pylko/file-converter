@@ -7,13 +7,17 @@ import {
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 
+import { ConfigService } from '@/core/config/config.service';
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
 
 import { HttpExceptionFilter } from './http-exception.filter';
 import { RetryAfterException } from './retry-after.exception';
 
 describe('HttpExceptionFilter', () => {
-  const filter = new HttpExceptionFilter();
+  const dbConfig: Record<string, unknown> = { POSTGRES_HOST: '10.0.0.5', POSTGRES_PORT: 5432 };
+  const filter = new HttpExceptionFilter({
+    get: (key: string) => dbConfig[key],
+  } as unknown as ConfigService);
   const request = { method: 'POST', url: '/auth/register?debug=1', id: 'req-1' };
   const reply = { header: jest.fn() };
 
@@ -100,6 +104,7 @@ describe('HttpExceptionFilter', () => {
   it('turns a DB outage into 503 and logs only the error code', () => {
     const outage = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:5432'), {
       code: 'ECONNREFUSED',
+      port: 5432,
     });
 
     filter.catch(outage, host);
@@ -112,5 +117,16 @@ describe('HttpExceptionFilter', () => {
       }),
     );
     expect(JSON.stringify(error.mock.calls)).not.toContain('10.0.0.5');
+  });
+
+  it('keeps a network error of another service (SMTP port) a 500', () => {
+    const smtpDown = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      port: 587,
+    });
+
+    filter.catch(smtpDown, host);
+
+    expect(baseCatch).toHaveBeenCalledWith(smtpDown, host);
   });
 });
