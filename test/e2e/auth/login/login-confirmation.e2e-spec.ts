@@ -37,6 +37,8 @@ describe.each([
     app.get(DataSource).query<ChallengeRow[]>('SELECT * FROM login_challenges ORDER BY created_at');
   const confirm = (body: object) =>
     app.inject({ method: 'POST', url: '/auth/login/confirm', payload: body });
+  const resend = (attemptId: string) =>
+    app.inject({ method: 'POST', url: '/auth/login/resend', payload: { attemptId } });
   /** The body the letter gives: a code with the attempt, or the link token. */
   const rightBody = (attemptId: string): object =>
     method === ConfirmationMethod.Otp
@@ -286,9 +288,6 @@ describe.each([
   });
 
   describe('POST /auth/login/resend', () => {
-    const resend = (attemptId: string) =>
-      app.inject({ method: 'POST', url: '/auth/login/resend', payload: { attemptId } });
-
     it('after the pause: 202, the same attempt, a new secret; the old one stops working', async () => {
       const attemptId = await loginForAttempt();
       const oldBody = rightBody(attemptId);
@@ -373,6 +372,64 @@ describe.each([
     it('unknown or malformed attemptId: 400', async () => {
       expect((await resend('00000000-0000-4000-8000-000000000000')).statusCode).toBe(400);
       expect((await resend('not-a-uuid')).statusCode).toBe(400);
+    });
+  });
+
+  // inject() runs the handlers side by side, each on its own pool connection: the row locks decide.
+  describe('concurrent requests', () => {
+    const statuses = (responses: { statusCode: number }[]) =>
+      responses.map((res) => res.statusCode).sort();
+    /**
+     * Opens `count` pool connections first: otherwise the first request takes the only idle one
+     * and commits while the rest still connect, and a missing lock goes unnoticed.
+     */
+    const atOnce = async <T>(count: number, call: () => Promise<T>): Promise<T[]> => {
+      const db = app.get(DataSource);
+      await Promise.all(Array.from({ length: count }, () => db.query('SELECT pg_sleep(0.05)')));
+      return Promise.all(Array.from({ length: count }, call));
+    };
+
+    it('5 logins at once: one attempt and one letter, the rest 429', async () => {
+      const responses = await atOnce(5, () => login());
+
+      expect(statuses(responses)).toEqual([202, 429, 429, 429, 429]);
+      expect(await rows()).toHaveLength(1);
+      expect(mail.sent).toHaveLength(1);
+    });
+
+    it('6 wrong tries at once: OTP counts exactly 5 and closes the attempt, a link counts none', async () => {
+      const attemptId = await loginForAttempt();
+
+      const responses = await atOnce(6, () => confirm(wrongBody(attemptId)));
+
+      const [row] = await rows();
+      if (method === ConfirmationMethod.Otp) {
+        expect(statuses(responses)).toEqual([400, 400, 400, 400, 400, 429]);
+        expect(row).toMatchObject({ attempts: 5, consumed_reason: 'attempts_exhausted' });
+      } else {
+        expect(statuses(responses)).toEqual([400, 400, 400, 400, 400, 400]);
+        expect(row).toMatchObject({ attempts: 0, consumed_reason: null });
+      }
+    });
+
+    it('the right code or link 5 times at once: one 204 with cookies, the rest 400', async () => {
+      const body = rightBody(await loginForAttempt());
+
+      const responses = await atOnce(5, () => confirm(body));
+
+      expect(statuses(responses)).toEqual([204, 400, 400, 400, 400]);
+      expect(responses.filter((res) => res.headers['set-cookie'])).toHaveLength(1);
+      expect((await rows())[0].consumed_reason).toBe('confirmed');
+    });
+
+    it('5 resends at once: one new letter, the rest 429', async () => {
+      const attemptId = await loginForAttempt();
+      await sentSecondsAgo(61);
+
+      const responses = await atOnce(5, () => resend(attemptId));
+
+      expect(statuses(responses)).toEqual([202, 429, 429, 429, 429]);
+      expect(mail.sent).toHaveLength(2);
     });
   });
 });
