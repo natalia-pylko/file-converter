@@ -55,6 +55,7 @@ describe('redis client', () => {
       lazyConnect: true,
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
+      commandTimeout: 1000,
     });
   });
 
@@ -69,6 +70,7 @@ describe('redis client', () => {
   it('logs an outage once, not on every reconnect, and logs the recovery', async () => {
     const client = (await connectRedis('redis://localhost:6380')) as unknown as FakeRedis;
     const error = Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
+    client.emit('ready');
 
     client.emit('error', error);
     client.emit('error', error);
@@ -88,6 +90,28 @@ describe('redis client', () => {
     client.emit('ready');
 
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it('a failed first connect is not logged as a lost connection', async () => {
+    const client = (await connectRedis('redis://localhost:6380')) as unknown as FakeRedis;
+
+    client.emit('error', new Error('connect ECONNREFUSED'));
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs the error name when the error has no code', async () => {
+    const client = (await connectRedis('redis://localhost:6380')) as unknown as FakeRedis;
+    const timeout = new Error('Command timed out');
+    timeout.name = 'TimeoutError';
+    client.emit('ready');
+
+    client.emit('error', timeout);
+
+    expect(warn).toHaveBeenCalledWith({
+      message: 'Redis connection lost',
+      errorCode: 'TimeoutError',
+    });
   });
 
   it('quits a connected client and stops one that is not connected', async () => {

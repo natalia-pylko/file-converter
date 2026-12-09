@@ -1,7 +1,6 @@
 import { Logger } from '@nestjs/common';
 
-import { errorCodeOf } from '@/core/logging/error-code';
-
+import { redisErrorCode } from './redis-error-code';
 import { RedisUnavailableException } from './redis-unavailable.exception';
 
 const logger = new Logger('Redis');
@@ -11,9 +10,7 @@ export async function failClosed<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    // ioredis errors without a code (offline queue, OOM reply) are told apart by name.
-    const errorCode = errorCodeOf(error) ?? (error instanceof Error ? error.name : undefined);
-    logger.warn({ message: 'Redis call failed', errorCode });
+    logger.warn({ message: 'Redis call failed', errorCode: redisErrorCode(error) });
     throw new RedisUnavailableException(error);
   }
 }

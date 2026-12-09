@@ -61,7 +61,11 @@ export class LoginService {
     }
 
     // The password was right: an email step that follows is not a failed login.
-    await this.failures.succeeded(email, ip);
+    await this.failures.succeeded(email, ip).catch(async (error: unknown) => {
+      // Do not leave a right password counted as a failure.
+      await this.failures.release(email, ip, slot.attemptId).catch(() => undefined);
+      throw error;
+    });
     if (this.confirmationSettings.enabled) {
       return { kind: 'confirmation', response: await this.confirmation.start(user.id, email) };
     }

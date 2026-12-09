@@ -126,6 +126,7 @@ describe('LoginService', () => {
 
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
     expect(tokens.issuePair).not.toHaveBeenCalled();
+    expect(failures.release).toHaveBeenCalledWith(dto.email, ip, slot.attemptId);
   });
 
   it('right password but not active: the same 401, no tokens', async () => {

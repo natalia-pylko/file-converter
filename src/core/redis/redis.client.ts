@@ -1,17 +1,20 @@
 import { Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 
-import { errorCodeOf } from '@/core/logging/error-code';
+import { redisErrorCode } from './redis-error-code';
 
 const logger = new Logger('Redis');
 
-// No offline queue: while Redis is down a command fails at once instead of hanging the request.
+export const REDIS_COMMAND_TIMEOUT_MS = 1000;
+
+// No offline queue and a command timeout: a down or stalled Redis gives a 503, never a hanging request.
 export async function connectRedis(url: string): Promise<Redis> {
   const client = new Redis(url, {
     lazyConnect: true,
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
     connectTimeout: 2000,
+    commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
   });
   logConnectionChanges(client);
 
@@ -34,18 +37,21 @@ export async function closeRedis(client: Redis): Promise<void> {
 }
 
 // ioredis emits `error` on every reconnect attempt: log once per outage.
+// A failed first connect is not "lost": connectRedis throws and startup reports it.
 function logConnectionChanges(client: Redis): void {
+  let connected = false;
   let down = false;
   client.on('error', (error: unknown) => {
-    if (!down) {
+    if (connected && !down) {
       down = true;
-      logger.warn({ message: 'Redis connection lost', errorCode: errorCodeOf(error) });
+      logger.warn({ message: 'Redis connection lost', errorCode: redisErrorCode(error) });
     }
   });
   client.on('ready', () => {
     if (down) {
-      down = false;
       logger.log({ message: 'Redis connection restored' });
     }
+    connected = true;
+    down = false;
   });
 }

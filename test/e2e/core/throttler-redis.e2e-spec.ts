@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import Redis from 'ioredis';
 
 import { ConfigService } from '@/core/config/config.service';
+import { REDIS_COMMAND_TIMEOUT_MS } from '@/core/redis/redis.client';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
@@ -34,7 +36,7 @@ describe('Throttler in Redis (e2e)', () => {
 
   it('answers 503, not 500, when Redis is down', async () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation();
-    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     apps.push(await createTestApp({ overrides: [deadRedisOverride()] }));
 
     const res = await logout(apps[0]);
@@ -46,5 +48,28 @@ describe('Throttler in Redis (e2e)', () => {
       error: 'Service Unavailable',
     });
     expect(res.headers['set-cookie']).toBeUndefined();
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 503, errorCode: 'redis_unavailable' }),
+    );
+  });
+
+  it('answers 503 within the command timeout when Redis is connected but stalled', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    apps.push(await createTestApp());
+    const admin = new Redis(process.env.REDIS_URL ?? '');
+    try {
+      // Stalls every client of the server: commands are accepted but not answered.
+      await admin.call('CLIENT', 'PAUSE', String(REDIS_COMMAND_TIMEOUT_MS + 1000), 'ALL');
+      const started = Date.now();
+
+      const res = await logout(apps[0]);
+
+      expect(res.statusCode).toBe(503);
+      expect(Date.now() - started).toBeLessThan(REDIS_COMMAND_TIMEOUT_MS + 900);
+    } finally {
+      await admin.call('CLIENT', 'UNPAUSE');
+      await admin.quit();
+    }
   });
 });
