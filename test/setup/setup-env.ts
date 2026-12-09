@@ -24,6 +24,8 @@ process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
 process.env.TRUST_PROXY = '';
+// DB 1 of the docker-compose Redis: flushed before every test (flush-redis.ts), dev data in DB 0 stays.
+process.env.REDIS_URL = 'redis://localhost:6380/1';
 // Above every named limit (login: 30/min), so e2e can reach each of them; default is 10.
 process.env.THROTTLE_GLOBAL_LIMIT = '60';
 

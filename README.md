@@ -21,6 +21,7 @@ src/
 │   ├── config/      # App configuration (env variables)
 │   ├── database/    # TypeORM + PostgreSQL connection
 │   ├── health/      # Health check endpoints
+│   ├── redis/       # Redis client for rate-limit counters
 │   └── app/         # Root module
 ├── database/        # TypeORM CLI data-source and migrations
 ├── modules/         # Feature modules
@@ -47,6 +48,15 @@ npm run migration:show       # List applied / pending
 
 CLI uses `src/database/data-source.ts`. At runtime, Nest uses the DataSource from `DatabaseModule`. If `POSTGRES_MIGRATIONS_RUN=true`, pending migrations also run on app start.
 
+## Redis
+
+Rate-limit counters live in Redis, so every app instance shares one limit.
+
+- **Local Redis:** `docker compose up -d` also starts it on host port **6380** (`REDIS_URL=redis://localhost:6380`)
+- **Client:** one ioredis client from the global `RedisModule` (`src/core/redis`), injected with `@Inject(REDIS_CLIENT)`
+- **Outage:** the app does not start without Redis; while it is down, rate-limited routes answer 503 (fail closed) and `/health` shows `redis: down`
+- **e2e:** use Redis DB 1, flushed before every test
+
 ## Libraries
 
 | Purpose       | Library                  |
@@ -55,6 +65,7 @@ CLI uses `src/database/data-source.ts`. At runtime, Nest uses the DataSource fro
 | Validation    | Joi                      |
 | ORM           | TypeORM (`@nestjs/typeorm`) |
 | Database      | PostgreSQL (`pg`)        |
+| Rate limits   | Redis (`ioredis`)        |
 
 ## Core Modules
 
