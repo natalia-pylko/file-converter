@@ -36,16 +36,17 @@ export class LoginService {
 
   async login({ email, password }: LoginDto, ip: string): Promise<LoginResult> {
     // Before the DB and argon2: a blocked pair costs the server nothing.
-    const retryAfter = this.failures.tryBegin(email, ip);
-    if (retryAfter !== null) {
-      this.audit.loginRateLimited(email, retryAfter);
-      throw new TooManyLoginFailuresException(retryAfter);
+    const slot = await this.failures.tryBegin(email, ip);
+    if ('blockedForSeconds' in slot) {
+      this.audit.loginRateLimited(email, slot.blockedForSeconds);
+      throw new TooManyLoginFailuresException(slot.blockedForSeconds);
     }
 
     const { user, passwordOk } = await this.checkPassword(email, password).catch(
-      (error: unknown) => {
+      async (error: unknown) => {
         // DB down is not a failed password check: a 503 must not lock the user out.
-        this.failures.release(email, ip);
+        // A failed release is already logged by failClosed; the original error matters more.
+        await this.failures.release(email, ip, slot.attemptId).catch(() => undefined);
         throw error;
       },
     );
@@ -60,7 +61,7 @@ export class LoginService {
     }
 
     // The password was right: an email step that follows is not a failed login.
-    this.failures.succeeded(email, ip);
+    await this.failures.succeeded(email, ip);
     if (this.confirmationSettings.enabled) {
       return { kind: 'confirmation', response: await this.confirmation.start(user.id, email) };
     }

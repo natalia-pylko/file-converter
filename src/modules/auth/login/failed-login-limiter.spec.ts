@@ -1,129 +1,77 @@
-import {
-  FailedLoginLimiter,
-  LOGIN_FAILURE_LIMIT,
-  LOGIN_FAILURE_WINDOW_SECONDS,
-  MAX_TRACKED_PAIRS,
-} from './failed-login-limiter';
+import { Logger } from '@nestjs/common';
+import Redis from 'ioredis';
 
-const MINUTE = 60_000;
+import { ConfigService } from '@/core/config/config.service';
+import { RedisUnavailableException } from '@/core/redis/redis-unavailable.exception';
 
+import { FailedLoginLimiter, LOGIN_FAILURE_WINDOW_SECONDS } from './failed-login-limiter';
+
+// The Lua script itself runs against real Redis in test/e2e/auth/login/failed-login-limiter.e2e-spec.ts.
 describe('FailedLoginLimiter', () => {
-  let limiter: FailedLoginLimiter;
+  const now = new Date('2026-12-09T10:00:00Z').getTime();
   const email = 'user@example.com';
   const ip = '10.0.0.1';
 
-  const attempt = (times: number, e = email, i = ip) => {
-    for (let n = 0; n < times; n++) {
-      expect(limiter.tryBegin(e, i)).toBeNull();
-    }
+  const redis = {
+    defineCommand: jest.fn(),
+    loginFailureBegin: jest.fn(),
+    del: jest.fn(),
+    zrem: jest.fn(),
   };
-  const tracked = () => (limiter as unknown as { attempts: Map<string, number[]> }).attempts.size;
+  const config = { get: () => 'audit-hmac-key-of-at-least-32-bytes!!' };
+  let limiter: FailedLoginLimiter;
 
   beforeEach(() => {
-    jest.useFakeTimers({ now: new Date('2026-12-06T10:00:00Z') });
-    limiter = new FailedLoginLimiter();
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now });
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    limiter = new FailedLoginLimiter(redis as unknown as Redis, config as unknown as ConfigService);
   });
 
-  afterEach(() => jest.useRealTimers());
-
-  it('allows 5 attempts, then blocks until the oldest one leaves the 15-minute window', () => {
-    attempt(LOGIN_FAILURE_LIMIT);
-
-    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS);
-    jest.advanceTimersByTime(MINUTE);
-    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS - 60);
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
-  it('sliding window: no burst of 5 more right after the first attempt expires', () => {
-    attempt(1);
-    jest.advanceTimersByTime(14 * MINUTE + 58_000);
-    attempt(LOGIN_FAILURE_LIMIT - 1);
-    jest.advanceTimersByTime(2_000);
+  it('reserves an attempt with a unique id when the pair is not blocked', async () => {
+    redis.loginFailureBegin.mockResolvedValue(null);
 
-    // Only the first attempt left the window: one slot, not five.
-    attempt(1);
-    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS - 2);
+    const first = await limiter.tryBegin(email, ip);
+    const second = await limiter.tryBegin(email, ip);
+
+    const { attemptId } = first as { attemptId: string };
+    expect(attemptId.startsWith(`${now}:`)).toBe(true);
+    expect(second).not.toEqual(first);
+    const [key, ...args] = redis.loginFailureBegin.mock.calls[0] as [string, ...unknown[]];
+    expect(args).toEqual([now, LOGIN_FAILURE_WINDOW_SECONDS * 1000, 5, attemptId]);
+    expect(key).toMatch(/^login-fail:[0-9a-f]{64}:10\.0\.0\.1$/);
+    expect(key).not.toContain(email);
   });
 
-  it('a blocked attempt is not counted and does not extend the block', () => {
-    attempt(LOGIN_FAILURE_LIMIT);
-    jest.advanceTimersByTime((LOGIN_FAILURE_WINDOW_SECONDS - 1) * 1000);
-    expect(limiter.tryBegin(email, ip)).toBe(1);
+  it('blocked: waits until the oldest attempt leaves the window, rounded up', async () => {
+    // Oldest attempt 1.5 s after "15 minutes ago": 1.5 s left -> 2 s.
+    const oldest = now - LOGIN_FAILURE_WINDOW_SECONDS * 1000 + 1500;
+    redis.loginFailureBegin.mockResolvedValue(String(oldest));
 
-    jest.advanceTimersByTime(1000);
-    attempt(LOGIN_FAILURE_LIMIT);
+    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({ blockedForSeconds: 2 });
   });
 
-  it('counts the pair: another IP or another email is not blocked', () => {
-    attempt(LOGIN_FAILURE_LIMIT);
+  it('success deletes the pair, release removes only the given attempt', async () => {
+    await limiter.succeeded(email, ip);
+    await limiter.release(email, ip, 'attempt-1');
 
-    expect(limiter.tryBegin(email, '10.0.0.2')).toBeNull();
-    expect(limiter.tryBegin('other@example.com', ip)).toBeNull();
+    const [key] = redis.del.mock.calls[0] as [string];
+    expect(redis.zrem).toHaveBeenCalledWith(key, 'attempt-1');
   });
 
-  it('a success clears the pair', () => {
-    attempt(LOGIN_FAILURE_LIMIT - 1);
-    limiter.succeeded(email, ip);
+  it('Redis errors become 503', async () => {
+    const down = new Error('Connection is closed.');
+    redis.loginFailureBegin.mockRejectedValue(down);
+    redis.del.mockRejectedValue(down);
+    redis.zrem.mockRejectedValue(down);
 
-    attempt(LOGIN_FAILURE_LIMIT);
-  });
-
-  it('release gives the reserved attempt back (the request never checked the password)', () => {
-    attempt(LOGIN_FAILURE_LIMIT);
-    limiter.release(email, ip);
-
-    attempt(1);
-    expect(limiter.tryBegin(email, ip)).not.toBeNull();
-  });
-
-  it('release of the only attempt forgets the pair', () => {
-    attempt(1);
-    limiter.release(email, ip);
-
-    expect(tracked()).toBe(0);
-  });
-
-  it('sweeps expired pairs at most once a minute', () => {
-    attempt(1, 'old@example.com');
-    jest.advanceTimersByTime(LOGIN_FAILURE_WINDOW_SECONDS * 1000);
-
-    attempt(1);
-    expect(tracked()).toBe(1);
-  });
-
-  /** Straight into the map: 50k pairs through tryBegin take seconds. */
-  const fillWithOtherPairs = (count: number, attemptsEach = 1) => {
-    const pairs = (limiter as unknown as { attempts: Map<string, number[]> }).attempts;
-    for (let n = 0; n < count; n++) {
-      pairs.set(
-        JSON.stringify([`u${n}@example.com`, ip]),
-        Array.from({ length: attemptsEach }, () => Date.now()),
-      );
-    }
-  };
-
-  it('keeps memory bounded: the oldest pair is evicted at the cap', () => {
-    fillWithOtherPairs(MAX_TRACKED_PAIRS);
-
-    attempt(1);
-
-    expect(tracked()).toBe(MAX_TRACKED_PAIRS);
-  });
-
-  it('a blocked pair is never evicted: a flood of new pairs does not lift the block', () => {
-    attempt(LOGIN_FAILURE_LIMIT);
-    fillWithOtherPairs(MAX_TRACKED_PAIRS - 1);
-
-    attempt(1, 'new@example.com');
-
-    expect(tracked()).toBe(MAX_TRACKED_PAIRS);
-    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS);
-  });
-
-  it('every tracked pair blocked: a new pair is refused for the window', () => {
-    fillWithOtherPairs(MAX_TRACKED_PAIRS, LOGIN_FAILURE_LIMIT);
-
-    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS);
-    expect(tracked()).toBe(MAX_TRACKED_PAIRS);
+    await expect(limiter.tryBegin(email, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
+    await expect(limiter.succeeded(email, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
+    await expect(limiter.release(email, ip, 'a')).rejects.toBeInstanceOf(RedisUnavailableException);
   });
 });
