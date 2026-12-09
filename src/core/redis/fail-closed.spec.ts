@@ -27,6 +27,12 @@ describe('failClosed', () => {
     expect(caught).toBeInstanceOf(RedisUnavailableException);
     expect((caught as RedisUnavailableException).getStatus()).toBe(503);
     expect((caught as RedisUnavailableException).cause).toBe(error);
+    // Same body as a DB outage: the client does not need to know which store failed.
+    expect((caught as RedisUnavailableException).getResponse()).toEqual({
+      statusCode: 503,
+      message: 'Service temporarily unavailable',
+      error: 'Service Unavailable',
+    });
     expect(warn).toHaveBeenCalledWith({ message: 'Redis call failed', errorCode: 'ECONNREFUSED' });
   });
 
