@@ -6,12 +6,14 @@ import {
 } from '@nestjs/terminus';
 
 import { HealthService } from './health.service';
+import { RedisHealthIndicator } from './redis.health';
 
 describe('HealthService', () => {
   let service: HealthService;
 
   const healthCheckService = { check: jest.fn() };
   const db = { pingCheck: jest.fn() };
+  const redis = { pingCheck: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -21,6 +23,7 @@ describe('HealthService', () => {
         HealthService,
         { provide: HealthCheckService, useValue: healthCheckService },
         { provide: TypeOrmHealthIndicator, useValue: db },
+        { provide: RedisHealthIndicator, useValue: redis },
       ],
     }).compile();
 
@@ -31,7 +34,7 @@ describe('HealthService', () => {
     expect(service.getEmptyResponse()).toEqual({ status: 'ok', details: {} });
   });
 
-  it('checkHealth pings the database and returns the result', async () => {
+  it('checkHealth pings the database and Redis and returns the result', async () => {
     const result = { status: 'ok', info: {}, error: {}, details: {} };
     healthCheckService.check.mockResolvedValue(result);
     db.pingCheck.mockResolvedValue({ database: { status: 'up' } });
@@ -39,8 +42,11 @@ describe('HealthService', () => {
     await expect(service.checkHealth()).resolves.toBe(result);
 
     const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
-    expect(indicators).toHaveLength(1);
-    await indicators[0]();
+    expect(indicators).toHaveLength(2);
+    for (const indicator of indicators) {
+      await indicator();
+    }
     expect(db.pingCheck).toHaveBeenCalledWith('database');
+    expect(redis.pingCheck).toHaveBeenCalledWith('redis');
   });
 });

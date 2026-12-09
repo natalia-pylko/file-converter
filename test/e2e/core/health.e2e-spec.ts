@@ -3,6 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ConfigService } from '@/core/config/config.service';
 
 import { createTestApp } from '../../support/create-test-app';
+import { deadRedisOverride } from '../../support/redis-down';
 
 describe('GET /health (e2e)', () => {
   let app: NestFastifyApplication;
@@ -15,13 +16,13 @@ describe('GET /health (e2e)', () => {
     await app?.close();
   });
 
-  it('returns 200 with the database up', async () => {
+  it('returns 200 with the database and Redis up', async () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       status: 'ok',
-      details: { database: { status: 'up' } },
+      details: { database: { status: 'up' }, redis: { status: 'up' } },
     });
   });
 
@@ -32,5 +33,18 @@ describe('GET /health (e2e)', () => {
       const res = await app.inject({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(200);
     }
+  });
+
+  it('returns 503 with redis down when Redis does not answer', async () => {
+    await app.close();
+    app = await createTestApp({ overrides: [deadRedisOverride()] });
+
+    const res = await app.inject({ method: 'GET', url: '/health' });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({
+      status: 'error',
+      details: { database: { status: 'up' }, redis: { status: 'down' } },
+    });
   });
 });

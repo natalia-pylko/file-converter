@@ -18,6 +18,19 @@ services:
       timeout: 5s
       retries: 5
 
+  # noeviction: when full, fail writes (-> 503) rather than silently evict a login block.
+  redis:
+    image: redis:8-alpine
+    container_name: file-converter-redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --save "" --appendonly no
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Local SMTP catcher: the app sends to 1025, letters are shown at http://localhost:8025.
   mailpit:
     image: axllent/mailpit
