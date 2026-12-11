@@ -1,0 +1,32 @@
+import type {
+  PermissionRequirement,
+  RouteAccess,
+  RouteAccessMetadata,
+  RouteAccessProblem,
+} from './route-access.types';
+
+// RBAC name format (course 2.1.3): any other name never matches the policy and would be a silent 403.
+const PERMISSION_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
+
+/** Exactly one declaration, or `invalid`: a missing one never opens the route (fail closed). */
+export function resolveRouteAccess({
+  isPublic,
+  requirement,
+  receipt,
+}: RouteAccessMetadata): RouteAccess {
+  if (isPublic) {
+    return requirement || receipt ? invalid('public_with_other') : { kind: 'public' };
+  }
+  if (requirement && !isValidRequirement(requirement)) {
+    return invalid('bad_permission_name');
+  }
+  if (receipt) {
+    return { kind: 'receipt', header: receipt.header, requirement };
+  }
+  return requirement ? { kind: 'protected', requirement } : invalid('missing');
+}
+
+const isValidRequirement = ({ permission, action }: PermissionRequirement): boolean =>
+  PERMISSION_NAME.test(permission) && PERMISSION_NAME.test(action);
+
+const invalid = (problem: RouteAccessProblem): RouteAccess => ({ kind: 'invalid', problem });

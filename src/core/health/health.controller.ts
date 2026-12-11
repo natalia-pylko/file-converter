@@ -4,6 +4,7 @@ import { HealthCheck } from '@nestjs/terminus';
 import { SkipThrottle } from '@nestjs/throttler';
 
 import { HealthService } from './health.service';
+import { Public } from '@/core/access/public.decorator';
 import { ConfigService } from '@/core/config/config.service';
 
 // Orchestrator probes come often from one IP: a 429 would mark a healthy app as down.
@@ -16,6 +17,7 @@ export class HealthController {
     private readonly configService: ConfigService,
   ) {}
 
+  @Public()
   @Get()
   @HealthCheck()
   async check() {
