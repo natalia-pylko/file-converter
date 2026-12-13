@@ -351,7 +351,12 @@ describe('OpenAPI (e2e)', () => {
       );
 
       expect(open.map((o) => o.route)).toEqual(
-        expect.arrayContaining(['post /auth/login', 'get /health', 'get /test/public']),
+        expect.arrayContaining([
+          'post /auth/login',
+          'get /health/live',
+          'get /health/ready',
+          'get /test/public',
+        ]),
       );
       for (const { route, operation } of open) {
         expect({ route, security: operation.security }).toEqual({ route, security: undefined });
@@ -371,8 +376,9 @@ describe('OpenAPI (e2e)', () => {
     ]);
   });
 
-  it('describes GET /health', () => {
-    expect(doc.paths['/health'].get).toBeDefined();
+  it('describes GET /health/live and GET /health/ready', () => {
+    expect(doc.paths['/health/live'].get).toBeDefined();
+    expect(doc.paths['/health/ready'].get).toBeDefined();
   });
 
   it('serves Swagger UI at /docs', async () => {

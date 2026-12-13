@@ -23,7 +23,7 @@ describe('X-Request-Id and access log (e2e)', () => {
   });
 
   it('generates an id for an existing route', async () => {
-    const res = await app.inject({ method: 'GET', url: '/health' });
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(res.headers['x-request-id']).toMatch(UUID);
   });
@@ -38,7 +38,7 @@ describe('X-Request-Id and access log (e2e)', () => {
   it('keeps a safe id sent by the client', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/health',
+      url: '/health/ready',
       headers: { 'x-request-id': 'frontend-123' },
     });
 
@@ -48,7 +48,7 @@ describe('X-Request-Id and access log (e2e)', () => {
   it('replaces an unsafe id (log injection attempt)', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/health',
+      url: '/health/ready',
       headers: { 'x-request-id': 'x POST /admin 200' },
     });
 
@@ -58,16 +58,16 @@ describe('X-Request-Id and access log (e2e)', () => {
   it('writes one access-log event with method, path, status, duration and the same id', async () => {
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
 
-    const res = await app.inject({ method: 'GET', url: '/health?verbose=1' });
+    const res = await app.inject({ method: 'GET', url: '/health/ready?verbose=1' });
 
     const id = String(res.headers['x-request-id']);
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringMatching(
-          new RegExp(`^GET /health 200 \\d+ms reqId=${id}$`),
+          new RegExp(`^GET /health/ready 200 \\d+ms reqId=${id}$`),
         ) as string,
         method: 'GET',
-        path: '/health',
+        path: '/health/ready',
         status: 200,
         durationMs: expect.any(Number) as number,
         requestId: id,

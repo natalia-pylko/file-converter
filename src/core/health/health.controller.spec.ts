@@ -9,11 +9,9 @@ import { HealthService } from './health.service';
 describe('HealthController', () => {
   let controller: HealthController;
 
-  const emptyResult: HealthCheckResult = { status: 'ok', details: {} };
   const fullResult: HealthCheckResult = { status: 'ok', info: {}, error: {}, details: {} };
 
   const healthService = {
-    getEmptyResponse: jest.fn().mockReturnValue(emptyResult),
     checkHealth: jest.fn().mockResolvedValue(fullResult),
   };
   const configService = { get: jest.fn() };
@@ -32,17 +30,20 @@ describe('HealthController', () => {
     controller = module.get(HealthController);
   });
 
-  it('returns the empty response when health checks are disabled', async () => {
-    configService.get.mockReturnValue(false);
-
-    await expect(controller.check()).resolves.toBe(emptyResult);
+  it('live answers ok without touching the health checks or config', () => {
+    expect(controller.live()).toEqual({ status: 'ok' });
     expect(healthService.checkHealth).not.toHaveBeenCalled();
+    expect(configService.get).not.toHaveBeenCalled();
   });
 
-  it('runs the health checks when they are enabled', async () => {
-    configService.get.mockReturnValue(true);
+  it.each([true, false])(
+    'ready runs the checks with dependencies=%s from HEALTH_CHECK_ENABLED',
+    async (flag) => {
+      configService.get.mockReturnValue(flag);
 
-    await expect(controller.check()).resolves.toBe(fullResult);
-    expect(healthService.getEmptyResponse).not.toHaveBeenCalled();
-  });
+      await expect(controller.ready()).resolves.toBe(fullResult);
+      expect(configService.get).toHaveBeenCalledWith('HEALTH_CHECK_ENABLED');
+      expect(healthService.checkHealth).toHaveBeenCalledWith({ dependencies: flag });
+    },
+  );
 });

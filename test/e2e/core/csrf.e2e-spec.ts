@@ -74,7 +74,7 @@ describe('CSRF (e2e)', () => {
   it('does not check GET requests', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/health',
+      url: '/health/ready',
       headers: { origin: 'https://evil.example.com' },
     });
 

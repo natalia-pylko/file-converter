@@ -3,12 +3,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 
 import { readRouteAccess } from './read-route-access';
-import type { RouteAccessProblem, RouteHandler } from './route-access.types';
-
-export interface RouteAccessIssue {
-  operation: string;
-  problem: RouteAccessProblem;
-}
+import type { RouteAccessIssue, RouteHandler } from './route-access.types';
 
 @Injectable()
 export class RouteAccessCheck implements OnApplicationBootstrap {

@@ -18,6 +18,11 @@ export interface RouteAccessMetadata {
 
 export type RouteAccessProblem = 'missing' | 'public_with_other' | 'bad_permission_name';
 
+export interface RouteAccessIssue {
+  operation: string;
+  problem: RouteAccessProblem;
+}
+
 export type RouteAccess =
   | { kind: 'public' }
   | { kind: 'protected'; requirement: PermissionRequirement }
