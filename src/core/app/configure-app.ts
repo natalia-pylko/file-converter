@@ -5,7 +5,7 @@ import fastifyCookie from '@fastify/cookie';
 
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
-import { CSRF_HEADER } from '@/core/http/csrf.guard';
+import { CSRF_HEADER } from '@/core/http/csrf-check';
 import { REQUEST_ID_HEADER } from '@/core/http/request-id';
 import { registerRequestLogging } from '@/core/http/request-logging';
 import { setupOpenApi } from '@/core/openapi/setup-openapi';

@@ -5,13 +5,15 @@ import { AccessModule } from '@/core/access/access.module';
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
 import { HealthModule } from '@/core/health/health.module';
-import { CsrfGuard } from '@/core/http/csrf.guard';
 import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
 import { RedisModule } from '@/core/redis/redis.module';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 // Application modules
 import { AuthModule } from '@/modules/auth/auth.module';
+import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
+import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 @Module({
@@ -25,10 +27,13 @@ import { UsersModule } from '@/modules/users/users.module';
     // Application modules
     UsersModule,
     AuthModule,
+    AuthorizationModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
-    { provide: APP_GUARD, useClass: CsrfGuard },
+    // Global guards run in this order: the rate limit first, so a flood never reaches the DB.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useExisting: AuthorizationGuard },
   ],
 })
 export class AppModule {}

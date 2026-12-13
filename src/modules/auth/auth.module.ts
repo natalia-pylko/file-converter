@@ -55,7 +55,7 @@ import { TokenService } from './tokens/token.service';
     LoginConfirmationSettings,
     LoginConfirmationSecretService,
   ],
-  // For AccessTokenGuard: it is built in the module of the route that uses it.
+  // For AuthorizationGuard (global, built in AppModule through AuthorizationModule).
   exports: [SessionService, AuthCookies],
 })
 export class AuthModule {}

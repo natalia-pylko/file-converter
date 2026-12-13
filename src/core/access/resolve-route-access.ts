@@ -8,7 +8,7 @@ import type {
 // RBAC name format (course 2.1.3): any other name never matches the policy and would be a silent 403.
 const PERMISSION_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
 
-/** Exactly one declaration, or `invalid`: a missing one never opens the route (fail closed). */
+/** One access kind (a receipt may also carry a permission), or `invalid`: never opens the route by mistake. */
 export function resolveRouteAccess({
   isPublic,
   requirement,

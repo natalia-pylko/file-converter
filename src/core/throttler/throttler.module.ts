@@ -1,11 +1,6 @@
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
-import {
-  ThrottlerModule as NestThrottlerModule,
-  ThrottlerGuard,
-  ThrottlerOptions,
-} from '@nestjs/throttler';
+import { ThrottlerModule as NestThrottlerModule, ThrottlerOptions } from '@nestjs/throttler';
 import Redis from 'ioredis';
 
 import { ConfigModule } from '@/core/config/config.module';
@@ -69,7 +64,6 @@ const namedLimit = (
       }),
     }),
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
   exports: [NestThrottlerModule],
 })
 export class ThrottlerModule {}

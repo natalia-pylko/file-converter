@@ -1,22 +1,19 @@
-import { ExecutionContext, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 
 import { ConfigService } from '@/core/config/config.service';
 
 import { CsrfRejectedException } from './csrf-rejected.exception';
-import { CsrfGuard } from './csrf.guard';
+import { CsrfCheck } from './csrf-check';
 
 const TRUSTED = 'http://localhost:5174';
 const OWN = 'http://api.local';
 
-const contextOf = (method: string, headers: Record<string, string>): ExecutionContext =>
-  ({
-    switchToHttp: () => ({
-      getRequest: () => ({ method, headers, protocol: 'http', host: 'api.local' }),
-    }),
-  }) as unknown as ExecutionContext;
+const requestOf = (method: string, headers: Record<string, string>): FastifyRequest =>
+  ({ method, headers, protocol: 'http', host: 'api.local' }) as unknown as FastifyRequest;
 
-describe('CsrfGuard', () => {
-  const guard = new CsrfGuard({
+describe('CsrfCheck', () => {
+  const csrf = new CsrfCheck({
     get: () => `${TRUSTED},http://localhost:4200`,
   } as unknown as ConfigService);
   let warn: jest.SpyInstance;
@@ -44,7 +41,7 @@ describe('CsrfGuard', () => {
       { origin: TRUSTED.toUpperCase(), 'x-csrf-protection': '1' },
     ],
   ])('allows %s', (_case, method, headers) => {
-    expect(guard.canActivate(contextOf(method, headers))).toBe(true);
+    expect(() => csrf.assert(requestOf(method, headers))).not.toThrow();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -71,10 +68,17 @@ describe('CsrfGuard', () => {
       'cross_site_without_origin',
     ],
   ])('rejects %s with 403 and logs the reason', (_case, headers, reason) => {
-    expect(() => guard.canActivate(contextOf('POST', headers))).toThrow(CsrfRejectedException);
+    expect(() => csrf.assert(requestOf('POST', headers))).toThrow(CsrfRejectedException);
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'csrf_rejected', reason, origin: headers.origin }),
     );
+  });
+
+  it('logs the authenticated user when there is one', () => {
+    expect(() => csrf.assert(requestOf('POST', { origin: TRUSTED }), 'user-1')).toThrow(
+      CsrfRejectedException,
+    );
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ actorUserId: 'user-1' }));
   });
 
   it('the 403 body has the csrf_rejected code', () => {

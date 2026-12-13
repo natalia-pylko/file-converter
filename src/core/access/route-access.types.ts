@@ -6,7 +6,7 @@ export interface PermissionRequirement {
 }
 
 export interface ReceiptDeclaration {
-  /** Lowercase: Node stores request header names in lowercase and the guard reads them by this key. */
+  /** Lowercased by ReceiptAccess: Node stores request header names in lowercase and the guard reads them by this key. */
   header: string;
 }
 

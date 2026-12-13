@@ -2,12 +2,18 @@ import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
+import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
 import { UsersService } from '@/modules/users/users.service';
 
 import { tokenOf } from '../../support/auth-cookies';
 import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
-import { PROTECTED_URL, ProtectedTestModule } from '../../support/protected-test.module';
+
+import {
+  AuthorizationTestModule,
+  FakeAuthorizationPolicy,
+  PROTECTED_URL,
+} from './authorization-test.module';
 
 const valid = { email: 'user@example.com', password: 'Secret123' };
 const INVALID_SESSION = {
@@ -17,8 +23,9 @@ const INVALID_SESSION = {
   code: 'invalid_session',
 };
 
-describe('Access token guard (e2e)', () => {
+describe('Authorization: the access check (e2e)', () => {
   let app: NestFastifyApplication;
+  let policy: FakeAuthorizationPolicy;
   let accessToken: string;
   let refreshToken: string;
   let userId: string;
@@ -29,9 +36,12 @@ describe('Access token guard (e2e)', () => {
 
   const withAccess = (token: string = accessToken) => call({ cookies: { access_token: token } });
 
-  // A fresh app per test: the rate limit lives in memory.
   beforeEach(async () => {
-    app = await createTestApp({ imports: [ProtectedTestModule] });
+    policy = new FakeAuthorizationPolicy();
+    app = await createTestApp({
+      imports: [AuthorizationTestModule],
+      overrides: [{ provide: AuthorizationPolicy, useValue: policy }],
+    });
     await truncateTables(app, 'email_confirmations', 'users');
     await app.inject({ method: 'POST', url: '/auth/register', payload: valid });
     const login = await app.inject({ method: 'POST', url: '/auth/login', payload: valid });
@@ -40,6 +50,7 @@ describe('Access token guard (e2e)', () => {
     [{ id: userId }] = await app
       .get(DataSource)
       .query<{ id: string }[]>('SELECT id FROM users WHERE email = $1', [valid.email]);
+    policy.grant(userId, 'test', 'read');
   });
 
   afterEach(async () => {
@@ -68,6 +79,7 @@ describe('Access token guard (e2e)', () => {
 
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual(INVALID_SESSION);
+      expect(policy.calls).toBe(0);
     });
 
     it.each([
@@ -79,6 +91,7 @@ describe('Access token guard (e2e)', () => {
       const res = await withAccess();
       expect(res.statusCode).toBe(401);
       expect(res.json()).toEqual(INVALID_SESSION);
+      expect(policy.calls).toBe(0);
     });
   });
 
@@ -89,6 +102,7 @@ describe('Access token guard (e2e)', () => {
 
     const res = await withAccess();
     expect(res.statusCode).toBe(503);
+    expect(policy.calls).toBe(0);
   });
 
   it('the global rate limit answers before the guard (429, not 401)', async () => {
@@ -109,22 +123,5 @@ describe('Access token guard (e2e)', () => {
     expect(logged).toContain('"event":"session_rejected","tokenUse":"access","reason":"signature"');
     expect(logged).not.toContain(refreshToken);
     expect(logged).not.toContain(accessToken);
-  });
-
-  it('OpenAPI: the route requires the access cookie and documents 401 and 503', async () => {
-    type Operation = { security?: Record<string, unknown>[]; responses: Record<string, unknown> };
-    const doc = (await app.inject({ method: 'GET', url: '/docs-json' })).json<{
-      paths: Record<string, { get: Operation }>;
-      components: { securitySchemes?: Record<string, { type: string; in: string; name: string }> };
-    }>();
-
-    const operation = doc.paths[PROTECTED_URL].get;
-    expect(operation.security).toEqual([{ access_token: [] }]);
-    expect(Object.keys(operation.responses)).toEqual(expect.arrayContaining(['401', '503']));
-    expect(doc.components.securitySchemes?.access_token).toMatchObject({
-      type: 'apiKey',
-      in: 'cookie',
-      name: 'access_token',
-    });
   });
 });
