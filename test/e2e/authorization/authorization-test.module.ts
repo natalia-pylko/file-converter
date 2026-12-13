@@ -1,4 +1,13 @@
-import { Controller, Get, HttpCode, Module, Post, Req } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Module,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+} from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 
 import { Public } from '@/core/access/public.decorator';
@@ -8,7 +17,9 @@ import {
   PolicyDependency,
   PolicyUnavailableError,
 } from '@/modules/authorization/authorization-policy';
+import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator';
+import { OwnershipCheck } from '@/modules/authorization/ownership.check';
 import {
   ReceiptAccess,
   RequirePermission,
@@ -16,6 +27,8 @@ import {
 
 export const PROTECTED_URL = '/test/protected';
 export const RECEIPT_HEADER = 'test-receipt';
+/** Owner id the test controller treats as a missing resource (404). */
+export const MISSING_OWNER = 'missing';
 // Declared mixed-case on purpose: the e2e sends RECEIPT_HEADER and proves the decorator lowercases it.
 const DECLARED_RECEIPT_HEADER = 'Test-Receipt';
 
@@ -57,6 +70,8 @@ export class FakeAuthorizationPolicy extends AuthorizationPolicy {
 
 @Controller('test')
 class AuthorizationTestController {
+  constructor(private readonly ownership: OwnershipCheck) {}
+
   @RequirePermission('test', 'read')
   @Get('protected')
   whoAmI(@CurrentUserId() userId: string): { userId: string } {
@@ -99,9 +114,21 @@ class AuthorizationTestController {
     handled.push('critical');
     return { ok: true };
   }
+
+  // The path param stands in for a loaded resource's owner: 404 first, then ownership.
+  @RequirePermission('test', 'read')
+  @Get('owned/:ownerId')
+  owned(@Param('ownerId') ownerId: string, @CurrentUserId() userId: string): { ok: true } {
+    handled.push('owned');
+    if (ownerId === MISSING_OWNER) {
+      throw new NotFoundException();
+    }
+    this.ownership.assert(ownerId, userId, 'AuthorizationTestController.owned');
+    return { ok: true };
+  }
 }
 
-@Module({ controllers: [AuthorizationTestController] })
+@Module({ imports: [AuthorizationModule], controllers: [AuthorizationTestController] })
 export class AuthorizationTestModule {}
 
 @Controller('test-misconfigured')

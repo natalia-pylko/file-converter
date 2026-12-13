@@ -16,6 +16,7 @@ import {
   AuthorizationTestModule,
   FakeAuthorizationPolicy,
   handled,
+  MISSING_OWNER,
   MisconfiguredTestModule,
   PROTECTED_URL,
   RECEIPT_HEADER,
@@ -269,6 +270,59 @@ describe('Authorization: the chain after the access check (e2e)', () => {
 
       it('receipt only, without the header and without a permission → 401', async () => {
         expect((await get('/test/receipt-only')).statusCode).toBe(401);
+        expect(handled).toEqual([]);
+      });
+    });
+
+    describe('ownership in the handler', () => {
+      const OTHER_USER = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
+
+      it('own resource → 200', async () => {
+        policy.grant(userId, 'test', 'read');
+
+        const res = await get(`/test/owned/${userId}`);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({ ok: true });
+      });
+
+      it("another user's resource → 403 ownership_denied and a log without the owner", async () => {
+        policy.grant(userId, 'test', 'read');
+        const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+
+        const res = await get(`/test/owned/${OTHER_USER}`);
+
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toEqual({
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Not allowed for this resource',
+          code: 'ownership_denied',
+        });
+        expect(warn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            category: 'ownership_denied',
+            actorUserId: userId,
+            operation: 'AuthorizationTestController.owned',
+          }),
+        );
+        expect(JSON.stringify(warn.mock.calls)).not.toContain(accessToken);
+      });
+
+      it('missing resource with the right → 404', async () => {
+        policy.grant(userId, 'test', 'read');
+
+        const res = await get(`/test/owned/${MISSING_OWNER}`);
+
+        expect(res.statusCode).toBe(404);
+        expect(handled).toEqual(['owned']);
+      });
+
+      it('missing resource without the right → 403 permission_denied; the resource is not read', async () => {
+        const res = await get(`/test/owned/${MISSING_OWNER}`);
+
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toEqual(PERMISSION_DENIED);
         expect(handled).toEqual([]);
       });
     });

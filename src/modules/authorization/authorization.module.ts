@@ -7,6 +7,7 @@ import { AuthorizationAudit } from './authorization-audit';
 import { AuthorizationPolicy } from './authorization-policy';
 import { AuthorizationGuard } from './authorization.guard';
 import { NotConfiguredAuthorizationPolicy } from './not-configured-authorization-policy';
+import { OwnershipCheck } from './ownership.check';
 
 @Module({
   imports: [AuthModule],
@@ -14,9 +15,10 @@ import { NotConfiguredAuthorizationPolicy } from './not-configured-authorization
     AuthorizationGuard,
     AuthorizationAudit,
     CsrfCheck,
+    OwnershipCheck,
     { provide: AuthorizationPolicy, useClass: NotConfiguredAuthorizationPolicy },
   ],
-  // AppModule registers it as APP_GUARD (useExisting) right after ThrottlerGuard.
-  exports: [AuthorizationGuard],
+  // AppModule registers the guard as APP_GUARD (useExisting) right after ThrottlerGuard.
+  exports: [AuthorizationGuard, OwnershipCheck],
 })
 export class AuthorizationModule {}
