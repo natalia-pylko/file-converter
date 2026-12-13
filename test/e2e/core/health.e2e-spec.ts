@@ -5,7 +5,7 @@ import type { Config } from '@/core/config/config.types';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
-import { MisconfiguredTestModule } from '../authorization/authorization-test.module';
+import { MisconfiguredTestModule } from '../../support/misconfigured-test.module';
 
 describe('GET /health/live and /health/ready (e2e)', () => {
   let app: NestFastifyApplication;

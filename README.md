@@ -54,7 +54,7 @@ Rate-limit counters live in Redis, so every app instance shares one limit.
 
 - **Local Redis:** `docker compose up -d` also starts it on host port **6380** (`REDIS_URL=redis://localhost:6380`)
 - **Client:** one ioredis client from the global `RedisModule` (`src/core/redis`), injected with `@Inject(REDIS_CLIENT)`
-- **Outage:** the app does not start without Redis; while it is down, rate-limited routes answer 503 (fail closed) and `/health` shows `redis: down`
+- **Outage:** the app does not start without Redis; while it is down, rate-limited routes answer 503 (fail closed) and `/health/ready` shows `redis: down`
 - **e2e:** use Redis DB 1, flushed before every test
 
 ## Libraries
@@ -73,7 +73,7 @@ Rate-limit counters live in Redis, so every app instance shares one limit.
 |---------------|-----------------|
 | Configuration | `ConfigModule`  |
 | Database      | `DatabaseModule` |
-| Health Check  | `HealthModule`  |
+| Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations) |
 
 ## Adding a Module
 

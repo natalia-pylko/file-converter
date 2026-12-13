@@ -130,14 +130,3 @@ class AuthorizationTestController {
 
 @Module({ imports: [AuthorizationModule], controllers: [AuthorizationTestController] })
 export class AuthorizationTestModule {}
-
-@Controller('test-misconfigured')
-class MisconfiguredTestController {
-  @Get('forgotten')
-  forgotten(): void {
-    handled.push('forgotten');
-  }
-}
-
-@Module({ controllers: [MisconfiguredTestController] })
-export class MisconfiguredTestModule {}

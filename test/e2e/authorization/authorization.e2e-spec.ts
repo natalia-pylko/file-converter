@@ -11,13 +11,16 @@ import { UsersService } from '@/modules/users/users.service';
 import { tokenOf } from '../../support/auth-cookies';
 import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
+import {
+  MisconfiguredTestModule,
+  misconfiguredCalls,
+} from '../../support/misconfigured-test.module';
 
 import {
   AuthorizationTestModule,
   FakeAuthorizationPolicy,
   handled,
   MISSING_OWNER,
-  MisconfiguredTestModule,
   PROTECTED_URL,
   RECEIPT_HEADER,
 } from './authorization-test.module';
@@ -336,7 +339,7 @@ describe('Authorization: the chain after the access check (e2e)', () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual(AUTHORIZATION_UNAVAILABLE);
-    expect(handled).toEqual([]);
+    expect(misconfiguredCalls).toEqual([]);
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'authorization_unavailable',
