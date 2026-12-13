@@ -63,6 +63,18 @@ describe('resolveRouteAccess', () => {
     });
   });
 
+  it.each([
+    ['empty', ''],
+    ['a space', 'deletion receipt'],
+    ['an underscore', 'deletion_receipt'],
+    ['65 characters', 'r'.repeat(65)],
+  ])('a receipt header name with %s is invalid', (_, header) => {
+    expect(resolveRouteAccess({ receipt: { header } })).toEqual({
+      kind: 'invalid',
+      problem: 'bad_receipt_header',
+    });
+  });
+
   it('a bad pair next to a receipt is invalid too', () => {
     expect(
       resolveRouteAccess({ receipt, requirement: { permission: 'Users', action: 'read' } }),

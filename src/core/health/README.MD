@@ -21,32 +21,19 @@ HEALTH_CHECK_ENABLED=true
 
 ## Adding New Health Checks
 
-To add custom health indicators, modify `health.service.ts`:
+To add a health indicator, add it to `checkHealth` in `health.service.ts`. Keep the `routes` indicator outside the `dependencies` branch: readiness must fail on a route without an access declaration in every environment.
 
 ```typescript
-import { Injectable } from '@nestjs/common';
-import {
-  HealthCheckService,
-  HttpHealthIndicator,
-  MemoryHealthIndicator,
-} from '@nestjs/terminus';
-
-@Injectable()
-export class HealthService {
-  constructor(
-    private readonly healthCheckService: HealthCheckService,
-    private readonly http: HttpHealthIndicator,
-    private readonly memory: MemoryHealthIndicator,
-  ) {}
-
-  checkHealth() {
-    return this.healthCheckService.check([
-      // Check external service
-      () => this.http.pingCheck('api', 'https://api.example.com'),
-      // Check memory heap
-      () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),
-    ]);
-  }
+checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckResult> {
+  const external: HealthIndicatorFunction[] = dependencies
+    ? [
+        () => this.db.pingCheck('database'),
+        () => this.redis.pingCheck('redis'),
+        // a new external dependency goes here, e.g.:
+        () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),
+      ]
+    : [];
+  return this.healthCheckService.check([...external, () => this.routes.check('routes')]);
 }
 ```
 

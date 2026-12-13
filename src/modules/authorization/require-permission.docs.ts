@@ -19,6 +19,7 @@ import { AUTH_COOKIE_NAMES } from '@/modules/auth/tokens/auth-cookies';
 import {
   AuthorizationUnavailableException,
   PermissionDeniedException,
+  ReceiptRequiredException,
 } from './authorization.exceptions';
 
 /**
@@ -75,7 +76,9 @@ export const ApiReceiptHeader = (
     ? ApiHeader({
         name: header,
         required: false,
-        description: 'Receipt for this operation; without it the access cookie and the right apply',
+        description:
+          'Receipt for this operation. With it the access cookie is not needed; without it the ' +
+          'access cookie and the right apply',
         schema: { type: 'string' },
       })
     : applyDecorators(
@@ -87,8 +90,13 @@ export const ApiReceiptHeader = (
         }),
         ApiUnauthorizedResponse({
           type: ErrorResponseDto,
-          description: `The ${header} header is missing`,
-          example: errorExample(new InvalidSessionException()),
+          description: `The ${header} header is missing. Not \`invalid_session\`: do not refresh`,
+          example: errorExample(new ReceiptRequiredException()),
+        }),
+        ApiForbiddenResponse({
+          type: ErrorResponseDto,
+          description: 'Cross-origin request without a trusted Origin and `X-CSRF-Protection: 1`',
+          example: errorExample(new CsrfRejectedException()),
         }),
         ApiServiceUnavailableResponse({
           type: ErrorResponseDto,

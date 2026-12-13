@@ -1,11 +1,14 @@
 import {
+  ConflictException,
   Controller,
   Get,
   HttpCode,
   Module,
   NotFoundException,
   Param,
+  ParseIntPipe,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
@@ -106,6 +109,29 @@ class AuthorizationTestController {
   byReceiptOnly(): { ok: true } {
     handled.push('byReceiptOnly');
     return { ok: true };
+  }
+
+  @ReceiptAccess(DECLARED_RECEIPT_HEADER)
+  @Post('receipt-only')
+  @HttpCode(200)
+  changeByReceipt(): { ok: true } {
+    handled.push('changeByReceipt');
+    return { ok: true };
+  }
+
+  // Errors raised after the access check keep their own status (course 1.3.6).
+  @RequirePermission('test', 'read')
+  @Get('conflict')
+  conflict(): never {
+    handled.push('conflict');
+    throw new ConflictException();
+  }
+
+  @RequirePermission('test', 'read')
+  @Get('count')
+  count(@Query('n', ParseIntPipe) n: number): { n: number } {
+    handled.push('count');
+    return { n };
   }
 
   @RequirePermission('test', 'read', { critical: true })

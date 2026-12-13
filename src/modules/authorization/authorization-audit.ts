@@ -11,7 +11,8 @@ export interface DecisionLogFields {
 }
 
 export type DenyCategory = 'permission_denied' | 'ownership_denied';
-export type UnavailableDependency = 'users' | 'route_configuration' | PolicyDependency;
+// `policy`: the policy threw something other than PolicyUnavailableError (a bug), still 503.
+export type UnavailableDependency = 'users' | 'route_configuration' | 'policy' | PolicyDependency;
 
 /** Ids and names only: never tokens, cookies, headers or the user's roles. `requestId` comes from AppLogger. */
 @Injectable()
@@ -42,13 +43,25 @@ export class AuthorizationAudit {
     }
   }
 
-  unavailable(dependency: UnavailableDependency, operation: string, actorUserId?: string): void {
-    this.logger.error({
+  /** `bug`: an unexpected error behind a 503; its name and stack are logged, the filter won't. */
+  unavailable(
+    dependency: UnavailableDependency,
+    operation: string,
+    actorUserId?: string,
+    bug?: Error,
+  ): void {
+    const event = {
       message: `Access check unavailable: ${dependency} on ${operation}`,
       event: 'authorization_unavailable',
       dependency,
       operation,
       ...(actorUserId && { actorUserId }),
-    });
+      ...(bug && { errorName: bug.name }),
+    };
+    if (bug) {
+      this.logger.error(event, bug.stack);
+    } else {
+      this.logger.error(event);
+    }
   }
 }

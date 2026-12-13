@@ -7,6 +7,8 @@ import type {
 
 // RBAC name format (course 2.1.3): any other name never matches the policy and would be a silent 403.
 const PERMISSION_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
+// Lowercased HTTP token: any other name never matches an incoming header, so the receipt path would be dead.
+const RECEIPT_HEADER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** One access kind (a receipt may also carry a permission), or `invalid`: never opens the route by mistake. */
 export function resolveRouteAccess({
@@ -21,6 +23,9 @@ export function resolveRouteAccess({
     return invalid('bad_permission_name');
   }
   if (receipt) {
+    if (!RECEIPT_HEADER.test(receipt.header)) {
+      return invalid('bad_receipt_header');
+    }
     return { kind: 'receipt', header: receipt.header, requirement };
   }
   return requirement ? { kind: 'protected', requirement } : invalid('missing');

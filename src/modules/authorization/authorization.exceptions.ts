@@ -1,8 +1,19 @@
-import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 import { codedErrorBody } from '@/core/http/error-response.dto';
 
 // No permission, role or resource names in the body: the client learns only the code.
+
+// Not `invalid_session`: that code makes the client refresh, and a refresh brings no receipt.
+export class ReceiptRequiredException extends UnauthorizedException {
+  constructor() {
+    super(codedErrorBody(401, 'Unauthorized', 'A receipt is required', 'receipt_required'));
+  }
+}
 
 export class PermissionDeniedException extends ForbiddenException {
   constructor() {
@@ -17,7 +28,7 @@ export class OwnershipDeniedException extends ForbiddenException {
 }
 
 export class AuthorizationUnavailableException extends ServiceUnavailableException {
-  constructor() {
+  constructor(options?: { cause?: unknown }) {
     super(
       codedErrorBody(
         503,
@@ -25,6 +36,7 @@ export class AuthorizationUnavailableException extends ServiceUnavailableExcepti
         'Access cannot be checked right now, try again later',
         'authorization_unavailable',
       ),
+      options,
     );
   }
 }

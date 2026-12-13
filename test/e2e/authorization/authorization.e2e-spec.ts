@@ -271,9 +271,56 @@ describe('Authorization: the chain after the access check (e2e)', () => {
         expect(res.json()).toEqual({ via: 'session' });
       });
 
-      it('receipt only, without the header and without a permission → 401', async () => {
-        expect((await get('/test/receipt-only')).statusCode).toBe(401);
+      it('receipt only, without the header → 401 receipt_required (not invalid_session: no refresh)', async () => {
+        const res = await get('/test/receipt-only');
+
+        expect(res.statusCode).toBe(401);
+        expect(res.json()).toMatchObject({ code: 'receipt_required' });
         expect(handled).toEqual([]);
+      });
+
+      it('an empty receipt header is no receipt: the permission chain answers', async () => {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/test/receipt',
+          headers: { [RECEIPT_HEADER]: '' },
+        });
+
+        expect(res.statusCode).toBe(401);
+        expect(res.json()).toMatchObject({ code: 'invalid_session' });
+        expect(handled).toEqual([]);
+      });
+
+      it('a changing receipt request from an untrusted origin → 403 csrf_rejected', async () => {
+        const send = (headers: Record<string, string>) =>
+          app.inject({
+            method: 'POST',
+            url: '/test/receipt-only',
+            headers: { host: 'api.local', [RECEIPT_HEADER]: 'any', ...headers },
+          });
+
+        const rejected = await send({ origin: OTHER_ORIGIN, 'x-csrf-protection': '1' });
+        expect(rejected.statusCode).toBe(403);
+        expect(rejected.json()).toMatchObject({ code: 'csrf_rejected' });
+        expect(handled).toEqual([]);
+
+        expect((await send({ origin: trusted, 'x-csrf-protection': '1' })).statusCode).toBe(200);
+      });
+    });
+
+    describe('errors after the access check keep their status', () => {
+      beforeEach(() => policy.grant(userId, 'test', 'read'));
+
+      it('a business error stays 409, not 401/403', async () => {
+        const res = await get('/test/conflict');
+
+        expect(res.statusCode).toBe(409);
+        expect(handled).toEqual(['conflict']);
+      });
+
+      it('a validation error stays 400 after the access check', async () => {
+        expect((await get('/test/count?n=abc')).statusCode).toBe(400);
+        expect((await get('/test/count?n=3')).json()).toEqual({ n: 3 });
       });
     });
 

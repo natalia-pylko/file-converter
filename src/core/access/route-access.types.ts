@@ -16,7 +16,11 @@ export interface RouteAccessMetadata {
   receipt?: ReceiptDeclaration;
 }
 
-export type RouteAccessProblem = 'missing' | 'public_with_other' | 'bad_permission_name';
+export type RouteAccessProblem =
+  | 'missing'
+  | 'public_with_other'
+  | 'bad_permission_name'
+  | 'bad_receipt_header';
 
 export interface RouteAccessIssue {
   operation: string;

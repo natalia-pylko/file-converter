@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 
 import { Public } from '@/core/access/public.decorator';
+import { ConfigService } from '@/core/config/config.service';
 import { CsrfCheck } from '@/core/http/csrf-check';
 import { CsrfRejectedException } from '@/core/http/csrf-rejected.exception';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
@@ -14,6 +15,7 @@ import { AuthorizationPolicy, PolicyUnavailableError } from './authorization-pol
 import {
   AuthorizationUnavailableException,
   PermissionDeniedException,
+  ReceiptRequiredException,
 } from './authorization.exceptions';
 import { AuthorizationGuard } from './authorization.guard';
 import { ReceiptAccess, RequirePermission } from './require-permission.decorator';
@@ -29,6 +31,9 @@ class Routes {
 
   @ReceiptAccess('x-receipt', 'files', 'read')
   receipt(): void {}
+
+  @ReceiptAccess('x-receipt')
+  receiptOnly(): void {}
 
   @SetMetadata('unrelated', true)
   forgotten(): void {}
@@ -47,6 +52,7 @@ describe('AuthorizationGuard', () => {
     csrf as unknown as CsrfCheck,
     policy as unknown as AuthorizationPolicy,
     audit as unknown as AuthorizationAudit,
+    { get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432) } as ConfigService,
   );
 
   const run = (method: keyof Routes, headers: Record<string, string> = {}) => {
@@ -95,19 +101,42 @@ describe('AuthorizationGuard', () => {
   it('401: neither CSRF nor the policy runs', async () => {
     sessions.authenticate.mockRejectedValue(new InvalidSessionException());
 
-    await expect(run('read').result).rejects.toBeInstanceOf(InvalidSessionException);
+    const { request, result } = run('read');
+
+    await expect(result).rejects.toBeInstanceOf(InvalidSessionException);
+    expect(request.userId).toBeUndefined();
     expect(csrf.assert).not.toHaveBeenCalled();
     expect(policy.authorize).not.toHaveBeenCalled();
     expect(audit.unavailable).not.toHaveBeenCalled();
   });
 
   it('users table down: logged as `users`, the error goes on to the filter (503)', async () => {
-    const outage = new Error('Connection terminated unexpectedly');
+    const outage = Object.assign(new Error('Connection terminated'), { code: '08006' });
     sessions.authenticate.mockRejectedValue(outage);
 
     await expect(run('read').result).rejects.toBe(outage);
     expect(audit.unavailable).toHaveBeenCalledWith('users', 'Routes.read');
     expect(policy.authorize).not.toHaveBeenCalled();
+  });
+
+  it('a non-HTTP error that is not a DB outage is rethrown and not blamed on `users`', async () => {
+    const bug = new TypeError('verify is not a function');
+    sessions.authenticate.mockRejectedValue(bug);
+
+    await expect(run('read').result).rejects.toBe(bug);
+    expect(audit.unavailable).not.toHaveBeenCalled();
+  });
+
+  it('a network error of another host is not blamed on `users`', async () => {
+    const elsewhere = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+      port: 6380,
+      hostname: 'redis.local',
+    });
+    sessions.authenticate.mockRejectedValue(elsewhere);
+
+    await expect(run('read').result).rejects.toBe(elsewhere);
+    expect(audit.unavailable).not.toHaveBeenCalled();
   });
 
   it('CSRF rejected: the policy is not asked', async () => {
@@ -136,11 +165,15 @@ describe('AuthorizationGuard', () => {
     expect(audit.unavailable).toHaveBeenCalledWith('rbac_version', 'Routes.read', USER_ID);
   });
 
-  it('an unexpected policy error is not turned into an allow', async () => {
+  it('an unexpected policy error is 503 with the `policy` category and the bug logged, never an allow', async () => {
     const bug = new TypeError('boom');
     policy.authorize.mockRejectedValue(bug);
 
-    await expect(run('read').result).rejects.toBe(bug);
+    const error: unknown = await run('read').result.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AuthorizationUnavailableException);
+    expect((error as Error).cause).toBe(bug);
+    expect(audit.unavailable).toHaveBeenCalledWith('policy', 'Routes.read', USER_ID, bug);
+    expect(audit.granted).not.toHaveBeenCalled();
   });
 
   it('public: only CSRF, no session', async () => {
@@ -156,6 +189,16 @@ describe('AuthorizationGuard', () => {
   it('receipt header absent: the permission chain', async () => {
     await expect(run('receipt').result).resolves.toBe(true);
     expect(calls).toEqual(['session', 'csrf', 'policy']);
+  });
+
+  it('an empty receipt header is no receipt: the permission chain runs', async () => {
+    await expect(run('receipt', { 'x-receipt': '  ' }).result).resolves.toBe(true);
+    expect(calls).toEqual(['session', 'csrf', 'policy']);
+  });
+
+  it('receipt-only route without the header: 401 receipt_required, not invalid_session', async () => {
+    await expect(run('receiptOnly').result).rejects.toBeInstanceOf(ReceiptRequiredException);
+    expect(calls).toEqual([]);
   });
 
   it('no declaration: 503 route_configuration, nothing else runs', async () => {

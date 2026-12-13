@@ -18,6 +18,8 @@ const PROTECTED_TEST_OPERATIONS = [
   ['get', '/test/receipt'],
   ['get', '/test/critical'],
   ['get', '/test/owned/{ownerId}'],
+  ['get', '/test/conflict'],
+  ['get', '/test/count'],
 ] as const;
 
 const TOKEN_AND_REGISTRATION_ROUTES = [
@@ -333,7 +335,11 @@ describe('OpenAPI (e2e)', () => {
       expect(operation.security).toBeUndefined();
       expect(responseOf('get', '/test/receipt-only', '401').example).toMatchObject({
         statusCode: 401,
-        code: 'invalid_session',
+        code: 'receipt_required',
+      });
+      expect(responseOf('get', '/test/receipt-only', '403').example).toMatchObject({
+        statusCode: 403,
+        code: 'csrf_rejected',
       });
       expect(responseOf('get', '/test/receipt-only', '503').example).toMatchObject({
         statusCode: 503,
