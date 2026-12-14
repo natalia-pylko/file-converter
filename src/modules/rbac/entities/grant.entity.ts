@@ -41,7 +41,7 @@ export class Grant {
   @JoinColumn({ name: 'permission_id', foreignKeyConstraintName: GRANTS_PERMISSION_FK })
   permission?: Permission;
 
-  /** true: every action of the permission, now and future; grant_actions is then ignored. */
+  /** true: every action of the permission, now and future; then grant_actions must be empty (checked on load). */
   @Column({ name: 'all_actions', type: 'boolean' })
   allActions: boolean;
 
