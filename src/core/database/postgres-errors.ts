@@ -2,6 +2,8 @@ import { QueryFailedError } from 'typeorm';
 
 /** https://www.postgresql.org/docs/current/errcodes-appendix.html */
 export const PG_UNIQUE_VIOLATION = '23505';
+/** ON DELETE RESTRICT; NO ACTION would raise 23503 instead. */
+export const PG_RESTRICT_VIOLATION = '23001';
 
 interface PgDriverError {
   code?: string;
@@ -59,6 +61,18 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
 
   return (
     driverError.code === PG_UNIQUE_VIOLATION &&
+    (constraint === undefined || driverError.constraint === constraint)
+  );
+}
+
+/** A referenced row cannot be deleted (ON DELETE RESTRICT): the code maps it to 409 «in use». */
+export function isRestrictViolation(error: unknown, constraint?: string): boolean {
+  if (!(error instanceof QueryFailedError)) {
+    return false;
+  }
+  const driverError = error.driverError as PgDriverError;
+  return (
+    driverError.code === PG_RESTRICT_VIOLATION &&
     (constraint === undefined || driverError.constraint === constraint)
   );
 }

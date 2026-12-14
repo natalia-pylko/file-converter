@@ -349,6 +349,7 @@ describe('OpenAPI (e2e)', () => {
 
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
+        path.startsWith('/admin/rbac/') ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
         Object.entries(operations)
