@@ -4,7 +4,9 @@ import { Repository } from 'typeorm';
 
 import { isRestrictViolation, isUniqueViolation } from '@/core/database/postgres-errors';
 
+import { GRANTS_ROLE_FK } from '../entities/grant.entity';
 import { Role, ROLES_NAME_UNIQUE } from '../entities/role.entity';
+import { USER_ROLES_ROLE_FK } from '../entities/user-role.entity';
 import { RoleBodyDto } from './dto/role-body.dto';
 import { RoleDto } from './dto/role.dto';
 import { PolicyChangeRunner } from './policy-change.runner';
@@ -64,7 +66,12 @@ export class RbacRolesService {
       return await this.runner.run(change);
     } catch (error) {
       if (isUniqueViolation(error, ROLES_NAME_UNIQUE)) throw new RbacNameTakenException();
-      if (isRestrictViolation(error)) throw new RbacInUseException();
+      if (
+        isRestrictViolation(error, GRANTS_ROLE_FK) ||
+        isRestrictViolation(error, USER_ROLES_ROLE_FK)
+      ) {
+        throw new RbacInUseException();
+      }
       throw error;
     }
   }
