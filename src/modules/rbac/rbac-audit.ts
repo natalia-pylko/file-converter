@@ -26,4 +26,44 @@ export class RbacAudit {
       error.stack,
     );
   }
+
+  bootstrapSeeded(usersAssigned: number): void {
+    this.logger.log({
+      message: 'RBAC bootstrap: default roles and permissions created',
+      event: 'rbac_bootstrap_seeded',
+      usersAssigned,
+    });
+  }
+
+  bootstrapAdminAssigned(userId: string): void {
+    this.logger.log({
+      message: 'RBAC bootstrap: admin role assigned',
+      event: 'rbac_bootstrap_admin_assigned',
+      userId,
+    });
+  }
+
+  /** Nobody active holds rbac@manage and the env user cannot get it; the app still starts. */
+  bootstrapAdminSkipped(
+    reason: 'not_configured' | 'user_not_found' | 'user_not_active' | 'admin_role_lacks_manage',
+    userId?: string,
+  ): void {
+    this.logger.warn({
+      message: `RBAC bootstrap: no active rbac@manage holder, admin not assigned (${reason})`,
+      event: 'rbac_bootstrap_admin_skipped',
+      reason,
+      ...(userId === undefined ? {} : { userId }),
+    });
+  }
+
+  bootstrapFailed(error: Error): void {
+    this.logger.error(
+      {
+        message: 'RBAC bootstrap failed',
+        event: 'rbac_bootstrap_failed',
+        errorName: error.name,
+      },
+      error.stack,
+    );
+  }
 }

@@ -124,3 +124,57 @@ export async function unassignRole(
   );
   await bumpVersion(app);
 }
+
+/** Inserts a user straight into the table; the password hash is a placeholder (no login). */
+export async function insertUser(
+  app: INestApplication,
+  email: string,
+  status: 'active' | 'pending',
+): Promise<string> {
+  return upsertId(
+    app,
+    `INSERT INTO "users" ("email", "password_hash", "status") VALUES ($1, 'not-a-hash', $2) RETURNING "id"`,
+    [email, status],
+  );
+}
+
+/** Role names of a user, sorted. */
+export async function roleNamesOf(app: INestApplication, userId: string): Promise<string[]> {
+  const rows = await db(app).query<{ name: string }[]>(
+    `SELECT r."name" FROM "user_roles" ur JOIN "roles" r ON r."id" = ur."role_id"
+     WHERE ur."user_id" = $1 ORDER BY r."name"`,
+    [userId],
+  );
+  return rows.map((r) => r.name);
+}
+
+/** The whole configuration as `role: permission=all|action,action`, sorted. */
+export async function describeConfig(app: INestApplication): Promise<string[]> {
+  const rows = await db(app).query<{ line: string }[]>(
+    `SELECT r."name" || ': ' || p."name" || '=' ||
+       CASE WHEN g."all_actions" THEN 'all'
+            ELSE (SELECT string_agg(pa."name", ',' ORDER BY pa."name")
+                  FROM "grant_actions" ga JOIN "permission_actions" pa ON pa."id" = ga."permission_action_id"
+                  WHERE ga."grant_id" = g."id") END AS "line"
+     FROM "grants" g JOIN "roles" r ON r."id" = g."role_id" JOIN "permissions" p ON p."id" = g."permission_id"
+     ORDER BY 1`,
+  );
+  return rows.map((r) => r.line);
+}
+
+/** `permission: action,action`, sorted. */
+export async function describePermissions(app: INestApplication): Promise<string[]> {
+  const rows = await db(app).query<{ line: string }[]>(
+    `SELECT p."name" || ': ' || string_agg(pa."name", ',' ORDER BY pa."name") AS "line"
+     FROM "permissions" p JOIN "permission_actions" pa ON pa."permission_id" = p."id"
+     GROUP BY p."name" ORDER BY 1`,
+  );
+  return rows.map((r) => r.line);
+}
+
+export async function readVersion(app: INestApplication): Promise<number> {
+  const [row] = await db(app).query<{ version: string }[]>(
+    `SELECT "version" FROM "rbac_policy_state" WHERE "id" = 1`,
+  );
+  return Number(row.version);
+}
