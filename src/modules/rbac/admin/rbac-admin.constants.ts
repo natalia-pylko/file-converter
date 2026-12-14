@@ -11,3 +11,4 @@ export const RBAC_NAME_MESSAGE =
 
 /** Class metadata: which entity an admin controller changes, for the audit log. */
 export const RBAC_ENTITY = 'rbac:entity';
+export const RBAC_USER_ROLES_MAX = 100;

@@ -22,6 +22,11 @@ export const ApiRbacBadRequest = (
     description: 'Invalid id, name, description or body',
     examples: {
       validation: example('Validation failed', new BadRequestException([validation])),
+      // ParseUUIDPipe answers with a string message, the ValidationPipe with an array.
+      malformedId: example(
+        'Malformed id in the path',
+        new BadRequestException('Validation failed (uuid is expected)'),
+      ),
       ...extra,
     },
   });
