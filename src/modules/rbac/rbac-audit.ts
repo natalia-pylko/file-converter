@@ -56,10 +56,21 @@ export class RbacAudit {
     });
   }
 
-  /** Activation without the `user` role: the config is not seeded yet; the next bootstrap gives it. */
+  /** Course 1.5: every version change, with what caused it (the reload log shows only the reader's side). */
+  versionChanged(version: number, cause: 'bootstrap' | 'default_role', userId?: string): void {
+    this.logger.log({
+      message: `RBAC policy version changed to ${version} (${cause})`,
+      event: 'rbac_policy_version_changed',
+      version,
+      cause,
+      ...(userId === undefined ? {} : { userId }),
+    });
+  }
+
+  /** Activation without the `user` role (deleted or not seeded): an admin must assign roles by hand. */
   defaultRoleMissing(userId: string): void {
     this.logger.warn({
-      message: `RBAC: role "user" not found, activated user left without roles: userId=${userId}`,
+      message: `RBAC: role "user" not found, activated user left without roles (assign by hand): userId=${userId}`,
       event: 'rbac_default_role_missing',
       userId,
     });

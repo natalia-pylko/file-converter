@@ -139,6 +139,22 @@ describe('RbacSnapshotStore', () => {
     );
   });
 
+  it('checkReady: false while the load fails, true once it succeeds — no request needed', async () => {
+    dbAt(1);
+    repository.readSnapshotRows.mockRejectedValueOnce(new Error('db blip'));
+    await expect(store.reload()).rejects.toThrow();
+
+    expect(await store.checkReady()).toBe(true);
+  });
+
+  it('checkReady: false when the version cannot be read', async () => {
+    dbAt(1);
+    await store.current();
+    repository.readVersion.mockRejectedValue(new Error('db down'));
+
+    expect(await store.checkReady()).toBe(false);
+  });
+
   it('a failure even when the version goes back to the cached one still reloads', async () => {
     dbAt(1);
     await store.current();

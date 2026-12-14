@@ -18,6 +18,7 @@ describe('DefaultRoleAssigner', () => {
   let repository: Record<string, jest.Mock>;
   let assigner: DefaultRoleAssigner;
   let warn: jest.SpyInstance;
+  let log: jest.SpyInstance;
 
   const tracked = (name: string, value: unknown) =>
     jest.fn(() => {
@@ -41,6 +42,7 @@ describe('DefaultRoleAssigner', () => {
   beforeEach(() => {
     calls = [];
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -51,6 +53,13 @@ describe('DefaultRoleAssigner', () => {
     await assigner.assign(USER_ID);
 
     expect(calls).toEqual(['lockState', 'assignRole', 'bumpVersion']);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'rbac_policy_version_changed',
+        version: 2,
+        cause: 'default_role',
+      }),
+    );
     expect(repository.assignRole).toHaveBeenCalledWith(USER_ID, 'user');
     expect(warn).not.toHaveBeenCalled();
   });

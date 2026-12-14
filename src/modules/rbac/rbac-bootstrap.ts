@@ -51,7 +51,7 @@ export class RbacBootstrap implements OnApplicationBootstrap {
       );
     }
     if (changed) {
-      await this.repository.bumpVersion();
+      this.audit.versionChanged(await this.repository.bumpVersion(), 'bootstrap');
     }
   }
 

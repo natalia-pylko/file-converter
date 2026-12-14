@@ -16,10 +16,10 @@ export class DefaultRoleAssigner {
   /** MANDATORY: the role must commit or roll back together with the status change. */
   @Transactional({ propagation: Propagation.MANDATORY })
   async assign(userId: string): Promise<void> {
-    // Version row first, like the bootstrap: one lock order, no deadlock between them.
+    // RBAC writers lock the version row before RBAC rows (05b relies on it); user/confirmation rows come earlier here, which the bootstrap never locks.
     await this.repository.lockState();
     if (await this.repository.assignRole(userId, ROLE_USER)) {
-      await this.repository.bumpVersion();
+      this.audit.versionChanged(await this.repository.bumpVersion(), 'default_role', userId);
       return;
     }
     // Not inserted: either the user already has it, or the role is missing (not seeded yet).

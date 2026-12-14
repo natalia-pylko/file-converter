@@ -49,6 +49,16 @@ export class RbacSnapshotStore {
     return this.snapshot !== undefined && !this.lastLoadFailed;
   }
 
+  /** Readiness probe: the same version check as a request, so a failed startup load recovers without traffic. */
+  async checkReady(): Promise<boolean> {
+    try {
+      await this.current();
+      return true;
+    } catch {
+      return false; // logged by load(); a version read failure is the DB outage itself
+    }
+  }
+
   private async load(): Promise<PolicySnapshot> {
     const fromVersion = this.snapshot?.version ?? null;
     try {

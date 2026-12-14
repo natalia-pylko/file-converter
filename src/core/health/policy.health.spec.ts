@@ -4,21 +4,21 @@ import { PolicyHealthIndicator } from './policy.health';
 import type { PolicyReadiness } from './policy-readiness';
 
 describe('PolicyHealthIndicator', () => {
-  const policy = { ready: jest.fn<boolean, []>() };
+  const policy = { checkReady: jest.fn<Promise<boolean>, []>() };
   const indicator = new PolicyHealthIndicator(
     new HealthIndicatorService(),
     policy as PolicyReadiness,
   );
 
-  it('is up when the policy is loaded', () => {
-    policy.ready.mockReturnValue(true);
+  it('is up when the policy is loaded', async () => {
+    policy.checkReady.mockResolvedValue(true);
 
-    expect(indicator.check('rbac')).toEqual({ rbac: { status: 'up' } });
+    await expect(indicator.check('rbac')).resolves.toEqual({ rbac: { status: 'up' } });
   });
 
-  it('is down without details when it is not', () => {
-    policy.ready.mockReturnValue(false);
+  it('is down without details when it is not', async () => {
+    policy.checkReady.mockResolvedValue(false);
 
-    expect(indicator.check('rbac')).toEqual({ rbac: { status: 'down' } });
+    await expect(indicator.check('rbac')).resolves.toEqual({ rbac: { status: 'down' } });
   });
 });

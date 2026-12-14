@@ -11,8 +11,8 @@ export class PolicyHealthIndicator {
   ) {}
 
   // Only up/down: the reason stays in the reload log, not in a public body.
-  check<const Key extends string>(key: Key) {
+  async check<const Key extends string>(key: Key) {
     const session = this.indicator.check(key);
-    return this.policy.ready() ? session.up() : session.down();
+    return (await this.policy.checkReady()) ? session.up() : session.down();
   }
 }
