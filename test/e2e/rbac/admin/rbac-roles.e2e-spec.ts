@@ -116,6 +116,19 @@ describe('Admin RBAC roles (e2e)', () => {
     );
   });
 
+  it('409 rbac_in_use for a role that has only a grant (no users)', async () => {
+    const { id } = (await kit.asAdmin('POST', ROLES, { name: 'granted' })).json<RoleBody>();
+    const permissions = (await kit.asAdmin('GET', '/admin/rbac/permissions')).json<RoleBody[]>();
+    await kit.asAdmin('POST', '/admin/rbac/grants', {
+      roleId: id,
+      permissionId: permissions.find((p) => p.name === 'users')!.id,
+    });
+
+    const res = await kit.asAdmin('DELETE', `${ROLES}/${id}`);
+
+    expect(res.json()).toMatchObject({ statusCode: 409, code: 'rbac_in_use' });
+  });
+
   it('audit: a done and a rejected operation are logged with ids, without the description', async () => {
     const log = jest.spyOn(Logger.prototype, 'log');
     const warn = jest.spyOn(Logger.prototype, 'warn');

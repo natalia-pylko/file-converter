@@ -4,6 +4,7 @@ import { lastValueFrom, of, throwError } from 'rxjs';
 
 import { requestContext } from '@/core/logging/request-context';
 
+import { RbacSnapshotStore } from '../rbac-snapshot.store';
 import { RbacAdminAuditInterceptor } from './rbac-admin-audit.interceptor';
 import { RBAC_ENTITY } from './rbac-admin.constants';
 
@@ -20,7 +21,8 @@ const contextFor = (params: Record<string, string>): ExecutionContext =>
 
 describe('RbacAdminAuditInterceptor', () => {
   const reflector = new Reflector();
-  const interceptor = new RbacAdminAuditInterceptor(reflector);
+  const store = { loadedVersion: () => 8 } as unknown as RbacSnapshotStore;
+  const interceptor = new RbacAdminAuditInterceptor(reflector, store);
   let log: jest.SpyInstance;
   let warn: jest.SpyInstance;
   let error: jest.SpyInstance;
@@ -69,7 +71,9 @@ describe('RbacAdminAuditInterceptor', () => {
       lastValueFrom(interceptor.intercept(contextFor({ roleId }), handler)),
     ).rejects.toBe(failure);
 
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ entityId: roleId, result: 409 }));
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: roleId, policyVersion: 8, result: 409 }),
+    );
   });
 
   it('a malformed path id is not logged', async () => {

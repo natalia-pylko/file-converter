@@ -13,6 +13,8 @@ import { isUUID } from 'class-validator';
 
 import { requestContext } from '@/core/logging/request-context';
 
+import { RbacSnapshotStore } from '../rbac-snapshot.store';
+
 import { RBAC_ENTITY } from './rbac-admin.constants';
 import type { RbacEntityType } from './rbac-admin.types';
 
@@ -26,7 +28,10 @@ type AdminRequest = FastifyRequest<{ Params: Record<string, string> }> & { userI
 export class RbacAdminAuditInterceptor implements NestInterceptor {
   private readonly logger = new Logger('RbacAdminAudit');
 
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly store: RbacSnapshotStore,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<AdminRequest>();
@@ -46,7 +51,8 @@ export class RbacAdminAuditInterceptor implements NestInterceptor {
           message: `RBAC admin ${base.operation}: ok`,
           ...base,
           entityId: paramId ?? idOf(body),
-          policyVersion: requestContext.policyVersion(),
+          // A write: the version it created; a read: the one it was authorized by.
+          policyVersion: requestContext.policyVersion() ?? this.store.loadedVersion(),
           result: 'ok',
         });
       }),
@@ -57,6 +63,7 @@ export class RbacAdminAuditInterceptor implements NestInterceptor {
           message: `RBAC admin ${base.operation}: rejected ${status}`,
           ...base,
           entityId: paramId,
+          policyVersion: this.store.loadedVersion(),
           result: status,
         };
         if (typeof status === 'number' && status < 500) {

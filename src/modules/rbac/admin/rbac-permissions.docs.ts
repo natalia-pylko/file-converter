@@ -57,7 +57,7 @@ export const ApiDeletePermissionDocs = (): MethodDecorator =>
       description: 'Only a permission without grants.',
     }),
     ApiNoContentResponse({ description: 'Deleted' }),
-    ApiRbacBadRequest(),
+    ApiRbacBadRequest({}, null),
     ApiRbacNotFound(NOT_FOUND),
     ApiRbacConflict({ inUse: new RbacInUseException() }),
   );

@@ -9,7 +9,6 @@ import {
 import { RoleDto } from './dto/role.dto';
 import { ApiRbacBadRequest, ApiRbacConflict, ApiRbacNotFound } from './rbac-admin.docs';
 import {
-  LastRbacManagerException,
   RbacInUseException,
   RbacNameTakenException,
   RbacRoleNotFoundException,
@@ -50,10 +49,8 @@ export const ApiDeleteRoleDocs = (): MethodDecorator =>
       description: 'Only a role without grants and without users.',
     }),
     ApiNoContentResponse({ description: 'Deleted' }),
-    ApiRbacBadRequest(),
+    ApiRbacBadRequest({}, null),
     ApiRbacNotFound(NOT_FOUND),
-    ApiRbacConflict({
-      inUse: new RbacInUseException(),
-      lastManager: new LastRbacManagerException(),
-    }),
+    // No lastManager here: a role in use is stopped by RESTRICT first.
+    ApiRbacConflict({ inUse: new RbacInUseException() }),
   );

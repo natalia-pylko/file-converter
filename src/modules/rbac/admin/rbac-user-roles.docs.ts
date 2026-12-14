@@ -13,7 +13,7 @@ export const ApiGetUserRolesDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({ summary: 'Role ids of a user (rbac@manage)' }),
     ApiOkResponse({ type: UserRolesDto }),
-    ApiRbacBadRequest({}, 'each value in roleIds must be a UUID'),
+    ApiRbacBadRequest({}, null),
     ApiRbacNotFound({ userNotFound: new RbacUserNotFoundException() }),
   );
 

@@ -68,7 +68,7 @@ export const ApiDeleteGrantDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({ summary: 'Delete a grant (rbac@manage)' }),
     ApiNoContentResponse({ description: 'Deleted' }),
-    ApiRbacBadRequest({}, 'grantId must be a UUID'),
+    ApiRbacBadRequest({}, null),
     ApiRbacNotFound({ grantNotFound: new RbacGrantNotFoundException() }),
     ApiRbacConflict({ lastManager: new LastRbacManagerException() }),
   );

@@ -12,16 +12,18 @@ const example = (summary: string, exception: HttpException) => ({
   value: errorExample(exception),
 });
 
-/** 400 from the ValidationPipe (body or a path id), plus route-specific codes. */
+/** 400: a malformed path id always; a body validation example unless the route has no body (null). */
 export const ApiRbacBadRequest = (
   extra: Record<string, ReturnType<typeof example>> = {},
-  validation = `name ${RBAC_NAME_MESSAGE}`,
+  validation: string | null = `name ${RBAC_NAME_MESSAGE}`,
 ) =>
   ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'Invalid id, name, description or body',
     examples: {
-      validation: example('Validation failed', new BadRequestException([validation])),
+      ...(validation === null
+        ? {}
+        : { validation: example('Validation failed', new BadRequestException([validation])) }),
       // ParseUUIDPipe answers with a string message, the ValidationPipe with an array.
       malformedId: example(
         'Malformed id in the path',

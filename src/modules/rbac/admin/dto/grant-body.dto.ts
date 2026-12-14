@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsUUID, ValidateIf } from 'class-validator';
 
 import { RBAC_ACTIONS_MAX } from '../rbac-admin.constants';
@@ -7,10 +8,17 @@ import { RbacNames } from '../rbac-name.decorator';
 /** POST and PUT: PUT replaces the pair and the action list. */
 export class GrantBodyDto {
   @ApiProperty({ format: 'uuid' })
+  // Postgres compares uuids case-insensitively; one canonical form in checks and responses.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toLowerCase() : value,
+  )
   @IsUUID()
   roleId: string;
 
   @ApiProperty({ format: 'uuid' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toLowerCase() : value,
+  )
   @IsUUID()
   permissionId: string;
 
