@@ -10,6 +10,7 @@ import {
   RbacInUseException,
   RbacNameTakenException,
   RbacPermissionNotFoundException,
+  RbacReservedNameException,
 } from './rbac-admin.exceptions';
 
 const PERMISSION = {
@@ -105,6 +106,15 @@ describe('RbacPermissionsService', () => {
     await expect(
       service.replace('p1', { name: 'reports', actions: ['read'] }),
     ).rejects.toBeInstanceOf(RbacActionInUseException);
+  });
+
+  it('a system permission keeps its name and is never deleted', async () => {
+    permissions.findOneBy.mockResolvedValue({ ...PERMISSION, name: 'users' });
+
+    await expect(
+      service.replace('p1', { name: 'accounts', actions: ['read'] }),
+    ).rejects.toBeInstanceOf(RbacReservedNameException);
+    await expect(service.remove('p1')).rejects.toBeInstanceOf(RbacReservedNameException);
   });
 
   it.each([GRANT_ACTIONS_PERMISSION_ACTION_FK, GRANTS_PERMISSION_FK])(

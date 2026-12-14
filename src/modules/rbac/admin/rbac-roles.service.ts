@@ -6,6 +6,7 @@ import { isRestrictViolation, isUniqueViolation } from '@/core/database/postgres
 
 import { GRANTS_ROLE_FK } from '../entities/grant.entity';
 import { Role, ROLES_NAME_UNIQUE } from '../entities/role.entity';
+import { RESERVED_ROLE_NAMES } from '../rbac.constants';
 import { USER_ROLES_ROLE_FK } from '../entities/user-role.entity';
 import { RoleBodyDto } from './dto/role-body.dto';
 import { RoleDto } from './dto/role.dto';
@@ -13,6 +14,7 @@ import { PolicyChangeRunner } from './policy-change.runner';
 import {
   RbacInUseException,
   RbacNameTakenException,
+  RbacReservedNameException,
   RbacRoleNotFoundException,
 } from './rbac-admin.exceptions';
 
@@ -40,6 +42,9 @@ export class RbacRolesService {
   replace(id: string, body: RoleBodyDto): Promise<RoleDto> {
     return this.write(async () => {
       const role = await this.findOrFail(id);
+      if (RESERVED_ROLE_NAMES.includes(role.name) && body.name !== role.name) {
+        throw new RbacReservedNameException();
+      }
       role.name = body.name;
       role.description = body.description ?? null;
       return RoleDto.from(await this.roles.save(role));
@@ -48,7 +53,9 @@ export class RbacRolesService {
 
   remove(id: string): Promise<void> {
     return this.write(async () => {
-      await this.findOrFail(id);
+      if (RESERVED_ROLE_NAMES.includes((await this.findOrFail(id)).name)) {
+        throw new RbacReservedNameException();
+      }
       // RESTRICT on grants and user_roles: a role in use is never silently unassigned.
       await this.roles.delete({ id });
     });

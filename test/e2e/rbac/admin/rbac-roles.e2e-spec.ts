@@ -106,14 +106,35 @@ describe('Admin RBAC roles (e2e)', () => {
     });
   });
 
-  it('409 rbac_in_use: a role with users or grants is not deleted (no cascade)', async () => {
-    const res = await kit.asAdmin('DELETE', `${ROLES}/${await roleId('user')}`);
+  it('409 rbac_in_use: a role with users is not deleted (no cascade)', async () => {
+    const { id } = (await kit.asAdmin('POST', ROLES, { name: 'staff' })).json<RoleBody>();
+    await kit.asAdmin('PUT', `/admin/rbac/users/${kit.memberId}/roles`, {
+      roleIds: [await roleId('user'), id],
+    });
 
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ code: 'rbac_in_use' });
+    const res = await kit.asAdmin('DELETE', `${ROLES}/${id}`);
+
+    expect(res.json()).toMatchObject({ statusCode: 409, code: 'rbac_in_use' });
     expect((await kit.asAdmin('GET', ROLES)).json<RoleBody[]>().map((r) => r.name)).toContain(
-      'user',
+      'staff',
     );
+  });
+
+  it('system roles (`user`, `admin`) cannot be renamed or deleted; their description can change', async () => {
+    const userId = await roleId('user');
+    const before = await kit.version();
+
+    const renamed = await kit.asAdmin('PUT', `${ROLES}/${userId}`, { name: 'member' });
+    expect(renamed.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
+    const deleted = await kit.asAdmin('DELETE', `${ROLES}/${await roleId('admin')}`);
+    expect(deleted.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
+    expect(await kit.version()).toBe(before);
+
+    const described = await kit.asAdmin('PUT', `${ROLES}/${userId}`, {
+      name: 'user',
+      description: 'Every active account',
+    });
+    expect(described.json()).toMatchObject({ name: 'user', description: 'Every active account' });
   });
 
   it('409 rbac_in_use for a role that has only a grant (no users)', async () => {

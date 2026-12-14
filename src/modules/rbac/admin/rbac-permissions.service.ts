@@ -8,6 +8,7 @@ import { GRANT_ACTIONS_PERMISSION_ACTION_FK } from '../entities/grant-action.ent
 import { GRANTS_PERMISSION_FK } from '../entities/grant.entity';
 import { PermissionAction } from '../entities/permission-action.entity';
 import { Permission, PERMISSIONS_NAME_UNIQUE } from '../entities/permission.entity';
+import { RESERVED_PERMISSION_NAMES } from '../rbac.constants';
 import { PermissionBodyDto } from './dto/permission-body.dto';
 import { PermissionDto } from './dto/permission.dto';
 import { PolicyChangeRunner } from './policy-change.runner';
@@ -16,6 +17,7 @@ import {
   RbacInUseException,
   RbacNameTakenException,
   RbacPermissionNotFoundException,
+  RbacReservedNameException,
 } from './rbac-admin.exceptions';
 
 // No @Transactional here: only the runner opens it, so PG errors are translated after the rollback.
@@ -58,6 +60,10 @@ export class RbacPermissionsService {
     try {
       return await this.runner.run(async () => {
         const permission = await this.findOrFail(id);
+        // The action set of a system permission may still change; its name may not.
+        if (RESERVED_PERMISSION_NAMES.includes(permission.name) && body.name !== permission.name) {
+          throw new RbacReservedNameException();
+        }
         permission.name = body.name;
         permission.description = body.description ?? null;
         await this.permissions.save(permission);
@@ -87,7 +93,9 @@ export class RbacPermissionsService {
   async remove(id: string): Promise<void> {
     try {
       await this.runner.run(async () => {
-        await this.findOrFail(id);
+        if (RESERVED_PERMISSION_NAMES.includes((await this.findOrFail(id)).name)) {
+          throw new RbacReservedNameException();
+        }
         // Actions first (they RESTRICT the permission); a grant on it stops either delete.
         await this.actions.delete({ permissionId: id });
         await this.permissions.delete({ id });

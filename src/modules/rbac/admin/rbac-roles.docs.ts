@@ -11,6 +11,7 @@ import { ApiRbacBadRequest, ApiRbacConflict, ApiRbacNotFound } from './rbac-admi
 import {
   RbacInUseException,
   RbacNameTakenException,
+  RbacReservedNameException,
   RbacRoleNotFoundException,
 } from './rbac-admin.exceptions';
 
@@ -39,7 +40,10 @@ export const ApiReplaceRoleDocs = (): MethodDecorator =>
     ApiOkResponse({ type: RoleDto }),
     ApiRbacBadRequest(),
     ApiRbacNotFound(NOT_FOUND),
-    ApiRbacConflict({ nameTaken: new RbacNameTakenException() }),
+    ApiRbacConflict({
+      nameTaken: new RbacNameTakenException(),
+      reservedName: new RbacReservedNameException(),
+    }),
   );
 
 export const ApiDeleteRoleDocs = (): MethodDecorator =>
@@ -52,5 +56,8 @@ export const ApiDeleteRoleDocs = (): MethodDecorator =>
     ApiRbacBadRequest({}, null),
     ApiRbacNotFound(NOT_FOUND),
     // No lastManager here: a role in use is stopped by RESTRICT first.
-    ApiRbacConflict({ inUse: new RbacInUseException() }),
+    ApiRbacConflict({
+      inUse: new RbacInUseException(),
+      reservedName: new RbacReservedNameException(),
+    }),
   );

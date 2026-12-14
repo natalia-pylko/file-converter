@@ -135,7 +135,7 @@ describe('Admin RBAC permissions (e2e)', () => {
     }
   });
 
-  it('renaming `rbac` would leave no administrator → 409 rbac_last_manager, version unchanged', async () => {
+  it('system permissions (`rbac`, `users`) cannot be renamed or deleted → 409 rbac_reserved_name', async () => {
     const before = await kit.version();
 
     const res = await kit.asAdmin('PUT', `${PERMISSIONS}/${await idOf('rbac')}`, {
@@ -143,8 +143,15 @@ describe('Admin RBAC permissions (e2e)', () => {
       actions: ['manage'],
     });
 
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ code: 'rbac_last_manager' });
+    expect(res.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
+    const usersId = await idOf('users');
+    const renamed = await kit.asAdmin('PUT', `${PERMISSIONS}/${usersId}`, {
+      name: 'accounts',
+      actions: ['read'],
+    });
+    expect(renamed.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
+    const deleted = await kit.asAdmin('DELETE', `${PERMISSIONS}/${usersId}`);
+    expect(deleted.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
     expect(await kit.version()).toBe(before);
   });
 

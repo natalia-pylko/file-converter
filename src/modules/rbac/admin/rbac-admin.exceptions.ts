@@ -55,6 +55,20 @@ export class RbacActionInUseException extends ConflictException {
   }
 }
 
+/** A role or permission name the code depends on cannot be renamed or deleted. */
+export class RbacReservedNameException extends ConflictException {
+  constructor() {
+    super(
+      codedErrorBody(
+        409,
+        'Conflict',
+        'A system role or permission cannot be renamed or deleted',
+        'rbac_reserved_name',
+      ),
+    );
+  }
+}
+
 /** The change would leave no active user with rbac@manage. */
 export class LastRbacManagerException extends ConflictException {
   constructor() {

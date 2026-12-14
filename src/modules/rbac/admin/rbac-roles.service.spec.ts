@@ -8,6 +8,7 @@ import { RbacRolesService } from './rbac-roles.service';
 import {
   RbacInUseException,
   RbacNameTakenException,
+  RbacReservedNameException,
   RbacRoleNotFoundException,
 } from './rbac-admin.exceptions';
 
@@ -72,6 +73,21 @@ describe('RbacRolesService', () => {
       await expect(service.remove('r1')).rejects.toBeInstanceOf(RbacInUseException);
     },
   );
+
+  it('a system role keeps its name and is never deleted; its description may change', async () => {
+    roles.findOneBy.mockResolvedValue({ ...ROLE, name: 'user' });
+    roles.save.mockImplementation((value: Role) => value);
+
+    await expect(service.replace('r1', { name: 'member' })).rejects.toBeInstanceOf(
+      RbacReservedNameException,
+    );
+    await expect(service.remove('r1')).rejects.toBeInstanceOf(RbacReservedNameException);
+    await expect(
+      service.replace('r1', { name: 'user', description: 'All' }),
+    ).resolves.toMatchObject({
+      description: 'All',
+    });
+  });
 
   it('other errors pass through untouched', async () => {
     const boom = new Error('boom');

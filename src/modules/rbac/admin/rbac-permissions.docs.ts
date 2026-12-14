@@ -14,6 +14,7 @@ import {
   RbacInUseException,
   RbacNameTakenException,
   RbacPermissionNotFoundException,
+  RbacReservedNameException,
 } from './rbac-admin.exceptions';
 
 const NOT_FOUND = { permissionNotFound: new RbacPermissionNotFoundException() };
@@ -46,6 +47,7 @@ export const ApiReplacePermissionDocs = (): MethodDecorator =>
     ApiRbacConflict({
       nameTaken: new RbacNameTakenException(),
       actionInUse: new RbacActionInUseException(),
+      reservedName: new RbacReservedNameException(),
       lastManager: new LastRbacManagerException(),
     }),
   );
@@ -59,5 +61,8 @@ export const ApiDeletePermissionDocs = (): MethodDecorator =>
     ApiNoContentResponse({ description: 'Deleted' }),
     ApiRbacBadRequest({}, null),
     ApiRbacNotFound(NOT_FOUND),
-    ApiRbacConflict({ inUse: new RbacInUseException() }),
+    ApiRbacConflict({
+      inUse: new RbacInUseException(),
+      reservedName: new RbacReservedNameException(),
+    }),
   );
