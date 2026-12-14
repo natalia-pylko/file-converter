@@ -14,6 +14,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
+import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { UsersModule } from '@/modules/users/users.module';
     UsersModule,
     AuthModule,
     AuthorizationModule,
+    RbacModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpExceptionFilter },

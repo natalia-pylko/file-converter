@@ -141,4 +141,7 @@ export const configValidationSchema = Joi.object<Config>({
   REDIS_URL: Joi.string()
     .uri({ scheme: ['redis', 'rediss'] })
     .required(),
+
+  // RBAC: user who gets the admin role at startup. Empty in .env = not set.
+  RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
 });
