@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { MailModule } from '@/core/mail/mail.module';
+import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { AuthAudit } from './audit/auth-audit';
@@ -30,6 +31,7 @@ import { TokenService } from './tokens/token.service';
 @Module({
   imports: [
     UsersModule,
+    RbacModule,
     MailModule,
     TypeOrmModule.forFeature([EmailConfirmation, LoginChallenge]),
     // No global secret: TokenService passes the access or refresh key on every call.

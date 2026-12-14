@@ -184,6 +184,15 @@ export class RbacPolicyRepository {
     return rows.length > 0;
   }
 
+  async hasRole(userId: string, roleName: string): Promise<boolean> {
+    const rows = await this.userRoles.query<unknown[]>(
+      `SELECT 1 FROM "user_roles" ur JOIN "roles" r ON r."id" = ur."role_id"
+       WHERE ur."user_id" = $1 AND r."name" = $2`,
+      [userId, roleName],
+    );
+    return rows.length > 0;
+  }
+
   /** Pending users get nothing: their role comes on activation. Returns how many got the role. */
   async assignRoleToActiveUsersWithoutRoles(roleName: string): Promise<number> {
     const rows = await this.userRoles.query<{ user_id: string }[]>(

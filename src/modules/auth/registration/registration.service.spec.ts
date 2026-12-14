@@ -13,6 +13,7 @@ import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { PasswordService } from '@/modules/auth/password/password.service';
+import { DefaultRoleAssigner } from '@/modules/rbac/default-role.assigner';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
@@ -29,6 +30,7 @@ import { OtpStrategy } from './strategies/otp.strategy';
 
 // Unit tests have no transactional context; the real wrapper is checked in e2e.
 jest.mock('typeorm-transactional', () => ({
+  ...jest.requireActual<object>('typeorm-transactional'),
   Transactional: () => (_target: unknown, _key: string, descriptor: PropertyDescriptor) =>
     descriptor,
 }));
@@ -60,6 +62,7 @@ describe('RegistrationService', () => {
     replaceSecret: jest.fn(),
   };
   const secrets = { hash: jest.fn(), matches: jest.fn() };
+  const defaultRole = { assign: jest.fn() };
   const mail = { send: jest.fn() };
   const settings = { confirmationEnabled: false, method: ConfirmationMethod.Otp };
   const letter = { to: dto.email, subject: 'Code', text: 'Your code: 123456' };
@@ -95,6 +98,7 @@ describe('RegistrationService', () => {
         { provide: ConfirmationSecretService, useValue: secrets },
         { provide: MailService, useValue: mail },
         { provide: RegistrationSettings, useValue: settings },
+        { provide: DefaultRoleAssigner, useValue: defaultRole },
         { provide: OtpStrategy, useValue: otp },
         { provide: MagicLinkStrategy, useValue: magicLink },
       ],
@@ -117,6 +121,13 @@ describe('RegistrationService', () => {
         passwordHash: '$argon2id$hash',
         status: UserStatus.Active,
       });
+      expect(defaultRole.assign).toHaveBeenCalledWith(user.id);
+    });
+
+    it('a failing role assignment fails the registration (same transaction)', async () => {
+      defaultRole.assign.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(service.register(dto)).rejects.toThrow('db down');
     });
 
     it('returns only id, email and status, and sends no letter', async () => {
@@ -157,6 +168,7 @@ describe('RegistrationService', () => {
         passwordHash: '$argon2id$hash',
         status: UserStatus.Pending,
       });
+      expect(defaultRole.assign).not.toHaveBeenCalled();
       expect(secrets.hash).toHaveBeenCalledWith('123456');
       expect(confirmationsService.create).toHaveBeenCalledWith(
         user.id,
@@ -276,6 +288,7 @@ describe('RegistrationService', () => {
       await expect(service.confirm(body)).rejects.toBeInstanceOf(BadRequestException);
       expect(confirmationsService.markUsed).not.toHaveBeenCalled();
       expect(usersService.activate).not.toHaveBeenCalled();
+      expect(defaultRole.assign).not.toHaveBeenCalled();
     };
 
     it('right code: marks the attempt used, activates the user, returns id/email/status', async () => {
@@ -285,6 +298,7 @@ describe('RegistrationService', () => {
       expect(secrets.matches).toHaveBeenCalledWith('123456', 'stored-hmac');
       expect(confirmationsService.markUsed).toHaveBeenCalledWith('attempt-1', expect.any(Date));
       expect(usersService.activate).toHaveBeenCalledWith(user.id);
+      expect(defaultRole.assign).toHaveBeenCalledWith(user.id);
       expect(result).toBeInstanceOf(RegisterResponseDto);
       expect(result).toEqual({ id: user.id, email: dto.email, status: 'active' });
     });

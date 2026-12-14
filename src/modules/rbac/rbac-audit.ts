@@ -56,6 +56,15 @@ export class RbacAudit {
     });
   }
 
+  /** Activation without the `user` role: the config is not seeded yet; the next bootstrap gives it. */
+  defaultRoleMissing(userId: string): void {
+    this.logger.warn({
+      message: `RBAC: role "user" not found, activated user left without roles: userId=${userId}`,
+      event: 'rbac_default_role_missing',
+      userId,
+    });
+  }
+
   bootstrapFailed(error: Error): void {
     this.logger.error(
       {

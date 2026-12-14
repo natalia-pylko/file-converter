@@ -16,6 +16,7 @@ import {
   secondsUntilResend,
 } from '@/modules/auth/email-challenge/email-challenge.policy';
 import { PasswordService } from '@/modules/auth/password/password.service';
+import { DefaultRoleAssigner } from '@/modules/rbac/default-role.assigner';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
@@ -54,6 +55,7 @@ export class RegistrationService {
     private readonly secrets: ConfirmationSecretService,
     private readonly mail: MailService,
     private readonly settings: RegistrationSettings,
+    private readonly defaultRole: DefaultRoleAssigner,
     otp: OtpStrategy,
     magicLink: MagicLinkStrategy,
   ) {
@@ -69,11 +71,7 @@ export class RegistrationService {
 
     if (!this.settings.confirmationEnabled) {
       // 409 and other failures are logged by the global HttpExceptionFilter.
-      const user = await this.usersService.create({
-        email: dto.email,
-        passwordHash,
-        status: UserStatus.Active,
-      });
+      const user = await this.createActiveUser(dto.email, passwordHash);
       // Never log the password, its hash or the request body.
       this.logger.log({ message: `Registration succeeded: userId=${user.id}`, userId: user.id });
       return RegisterResponseDto.fromUser(user);
@@ -171,7 +169,16 @@ export class RegistrationService {
 
     await this.confirmationsService.markUsed(attemptId, now);
     const user = await this.usersService.activate(confirmation.userId);
+    await this.defaultRole.assign(user.id);
     return { kind: 'confirmed', user, confirmation };
+  }
+
+  /** The `user` role commits with the account: a failure leaves neither. */
+  @Transactional()
+  private async createActiveUser(email: string, passwordHash: string): Promise<User> {
+    const user = await this.usersService.create({ email, passwordHash, status: UserStatus.Active });
+    await this.defaultRole.assign(user.id);
+    return user;
   }
 
   /** Same attemptId, new secret by the attempt's own method (not the current setting). */

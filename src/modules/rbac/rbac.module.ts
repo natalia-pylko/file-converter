@@ -12,6 +12,7 @@ import { Permission } from './entities/permission.entity';
 import { RbacPolicyState } from './entities/rbac-policy-state.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
+import { DefaultRoleAssigner } from './default-role.assigner';
 import { RbacAudit } from './rbac-audit';
 import { RbacAuthorizationPolicy } from './rbac-authorization.policy';
 import { RbacBootstrap } from './rbac-bootstrap';
@@ -38,8 +39,9 @@ import { RbacSnapshotStore } from './rbac-snapshot.store';
     RbacSnapshotStore,
     RbacSettings,
     RbacBootstrap,
+    DefaultRoleAssigner,
     { provide: AuthorizationPolicy, useClass: RbacAuthorizationPolicy },
   ],
-  exports: [AuthorizationPolicy, RbacSnapshotStore, RbacPolicyRepository],
+  exports: [AuthorizationPolicy, RbacSnapshotStore, RbacPolicyRepository, DefaultRoleAssigner],
 })
 export class RbacModule {}
