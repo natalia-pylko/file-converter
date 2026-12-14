@@ -22,7 +22,7 @@ import { UsersModule } from '@/modules/users/users.module';
     ConfigModule,
     DatabaseModule,
     RedisModule,
-    HealthModule,
+    HealthModule.register({ imports: [RbacModule] }),
     AccessModule,
     ThrottlerModule,
     // Application modules
