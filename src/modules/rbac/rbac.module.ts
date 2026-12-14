@@ -15,6 +15,8 @@ import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
 import { PolicyChangeRunner } from './admin/policy-change.runner';
 import { RbacAdminAuditInterceptor } from './admin/rbac-admin-audit.interceptor';
+import { RbacGrantsController } from './admin/rbac-grants.controller';
+import { RbacGrantsService } from './admin/rbac-grants.service';
 import { RbacPermissionsController } from './admin/rbac-permissions.controller';
 import { RbacPermissionsService } from './admin/rbac-permissions.service';
 import { RbacRolesController } from './admin/rbac-roles.controller';
@@ -40,13 +42,14 @@ import { RbacSnapshotStore } from './rbac-snapshot.store';
       User,
     ]),
   ],
-  controllers: [RbacRolesController, RbacPermissionsController],
+  controllers: [RbacRolesController, RbacPermissionsController, RbacGrantsController],
   providers: [
     RbacAudit,
     PolicyChangeRunner,
     RbacAdminAuditInterceptor,
     RbacRolesService,
     RbacPermissionsService,
+    RbacGrantsService,
     RbacPolicyRepository,
     RbacSnapshotStore,
     RbacSettings,

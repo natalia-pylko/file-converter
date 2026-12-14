@@ -13,15 +13,15 @@ const example = (summary: string, exception: HttpException) => ({
 });
 
 /** 400 from the ValidationPipe (body or a path id), plus route-specific codes. */
-export const ApiRbacBadRequest = (extra: Record<string, ReturnType<typeof example>> = {}) =>
+export const ApiRbacBadRequest = (
+  extra: Record<string, ReturnType<typeof example>> = {},
+  validation = `name ${RBAC_NAME_MESSAGE}`,
+) =>
   ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: 'Invalid id, name, description or body',
     examples: {
-      validation: example(
-        'Validation failed',
-        new BadRequestException([`name ${RBAC_NAME_MESSAGE}`]),
-      ),
+      validation: example('Validation failed', new BadRequestException([validation])),
       ...extra,
     },
   });
@@ -44,3 +44,4 @@ export const ApiRbacConflict = (exceptions: Record<string, HttpException>) =>
       Object.entries(exceptions).map(([key, exception]) => [key, example(key, exception)]),
     ),
   });
+export { example as rbacErrorExample };
