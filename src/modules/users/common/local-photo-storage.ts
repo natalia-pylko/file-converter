@@ -1,5 +1,4 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -32,10 +31,18 @@ export class LocalPhotoStorage extends PhotoStorage {
     const dir = resolve(this.settings.photoDir);
     const file = join(dir, key);
     try {
-      if (!(await stat(file)).isFile()) {
-        return { status: 'not_found' };
+      // Opened here, not lazily by the stream: a file that cannot be opened must fail before any header is sent.
+      const handle = await open(file, 'r');
+      try {
+        if (!(await handle.stat()).isFile()) {
+          await handle.close();
+          return { status: 'not_found' };
+        }
+      } catch (error) {
+        await handle.close();
+        throw error;
       }
-      return { status: 'found', stream: createReadStream(file) };
+      return { status: 'found', stream: handle.createReadStream() };
     } catch (error) {
       if (errorCode(error) === 'ENOENT' && (await this.dirExists(dir))) {
         return { status: 'not_found' };
