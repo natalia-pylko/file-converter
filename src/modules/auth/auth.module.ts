@@ -7,8 +7,8 @@ import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { AuthAudit } from './audit/auth-audit';
-import { LoginChallenge } from './login/confirmation/login-challenge.entity';
-import { LoginChallengesRepository } from './login/confirmation/login-challenges.repository';
+import { LoginChallenge } from './login/confirmation/challenge/login-challenge.entity';
+import { LoginChallengesRepository } from './login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSecretService } from './login/confirmation/login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login/confirmation/login-confirmation-settings';
 import { LoginConfirmationService } from './login/confirmation/login-confirmation.service';

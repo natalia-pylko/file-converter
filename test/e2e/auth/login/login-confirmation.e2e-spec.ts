@@ -5,7 +5,7 @@ import { DataSource } from 'typeorm';
 
 import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/login-challenges.repository';
+import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSettings } from '@/modules/auth/login/confirmation/login-confirmation-settings';
 
 import { createTestApp } from '../../../support/create-test-app';

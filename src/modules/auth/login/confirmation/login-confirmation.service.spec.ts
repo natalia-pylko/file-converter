@@ -13,9 +13,9 @@ import { TokenService } from '@/modules/auth/tokens/token.service';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
-import { LoginChallenge } from './login-challenge.entity';
-import { LoginChallengesRepository } from './login-challenges.repository';
+import { LoginChallengeConsumedReason } from './challenge/login-challenge-consumed-reason.enum';
+import { LoginChallenge } from './challenge/login-challenge.entity';
+import { LoginChallengesRepository } from './challenge/login-challenges.repository';
 import { LoginConfirmationSecretService } from './login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login-confirmation-settings';
 import {
