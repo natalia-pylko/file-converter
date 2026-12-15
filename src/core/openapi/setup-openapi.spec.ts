@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
 import { OPENAPI_JSON_PATH, OPENAPI_UI_PATH, setupOpenApi } from './setup-openapi';
+import { swaggerRefreshBeforeRequest, swaggerTrackTokens } from './swagger-auto-refresh';
 
 describe('setupOpenApi', () => {
   const app = {} as INestApplication;
@@ -22,6 +23,10 @@ describe('setupOpenApi', () => {
 
     expect(setup).toHaveBeenCalledWith(OPENAPI_UI_PATH, app, document, {
       jsonDocumentUrl: OPENAPI_JSON_PATH,
+      swaggerOptions: {
+        requestInterceptor: swaggerRefreshBeforeRequest,
+        responseInterceptor: swaggerTrackTokens,
+      },
     });
   });
 
