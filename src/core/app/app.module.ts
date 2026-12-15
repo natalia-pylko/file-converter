@@ -16,6 +16,7 @@ import { AuthorizationGuard } from '@/modules/authorization/authorization.guard'
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
+import { UserViewModule } from '@/modules/users/view/user-view.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { UsersModule } from '@/modules/users/users.module';
     ThrottlerModule,
     // Application modules
     UsersModule,
+    UserViewModule,
     AuthModule,
     AuthorizationModule,
     RbacModule,

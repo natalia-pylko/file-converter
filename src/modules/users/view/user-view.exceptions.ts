@@ -1,3 +1,5 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
 import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
@@ -12,6 +14,20 @@ export class UserReadRateLimitedException extends RetryAfterException {
         'too_many_user_reads',
       ),
       retryAfterSeconds,
+    );
+  }
+}
+
+/** 503: the object of a stored photo key is missing or the storage is down; never a 404 ("no photo"). */
+export class PhotoStorageException extends ServiceUnavailableException {
+  constructor() {
+    super(
+      codedErrorBody(
+        503,
+        'Service Unavailable',
+        'The photo cannot be served right now, try again later',
+        'photo_unavailable',
+      ),
     );
   }
 }
