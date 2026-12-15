@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { QueryFailedError } from 'typeorm';
 
@@ -282,6 +283,37 @@ describe('GET /users/:userId (e2e)', () => {
       const res = await getAs(app, `/users/${actor.id}`, actor);
 
       expect(res.statusCode).toBe(503);
+    });
+  });
+
+  describe('logs carry no personal data', () => {
+    beforeEach(() => startWith());
+
+    it('an own read, a foreign read, a refusal, a 404 and a 429 log ids only', async () => {
+      (world.settings as { readForeignLimit: number }).readForeignLimit = 1;
+      const any = await signIn(app, 'actor-secret@example.com', [READER_ANY]);
+      const targetId = await insertTarget(app, 'target-secret@example.com', {
+        displayName: 'Secret Name',
+        photoKey: 'secret-key.webp',
+      });
+      const spies = (['log', 'warn', 'error', 'debug', 'verbose'] as const).map((level) =>
+        jest.spyOn(Logger.prototype, level).mockImplementation(),
+      );
+
+      await getAs(app, `/users/${any.id}`, any); // own
+      await getAs(app, `/users/${targetId}`, any); // foreign, allowed
+      await getAs(app, `/users/${targetId}`, any); // foreign, 429
+      await getAs(app, `/users/${unknownId()}`, any); // 429 again (limit 1): never reaches the lookup
+      (world.settings as { readForeignLimit: number }).readForeignLimit = 60;
+      await getAs(app, `/users/${unknownId()}`, any); // 404 after the lookup
+
+      const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls as unknown[]));
+      expect(logged).toContain('users_foreign_read');
+      expect(logged).toContain('users_read_rate_limited');
+      expect(logged).toContain('users_read_not_found');
+      for (const secret of ['target-secret', 'actor-secret', 'Secret Name', 'secret-key']) {
+        expect(logged).not.toContain(secret);
+      }
     });
   });
 });
