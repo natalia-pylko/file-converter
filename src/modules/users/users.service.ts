@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { isUUID } from 'class-validator';
 import { Repository } from 'typeorm';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
@@ -7,6 +8,7 @@ import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
 import { EmailTakenException } from './users.exceptions';
+import { PhotoRef, ProfileRow } from './users.types';
 import { UserStatus } from './user-status.enum';
 
 export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
@@ -52,6 +54,36 @@ export class UsersService {
       where: { id },
       select: { id: true, status: true, email: true },
       lock: WITH_ROW_LOCK,
+    });
+  }
+
+  /** The seven profile columns. `photoKey` is hidden by default, so every column is listed. A non-UUID id is no user: no query. */
+  findProfileById(id: string): Promise<ProfileRow | null> {
+    if (!isUUID(id)) {
+      return Promise.resolve(null);
+    }
+    return this.users.findOne({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        photoKey: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  /** For the photo route: only what decides whether and which object to read. */
+  findPhotoRefById(id: string): Promise<PhotoRef | null> {
+    if (!isUUID(id)) {
+      return Promise.resolve(null);
+    }
+    return this.users.findOne({
+      where: { id },
+      select: { id: true, status: true, photoKey: true },
     });
   }
 
