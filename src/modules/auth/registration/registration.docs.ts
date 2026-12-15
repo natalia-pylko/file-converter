@@ -33,7 +33,7 @@ import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
 import { ConfirmOtpDto, INVALID_CODE_MESSAGE } from './dto/confirm-otp.dto';
 import { INVALID_EMAIL_MESSAGE } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { NoPendingConfirmationException } from './email-confirmation.exceptions';
+import { NoPendingConfirmationException } from './email-confirmation/email-confirmation.exceptions';
 
 // Swagger examples from the same exception classes the code throws, so they cannot drift.
 const LETTER_NOT_SENT = {

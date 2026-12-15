@@ -18,11 +18,11 @@ import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { ConfirmationSecretService } from './confirmation-secret.service';
+import { ConfirmationSecretService } from './email-confirmation/confirmation-secret.service';
 import type { ConfirmBody } from './dto/confirm-body';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { EmailConfirmation } from './email-confirmation.entity';
-import { EmailConfirmationsService } from './email-confirmations.service';
+import { EmailConfirmation } from './email-confirmation/email-confirmation.entity';
+import { EmailConfirmationsService } from './email-confirmation/email-confirmations.service';
 import { RegistrationService } from './registration.service';
 import { RegistrationSettings } from './registration-settings';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';
