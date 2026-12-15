@@ -70,6 +70,13 @@ export interface Config {
   // Redis: rate-limit counters
   REDIS_URL: string;
 
+  // Users: public address of this API (photoUrl), photo folder, per-user read limits
+  PUBLIC_API_BASE_URL: string;
+  USERS_PHOTO_DIR: string;
+  THROTTLE_USER_READ_TTL: number;
+  THROTTLE_USER_READ_OWN_LIMIT: number;
+  THROTTLE_USER_READ_FOREIGN_LIMIT: number;
+
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
 }

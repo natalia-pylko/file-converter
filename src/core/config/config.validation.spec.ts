@@ -60,13 +60,51 @@ describe('configValidationSchema', () => {
       AUTH_COOKIE_SAME_SITE: 'strict',
       LOGIN_EMAIL_CONFIRMATION_ENABLED: false,
       LOGIN_EMAIL_CONFIRMATION_METHOD: 'otp',
+      PUBLIC_API_BASE_URL: 'http://localhost:3007',
+      USERS_PHOTO_DIR: './storage/photos',
+      THROTTLE_USER_READ_TTL: 60000,
+      THROTTLE_USER_READ_OWN_LIMIT: 120,
+      THROTTLE_USER_READ_FOREIGN_LIMIT: 60,
     });
+  });
+
+  it('requires PUBLIC_API_BASE_URL in production, and it must be https there', () => {
+    const production = {
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+    };
+    expect(errorFor(production)).toBe('"PUBLIC_API_BASE_URL" is required');
+    expect(errorFor({ ...production, PUBLIC_API_BASE_URL: 'http://api.example.com' })).toContain(
+      'PUBLIC_API_BASE_URL',
+    );
+    expect(
+      errorFor({ ...production, PUBLIC_API_BASE_URL: 'https://api.example.com' }),
+    ).toBeUndefined();
+  });
+
+  it.each(['http://localhost:3007/', 'http://localhost:3007?x=1', 'ftp://host', 'localhost:3007'])(
+    'rejects PUBLIC_API_BASE_URL=%s',
+    (url) => {
+      expect(errorFor({ ...baseEnv, PUBLIC_API_BASE_URL: url })).toContain('PUBLIC_API_BASE_URL');
+    },
+  );
+
+  it.each(['0', '-1', '1.5', 'many'])('rejects THROTTLE_USER_READ_OWN_LIMIT=%s', (limit) => {
+    expect(errorFor({ ...baseEnv, THROTTLE_USER_READ_OWN_LIMIT: limit })).toContain(
+      'THROTTLE_USER_READ_OWN_LIMIT',
+    );
   });
 
   it('requires CORS_ORIGINS in production', () => {
     expect(errorFor({ ...baseEnv, NODE_ENV: 'production' })).toBe('"CORS_ORIGINS" is required');
     expect(
-      errorFor({ ...baseEnv, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example.com' }),
+      errorFor({
+        ...baseEnv,
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://app.example.com',
+        PUBLIC_API_BASE_URL: 'https://api.example.com',
+      }),
     ).toBeUndefined();
   });
 
