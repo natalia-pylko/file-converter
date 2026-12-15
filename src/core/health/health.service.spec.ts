@@ -6,9 +6,9 @@ import {
 } from '@nestjs/terminus';
 
 import { HealthService } from './health.service';
-import { PolicyHealthIndicator } from './policy.health';
-import { RedisHealthIndicator } from './redis.health';
-import { RoutesHealthIndicator } from './routes.health';
+import { PolicyHealthIndicator } from './checks/policy.health';
+import { RedisHealthIndicator } from './checks/redis.health';
+import { RoutesHealthIndicator } from './checks/routes.health';
 
 describe('HealthService', () => {
   let service: HealthService;

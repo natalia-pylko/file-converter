@@ -6,9 +6,9 @@ import {
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
 
-import { PolicyHealthIndicator } from './policy.health';
-import { RedisHealthIndicator } from './redis.health';
-import { RoutesHealthIndicator } from './routes.health';
+import { PolicyHealthIndicator } from './checks/policy.health';
+import { RedisHealthIndicator } from './checks/redis.health';
+import { RoutesHealthIndicator } from './checks/routes.health';
 
 @Injectable()
 export class HealthService {

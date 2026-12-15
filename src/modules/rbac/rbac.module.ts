@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { PolicyReadiness } from '@/core/health/policy-readiness';
+import { PolicyReadiness } from '@/core/health/checks/policy-readiness';
 // File import only: RbacModule provides the contract, it never imports AuthorizationModule.
 import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
 import { User } from '@/modules/users/user.entity';

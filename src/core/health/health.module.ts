@@ -3,9 +3,9 @@ import { TerminusModule } from '@nestjs/terminus';
 
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
-import { PolicyHealthIndicator } from './policy.health';
-import { RedisHealthIndicator } from './redis.health';
-import { RoutesHealthIndicator } from './routes.health';
+import { PolicyHealthIndicator } from './checks/policy.health';
+import { RedisHealthIndicator } from './checks/redis.health';
+import { RoutesHealthIndicator } from './checks/routes.health';
 
 @Module({})
 export class HealthModule {
