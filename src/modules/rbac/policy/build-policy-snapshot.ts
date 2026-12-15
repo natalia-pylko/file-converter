@@ -1,5 +1,5 @@
-import { SnapshotIntegrityError } from './rbac.exceptions';
-import type { GrantRule, PolicyRows, PolicySnapshot } from './rbac.types';
+import { SnapshotIntegrityError } from '../rbac.exceptions';
+import type { GrantRule, PolicyRows, PolicySnapshot } from '../rbac.types';
 
 /** Builds an immutable snapshot; any broken link throws instead of silently dropping a rule. */
 export function buildPolicySnapshot(rows: PolicyRows, version: number): PolicySnapshot {

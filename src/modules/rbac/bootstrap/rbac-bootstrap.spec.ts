@@ -2,11 +2,11 @@ import { Logger } from '@nestjs/common';
 
 import { UserStatus } from '@/modules/users/user-status.enum';
 
-import { RbacAudit } from './rbac-audit';
+import { RbacAudit } from '../rbac-audit';
 import { RbacBootstrap } from './rbac-bootstrap';
-import type { RbacPolicyRepository } from './rbac-policy.repository';
-import type { RbacSettings } from './rbac-settings';
-import type { RbacSnapshotStore } from './rbac-snapshot.store';
+import type { RbacPolicyRepository } from '../policy/rbac-policy.repository';
+import type { RbacSettings } from '../rbac-settings';
+import type { RbacSnapshotStore } from '../policy/rbac-snapshot.store';
 
 // Unit tests have no transactional context; the real wrapper is checked in e2e.
 jest.mock('typeorm-transactional', () => ({

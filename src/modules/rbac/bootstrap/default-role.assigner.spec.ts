@@ -1,8 +1,8 @@
 import { Logger } from '@nestjs/common';
 
 import { DefaultRoleAssigner } from './default-role.assigner';
-import { RbacAudit } from './rbac-audit';
-import { RbacPolicyRepository } from './rbac-policy.repository';
+import { RbacAudit } from '../rbac-audit';
+import { RbacPolicyRepository } from '../policy/rbac-policy.repository';
 
 // Unit tests have no transactional context; MANDATORY is proven in e2e.
 jest.mock('typeorm-transactional', () => ({

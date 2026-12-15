@@ -3,8 +3,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
-import { RbacBootstrap } from '@/modules/rbac/rbac-bootstrap';
-import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
+import { RbacBootstrap } from '@/modules/rbac/bootstrap/rbac-bootstrap';
+import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 import {
   ROLE_ADMIN,
   ROLE_ADMIN_DESCRIPTION,
@@ -12,7 +12,7 @@ import {
   ROLE_USER_DESCRIPTION,
 } from '@/modules/rbac/rbac.constants';
 import { RbacSettings } from '@/modules/rbac/rbac-settings';
-import { RbacSnapshotStore } from '@/modules/rbac/rbac-snapshot.store';
+import { RbacSnapshotStore } from '@/modules/rbac/policy/rbac-snapshot.store';
 
 import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';

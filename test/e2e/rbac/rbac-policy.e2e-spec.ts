@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
 
-import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
+import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 
 import { tokenOf } from '../../support/auth-cookies';
 import { createTestApp } from '../../support/create-test-app';

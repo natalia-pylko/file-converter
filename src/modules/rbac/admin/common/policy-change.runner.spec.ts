@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { RbacAudit } from '../../rbac-audit';
-import { RbacPolicyRepository } from '../../rbac-policy.repository';
+import { RbacPolicyRepository } from '../../policy/rbac-policy.repository';
 import { PolicyChangeRunner } from './policy-change.runner';
 import { LastRbacManagerException } from './rbac-admin.exceptions';
 

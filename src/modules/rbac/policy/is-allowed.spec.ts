@@ -1,5 +1,5 @@
 import { isAllowed } from './is-allowed';
-import type { GrantRule, PolicySnapshot } from './rbac.types';
+import type { GrantRule, PolicySnapshot } from '../rbac.types';
 
 // Course 2.1.3 example: `user` has read/update/delete on users, `admin` has all actions.
 const snapshot: PolicySnapshot = {

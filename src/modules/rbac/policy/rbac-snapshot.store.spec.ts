@@ -2,10 +2,10 @@ import { Logger } from '@nestjs/common';
 
 import { PolicyUnavailableError } from '@/modules/authorization/authorization-policy';
 
-import { RbacAudit } from './rbac-audit';
+import { RbacAudit } from '../rbac-audit';
 import { RbacPolicyRepository } from './rbac-policy.repository';
 import { RbacSnapshotStore } from './rbac-snapshot.store';
-import type { PolicyRows } from './rbac.types';
+import type { PolicyRows } from '../rbac.types';
 
 const rowsFor = (userId: string): PolicyRows => ({
   roles: [{ id: 'r1' }],

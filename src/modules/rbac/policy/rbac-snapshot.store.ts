@@ -3,10 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { PolicyUnavailableError } from '@/modules/authorization/authorization-policy';
 
 import { buildPolicySnapshot } from './build-policy-snapshot';
-import { RbacAudit } from './rbac-audit';
+import { RbacAudit } from '../rbac-audit';
 import { RbacPolicyRepository } from './rbac-policy.repository';
-import { SnapshotIntegrityError } from './rbac.exceptions';
-import type { PolicySnapshot } from './rbac.types';
+import { SnapshotIntegrityError } from '../rbac.exceptions';
+import type { PolicySnapshot } from '../rbac.types';
 
 /** Course 1.3.6: compare the version before every check, reload fully, replace in one assignment. */
 @Injectable()

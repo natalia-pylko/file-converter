@@ -13,7 +13,7 @@ import { isUUID } from 'class-validator';
 
 import { requestContext } from '@/core/logging/request-context';
 
-import { RbacSnapshotStore } from '../../rbac-snapshot.store';
+import { RbacSnapshotStore } from '../../policy/rbac-snapshot.store';
 
 import { RBAC_ENTITY } from './rbac-admin.constants';
 import type { RbacEntityType } from './rbac-admin.types';

@@ -3,8 +3,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
-import { RbacBootstrap } from '@/modules/rbac/rbac-bootstrap';
-import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
+import { RbacBootstrap } from '@/modules/rbac/bootstrap/rbac-bootstrap';
+import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 
 import { FakeMailService } from '../../../support/fake-mail.service';
 import {

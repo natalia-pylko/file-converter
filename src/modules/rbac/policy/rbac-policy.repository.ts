@@ -7,13 +7,13 @@ import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { User } from '@/modules/users/user.entity';
 
-import { GrantAction } from './entities/grant-action.entity';
-import { Grant } from './entities/grant.entity';
-import { PermissionAction } from './entities/permission-action.entity';
-import { Permission } from './entities/permission.entity';
-import { RbacPolicyState } from './entities/rbac-policy-state.entity';
-import { Role } from './entities/role.entity';
-import { UserRole } from './entities/user-role.entity';
+import { GrantAction } from '../entities/grant-action.entity';
+import { Grant } from '../entities/grant.entity';
+import { PermissionAction } from '../entities/permission-action.entity';
+import { Permission } from '../entities/permission.entity';
+import { RbacPolicyState } from '../entities/rbac-policy-state.entity';
+import { Role } from '../entities/role.entity';
+import { UserRole } from '../entities/user-role.entity';
 import {
   BOOTSTRAP_PERMISSIONS,
   POLICY_STATE_ID,
@@ -23,8 +23,8 @@ import {
   ROLE_USER,
   ROLE_USER_DESCRIPTION,
   USER_ROLE_ACTIONS,
-} from './rbac.constants';
-import type { PolicyRows } from './rbac.types';
+} from '../rbac.constants';
+import type { PolicyRows } from '../rbac.types';
 
 @Injectable()
 export class RbacPolicyRepository {

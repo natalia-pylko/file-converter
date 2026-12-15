@@ -23,13 +23,13 @@ import { RbacUserRolesController } from './admin/user-roles/rbac-user-roles.cont
 import { RbacUserRolesService } from './admin/user-roles/rbac-user-roles.service';
 import { RbacRolesController } from './admin/roles/rbac-roles.controller';
 import { RbacRolesService } from './admin/roles/rbac-roles.service';
-import { DefaultRoleAssigner } from './default-role.assigner';
+import { DefaultRoleAssigner } from './bootstrap/default-role.assigner';
 import { RbacAudit } from './rbac-audit';
-import { RbacAuthorizationPolicy } from './rbac-authorization.policy';
-import { RbacBootstrap } from './rbac-bootstrap';
-import { RbacPolicyRepository } from './rbac-policy.repository';
+import { RbacAuthorizationPolicy } from './policy/rbac-authorization.policy';
+import { RbacBootstrap } from './bootstrap/rbac-bootstrap';
+import { RbacPolicyRepository } from './policy/rbac-policy.repository';
 import { RbacSettings } from './rbac-settings';
-import { RbacSnapshotStore } from './rbac-snapshot.store';
+import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
 
 @Module({
   imports: [

@@ -16,7 +16,7 @@ import {
   secondsUntilResend,
 } from '@/modules/auth/email-challenge/email-challenge.policy';
 import { PasswordService } from '@/modules/auth/password/password.service';
-import { DefaultRoleAssigner } from '@/modules/rbac/default-role.assigner';
+import { DefaultRoleAssigner } from '@/modules/rbac/bootstrap/default-role.assigner';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';

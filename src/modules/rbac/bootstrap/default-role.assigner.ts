@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Propagation, Transactional } from 'typeorm-transactional';
 
-import { RbacAudit } from './rbac-audit';
-import { RbacPolicyRepository } from './rbac-policy.repository';
-import { ROLE_USER } from './rbac.constants';
+import { RbacAudit } from '../rbac-audit';
+import { RbacPolicyRepository } from '../policy/rbac-policy.repository';
+import { ROLE_USER } from '../rbac.constants';
 
 /** Course: a user becomes `active` and gets `user` in the same transaction; `pending` gets nothing. */
 @Injectable()

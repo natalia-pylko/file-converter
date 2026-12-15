@@ -4,8 +4,8 @@ import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
 import type { Config } from '@/core/config/config.types';
-import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
-import { RbacSnapshotStore } from '@/modules/rbac/rbac-snapshot.store';
+import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
+import { RbacSnapshotStore } from '@/modules/rbac/policy/rbac-snapshot.store';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';

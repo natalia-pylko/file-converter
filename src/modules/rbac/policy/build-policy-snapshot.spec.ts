@@ -1,6 +1,6 @@
 import { buildPolicySnapshot } from './build-policy-snapshot';
-import { SnapshotIntegrityError } from './rbac.exceptions';
-import type { PolicyRows } from './rbac.types';
+import { SnapshotIntegrityError } from '../rbac.exceptions';
+import type { PolicyRows } from '../rbac.types';
 
 const rows = (): PolicyRows => ({
   roles: [{ id: 'r-user' }, { id: 'r-admin' }],

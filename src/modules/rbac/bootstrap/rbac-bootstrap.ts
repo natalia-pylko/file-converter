@@ -3,11 +3,11 @@ import { Transactional } from 'typeorm-transactional';
 
 import { UserStatus } from '@/modules/users/user-status.enum';
 
-import { RbacAudit } from './rbac-audit';
-import { RbacPolicyRepository } from './rbac-policy.repository';
-import { RbacSettings } from './rbac-settings';
-import { RbacSnapshotStore } from './rbac-snapshot.store';
-import { ROLE_ADMIN, ROLE_USER } from './rbac.constants';
+import { RbacAudit } from '../rbac-audit';
+import { RbacPolicyRepository } from '../policy/rbac-policy.repository';
+import { RbacSettings } from '../rbac-settings';
+import { RbacSnapshotStore } from '../policy/rbac-snapshot.store';
+import { ROLE_ADMIN, ROLE_USER } from '../rbac.constants';
 
 /** Course bootstrap + the first-admin safety net, then the first snapshot load. Never crashes startup. */
 @Injectable()

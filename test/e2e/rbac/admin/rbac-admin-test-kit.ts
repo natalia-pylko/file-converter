@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
-import { RbacBootstrap } from '@/modules/rbac/rbac-bootstrap';
+import { RbacBootstrap } from '@/modules/rbac/bootstrap/rbac-bootstrap';
 
 import { createTestApp } from '../../../support/create-test-app';
 import { truncateTables } from '../../../support/db-utils';

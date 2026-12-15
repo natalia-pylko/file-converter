@@ -1,4 +1,4 @@
-import type { PolicySnapshot } from './rbac.types';
+import type { PolicySnapshot } from '../rbac.types';
 
 /** Union of the user's roles: one grant with all actions or with this action is enough. */
 export function isAllowed(

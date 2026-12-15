@@ -4,7 +4,7 @@ import { lastValueFrom, of, throwError } from 'rxjs';
 
 import { requestContext } from '@/core/logging/request-context';
 
-import { RbacSnapshotStore } from '../../rbac-snapshot.store';
+import { RbacSnapshotStore } from '../../policy/rbac-snapshot.store';
 import { RbacAdminAuditInterceptor } from './rbac-admin-audit.interceptor';
 import { RBAC_ENTITY } from './rbac-admin.constants';
 

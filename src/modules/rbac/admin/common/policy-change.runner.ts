@@ -4,7 +4,7 @@ import { Transactional } from 'typeorm-transactional';
 import { requestContext } from '@/core/logging/request-context';
 
 import { RbacAudit } from '../../rbac-audit';
-import { RbacPolicyRepository } from '../../rbac-policy.repository';
+import { RbacPolicyRepository } from '../../policy/rbac-policy.repository';
 import { LastRbacManagerException } from './rbac-admin.exceptions';
 
 /** Every admin write: one transaction with the version, serialized, never leaving RBAC unmanaged. */
