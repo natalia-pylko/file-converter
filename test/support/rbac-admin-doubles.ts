@@ -1,6 +1,6 @@
 import { QueryFailedError } from 'typeorm';
 
-import type { PolicyChangeRunner } from '@/modules/rbac/admin/policy-change.runner';
+import type { PolicyChangeRunner } from '@/modules/rbac/admin/common/policy-change.runner';
 
 // Unit-test doubles for the admin RBAC services (src/modules/rbac/admin/*.service.spec.ts).
 
