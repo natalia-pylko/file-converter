@@ -2,6 +2,8 @@ export const POLICY_STATE_ID = 1;
 
 export const ROLE_USER = 'user';
 export const ROLE_ADMIN = 'admin';
+export const ROLE_USER_DESCRIPTION = 'Default role of every registered user';
+export const ROLE_ADMIN_DESCRIPTION = 'Manages RBAC and users';
 
 export const RBAC_MANAGE = { permission: 'rbac', action: 'manage' } as const;
 

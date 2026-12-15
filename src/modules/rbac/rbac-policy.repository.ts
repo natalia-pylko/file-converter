@@ -19,7 +19,9 @@ import {
   POLICY_STATE_ID,
   RBAC_MANAGE,
   ROLE_ADMIN,
+  ROLE_ADMIN_DESCRIPTION,
   ROLE_USER,
+  ROLE_USER_DESCRIPTION,
   USER_ROLE_ACTIONS,
 } from './rbac.constants';
 import type { PolicyRows } from './rbac.types';
@@ -133,7 +135,10 @@ export class RbacPolicyRepository {
       select: { id: true },
     });
 
-    const [user, admin] = await this.roles.save([{ name: ROLE_USER }, { name: ROLE_ADMIN }]);
+    const [user, admin] = await this.roles.save([
+      { name: ROLE_USER, description: ROLE_USER_DESCRIPTION },
+      { name: ROLE_ADMIN, description: ROLE_ADMIN_DESCRIPTION },
+    ]);
     const [userGrant] = await this.grants.save([
       { roleId: user.id, permissionId: permissionId.get('users'), allActions: false },
       { roleId: admin.id, permissionId: permissionId.get('rbac'), allActions: true },
