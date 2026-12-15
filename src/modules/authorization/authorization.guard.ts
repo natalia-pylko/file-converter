@@ -6,7 +6,7 @@ import { readRouteAccess } from '@/core/access/read-route-access';
 import type { PermissionRequirement, RouteHandler } from '@/core/access/route-access.types';
 import { ConfigService } from '@/core/config/config.service';
 import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
-import { CsrfCheck } from '@/core/http/csrf-check';
+import { CsrfCheck } from '@/core/http/csrf/csrf-check';
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 

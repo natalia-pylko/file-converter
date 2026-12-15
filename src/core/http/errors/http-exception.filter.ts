@@ -8,7 +8,7 @@ import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgre
 import { errorCodeOf } from '@/core/logging/error-code';
 import { LogEvent } from '@/core/logging/log-event';
 
-import { pathOf } from './request-logging';
+import { pathOf } from '../request/request-logging';
 import { RetryAfterException } from './retry-after.exception';
 
 /** Logs why a request failed (the access log has only the status); never the request body. */

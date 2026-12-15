@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse } from '@nestjs/swagger';
 
-import { ErrorResponseDto, errorExample } from '@/core/http/error-response.dto';
+import { ErrorResponseDto, errorExample } from '@/core/http/errors/error-response.dto';
 
 import { RBAC_NAME_MESSAGE } from './rbac-admin.constants';
 

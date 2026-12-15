@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { RetryAfterException } from '@/core/http/retry-after.exception';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';

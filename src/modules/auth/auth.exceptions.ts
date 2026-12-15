@@ -1,7 +1,7 @@
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 
-import { codedErrorBody } from '@/core/http/error-response.dto';
-import { RetryAfterException } from '@/core/http/retry-after.exception';
+import { codedErrorBody } from '@/core/http/errors/error-response.dto';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 import { LOGIN_FAILURE_WINDOW_SECONDS } from '@/modules/auth/login/failed-login-limiter';
 
 // Shared by login, refresh and the access guard; names without the scenario.

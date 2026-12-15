@@ -3,7 +3,7 @@ import { IncomingMessage } from 'node:http';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 
 import { isValidTrustProxy, parseTrustProxy } from '@/core/config/trust-proxy';
-import { REQUEST_ID_HEADER, resolveRequestId } from '@/core/http/request-id';
+import { REQUEST_ID_HEADER, resolveRequestId } from '@/core/http/request/request-id';
 
 export interface FastifyAdapterOptions {
   /** `TRUST_PROXY` format; defaults to the env value. */

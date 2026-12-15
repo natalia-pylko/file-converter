@@ -2,7 +2,7 @@ import { applyDecorators } from '@nestjs/common';
 import { ApiForbiddenResponse, ApiHeader } from '@nestjs/swagger';
 
 import { CsrfRejectedException } from './csrf-rejected.exception';
-import { ErrorResponseDto, errorExample } from './error-response.dto';
+import { ErrorResponseDto, errorExample } from '../errors/error-response.dto';
 
 /** On a controller class: documents the CSRF check of every state-changing route in it. */
 export const ApiCsrfProtection = (): ClassDecorator & MethodDecorator =>

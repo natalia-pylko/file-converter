@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
-import { codedErrorBody } from '@/core/http/error-response.dto';
+import { codedErrorBody } from '@/core/http/errors/error-response.dto';
 
 // No entity names or ids in the body: the client learns only the code.
 

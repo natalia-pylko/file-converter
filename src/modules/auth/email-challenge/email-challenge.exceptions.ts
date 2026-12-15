@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { RetryAfterException } from '@/core/http/retry-after.exception';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
 import { RESEND_COOLDOWN_SECONDS } from './email-challenge.policy';
 

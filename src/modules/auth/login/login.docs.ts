@@ -16,7 +16,7 @@ import {
   ErrorResponseDto,
   errorExample,
   LIMITS_UNAVAILABLE_EXAMPLE,
-} from '@/core/http/error-response.dto';
+} from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER, ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import {

@@ -4,8 +4,8 @@ import type { FastifyRequest } from 'fastify';
 
 import { Public } from '@/core/access/public.decorator';
 import { ConfigService } from '@/core/config/config.service';
-import { CsrfCheck } from '@/core/http/csrf-check';
-import { CsrfRejectedException } from '@/core/http/csrf-rejected.exception';
+import { CsrfCheck } from '@/core/http/csrf/csrf-check';
+import { CsrfRejectedException } from '@/core/http/csrf/csrf-rejected.exception';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
