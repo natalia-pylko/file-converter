@@ -4,7 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { PolicyReadiness } from '@/core/health/checks/policy-readiness';
 // File import only: RbacModule provides the contract, it never imports AuthorizationModule.
 import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
-import { User } from '@/modules/users/user.entity';
+import { UsersModule } from '@/modules/users/users.module';
 
 import { GrantAction } from './entities/grant-action.entity';
 import { Grant } from './entities/grant.entity';
@@ -41,8 +41,8 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
       GrantAction,
       UserRole,
       RbacPolicyState,
-      User,
     ]),
+    UsersModule,
   ],
   controllers: [
     RbacRolesController,

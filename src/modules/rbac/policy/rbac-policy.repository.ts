@@ -5,7 +5,7 @@ import { IsolationLevel, Propagation, Transactional } from 'typeorm-transactiona
 
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 import { UserStatus } from '@/modules/users/user-status.enum';
-import { User } from '@/modules/users/user.entity';
+import { UsersService } from '@/modules/users/users.service';
 
 import { GrantAction } from '../entities/grant-action.entity';
 import { Grant } from '../entities/grant.entity';
@@ -37,7 +37,7 @@ export class RbacPolicyRepository {
     @InjectRepository(Grant) private readonly grants: Repository<Grant>,
     @InjectRepository(GrantAction) private readonly grantActions: Repository<GrantAction>,
     @InjectRepository(UserRole) private readonly userRoles: Repository<UserRole>,
-    @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly users: UsersService,
   ) {}
 
   /** The cheap check before every access decision. */
@@ -170,11 +170,7 @@ export class RbacPolicyRepository {
 
   /** null: no such user. */
   async findUserStatus(userId: string): Promise<UserStatus | null> {
-    const user = await this.users.findOne({
-      where: { id: userId },
-      select: { id: true, status: true },
-    });
-    return user?.status ?? null;
+    return (await this.users.findStatusById(userId))?.status ?? null;
   }
 
   /** true if the link was created; an existing link or a missing role → false. */

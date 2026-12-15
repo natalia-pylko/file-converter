@@ -6,14 +6,14 @@ import {
 } from '../common/rbac-admin.exceptions';
 
 describe('RbacUserRolesService', () => {
-  let users: ReturnType<typeof repo>;
+  let users: { findStatusById: jest.Mock };
   let roles: ReturnType<typeof repo>;
   let userRoles: ReturnType<typeof repo>;
   let service: RbacUserRolesService;
 
   beforeEach(() => {
-    [users, roles, userRoles] = [repo(), repo(), repo()];
-    users.existsBy.mockResolvedValue(true);
+    [roles, userRoles] = [repo(), repo()];
+    users = { findStatusById: jest.fn().mockResolvedValue({ id: 'u1', status: 'active' }) };
     service = new RbacUserRolesService(
       users as never,
       roles as never,
@@ -26,7 +26,7 @@ describe('RbacUserRolesService', () => {
     userRoles.find.mockResolvedValue([{ roleId: 'r2' }, { roleId: 'r1' }]);
     await expect(service.get('u1')).resolves.toEqual({ userId: 'u1', roleIds: ['r1', 'r2'] });
 
-    users.existsBy.mockResolvedValue(false);
+    users.findStatusById.mockResolvedValue(null);
     await expect(service.get('u1')).rejects.toBeInstanceOf(RbacUserNotFoundException);
   });
 
@@ -45,7 +45,7 @@ describe('RbacUserRolesService', () => {
   });
 
   it('replace: 404 for a missing user or role, nothing deleted', async () => {
-    users.existsBy.mockResolvedValueOnce(false);
+    users.findStatusById.mockResolvedValueOnce(null);
     await expect(service.replace('u1', [])).rejects.toBeInstanceOf(RbacUserNotFoundException);
 
     roles.countBy.mockResolvedValue(1);

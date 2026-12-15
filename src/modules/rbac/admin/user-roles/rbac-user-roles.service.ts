@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
-import { User } from '@/modules/users/user.entity';
+import { UsersService } from '@/modules/users/users.service';
 
 import { Role } from '../../entities/role.entity';
 import { UserRole } from '../../entities/user-role.entity';
@@ -17,7 +17,7 @@ import {
 @Injectable()
 export class RbacUserRolesService {
   constructor(
-    @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly users: UsersService,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     @InjectRepository(UserRole) private readonly userRoles: Repository<UserRole>,
     private readonly runner: PolicyChangeRunner,
@@ -47,7 +47,7 @@ export class RbacUserRolesService {
   }
 
   private async assertUser(userId: string): Promise<void> {
-    if (!(await this.users.existsBy({ id: userId }))) throw new RbacUserNotFoundException();
+    if (!(await this.users.findStatusById(userId))) throw new RbacUserNotFoundException();
   }
 
   private async roleIdsOf(userId: string): Promise<string[]> {
