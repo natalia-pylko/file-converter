@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import {
-  AuthorizationDecision,
-  AuthorizationPolicy,
-} from '@/modules/authorization/authorization-policy';
+import { AuthorizationDecision, AuthorizationPolicy } from '@/core/access/authorization-policy';
 
 import { isAllowed } from './is-allowed';
 import { RbacSnapshotStore } from './rbac-snapshot.store';

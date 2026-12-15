@@ -11,7 +11,10 @@ import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
 import { AuthorizationAudit } from './authorization-audit';
-import { AuthorizationPolicy, PolicyUnavailableError } from './authorization-policy';
+import {
+  AuthorizationPolicy,
+  PolicyUnavailableError,
+} from '../../core/access/authorization-policy';
 import {
   AuthorizationUnavailableException,
   PermissionDeniedException,

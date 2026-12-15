@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 
-import { PolicyUnavailableError } from '@/modules/authorization/authorization-policy';
+import { PolicyUnavailableError } from '@/core/access/authorization-policy';
 
 import { RbacAudit } from '../rbac-audit';
 import { RbacPolicyRepository } from './rbac-policy.repository';

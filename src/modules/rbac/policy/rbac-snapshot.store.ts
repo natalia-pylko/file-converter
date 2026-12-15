@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { PolicyUnavailableError } from '@/modules/authorization/authorization-policy';
+import { PolicyUnavailableError } from '@/core/access/authorization-policy';
 
 import { buildPolicySnapshot } from './build-policy-snapshot';
 import { RbacAudit } from '../rbac-audit';

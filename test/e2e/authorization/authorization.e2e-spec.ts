@@ -5,7 +5,7 @@ import { DataSource } from 'typeorm';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { requestContext } from '@/core/logging/request-context';
-import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
+import { AuthorizationPolicy } from '@/core/access/authorization-policy';
 import { UsersService } from '@/modules/users/users.service';
 
 import { tokenOf } from '../../support/auth-cookies';

@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
-import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
+import { AuthorizationPolicy } from '@/core/access/authorization-policy';
 import { RbacBootstrap } from '@/modules/rbac/bootstrap/rbac-bootstrap';
 import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 import {

@@ -15,7 +15,7 @@ import {
   AuthorizationDecision,
   AuthorizationPolicy,
   PolicyUnavailableError,
-} from './authorization-policy';
+} from '../../core/access/authorization-policy';
 import {
   AuthorizationUnavailableException,
   PermissionDeniedException,

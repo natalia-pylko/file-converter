@@ -19,7 +19,7 @@ import {
   AuthorizationPolicy,
   PolicyDependency,
   PolicyUnavailableError,
-} from '@/modules/authorization/authorization-policy';
+} from '@/core/access/authorization-policy';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator';
 import { OwnershipCheck } from '@/modules/authorization/ownership.check';
