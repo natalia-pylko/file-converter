@@ -2,7 +2,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfigService } from '@/core/config/config.service';
 
-import { createTestApp } from './create-test-app';
+import { createTestApp } from '../../support/create-test-app';
 
 describe('GET /health (e2e)', () => {
   let app: NestFastifyApplication;

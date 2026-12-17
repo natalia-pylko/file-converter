@@ -1,11 +1,19 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { createTestApp } from './create-test-app';
+import { createTestApp } from '../../support/create-test-app';
 
 interface OpenApiDoc {
   paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
   components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
 }
+
+const TOKEN_AND_REGISTRATION_ROUTES = [
+  '/auth/register',
+  '/auth/register/confirm',
+  '/auth/register/resend',
+  '/auth/login',
+  '/auth/refresh',
+];
 
 describe('OpenAPI (e2e)', () => {
   let app: NestFastifyApplication;
@@ -25,7 +33,15 @@ describe('OpenAPI (e2e)', () => {
   it('describes POST /auth/register with all its response codes', () => {
     const responses = doc.paths['/auth/register'].post.responses;
 
-    expect(Object.keys(responses).sort()).toEqual(['201', '202', '400', '409', '429', '503']);
+    expect(Object.keys(responses).sort()).toEqual([
+      '201',
+      '202',
+      '400',
+      '403',
+      '409',
+      '429',
+      '503',
+    ]);
   });
 
   it('describes POST /auth/register/confirm: both body shapes and its response codes', () => {
@@ -34,7 +50,7 @@ describe('OpenAPI (e2e)', () => {
       requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
     };
 
-    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '429']);
+    expect(Object.keys(operation.responses).sort()).toEqual(['200', '400', '403', '429', '503']);
     const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
     expect(refs).toEqual([
       '#/components/schemas/ConfirmOtpDto',
@@ -48,7 +64,7 @@ describe('OpenAPI (e2e)', () => {
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(responses).sort()).toEqual(['202', '400', '429', '503']);
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '403', '429', '503']);
     expect(Object.keys(responses['429'].headers ?? {}).sort()).toEqual([
       'Retry-After',
       'Retry-After-resend',
@@ -56,19 +72,63 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
+  it.each(['/auth/login', '/auth/refresh', '/auth/logout'])(
+    '%s: the 204 response documents Set-Cookie',
+    (path) => {
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { headers?: Record<string, unknown> }
+      >;
+
+      expect(Object.keys(responses['204'].headers ?? {})).toEqual(['Set-Cookie']);
+    },
+  );
+
+  it('describes POST /auth/login, /auth/logout and /auth/refresh with their response codes', () => {
+    const login = doc.paths['/auth/login'].post.responses as Record<
+      string,
+      { headers?: Record<string, unknown> }
+    >;
+
+    expect(Object.keys(login).sort()).toEqual(['204', '400', '401', '403', '429', '503']);
+    expect(Object.keys(login['429'].headers ?? {}).sort()).toEqual([
+      'Retry-After',
+      'Retry-After-login',
+    ]);
+    expect(Object.keys(doc.components.schemas.LoginDto.properties ?? {})).toEqual([
+      'email',
+      'password',
+    ]);
+    expect(Object.keys(doc.paths['/auth/logout'].post.responses).sort()).toEqual([
+      '204',
+      '403',
+      '429',
+    ]);
+    expect(Object.keys(doc.paths['/auth/refresh'].post.responses).sort()).toEqual([
+      '204',
+      '401',
+      '403',
+      '429',
+      '503',
+    ]);
+  });
+
   it.each([
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
-  ])('%s: 429 describes the throttler header %s', (path, header) => {
+    ['/auth/refresh', 'Retry-After-refresh'],
+    ['/auth/logout', undefined],
+  ])('%s: 429 describes the global Retry-After and the throttler header %s', (path, header) => {
     const responses = doc.paths[path].post.responses as Record<
       string,
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(responses['429'].headers ?? {})).toEqual([header]);
+    const expected = header ? ['Retry-After', header] : ['Retry-After'];
+    expect(Object.keys(responses['429'].headers ?? {})).toEqual(expected);
   });
 
-  it.each(['/auth/register', '/auth/register/confirm', '/auth/register/resend'])(
+  it.each(TOKEN_AND_REGISTRATION_ROUTES)(
     '%s: every error response has its own example with the matching statusCode',
     (path) => {
       type Example = { statusCode: number; message: unknown; error?: string };
@@ -87,12 +147,45 @@ describe('OpenAPI (e2e)', () => {
         expect(values.length).toBeGreaterThan(0);
         for (const value of values) {
           expect(value.statusCode).toBe(Number(status));
-          // Every 429 here is thrown with a plain string: Nest sends no `error` field.
+          // A 429 thrown with a plain string has no `error` field; a coded one has both.
           if (status === '429') {
-            expect(value).not.toHaveProperty('error');
+            expect('error' in value).toBe('code' in value);
           }
         }
       }
+    },
+  );
+
+  it.each(TOKEN_AND_REGISTRATION_ROUTES)('%s: 503 covers the database outage', (path) => {
+    type Content = { example?: unknown; examples?: Record<string, { value: unknown }> };
+    const responses = doc.paths[path].post.responses as Record<
+      string,
+      { content: Record<string, Content> }
+    >;
+
+    const { example, examples } = responses['503'].content['application/json'];
+    const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+    expect(values).toContainEqual({
+      statusCode: 503,
+      message: 'Service temporarily unavailable',
+      error: 'Service Unavailable',
+    });
+  });
+
+  it.each([...TOKEN_AND_REGISTRATION_ROUTES, '/auth/logout'])(
+    '%s: 403 csrf_rejected and the X-CSRF-Protection header are documented',
+    (path) => {
+      const operation = doc.paths[path].post as unknown as {
+        parameters?: { name: string; in: string }[];
+        responses: Record<string, { content: Record<string, { example?: { code?: string } }> }>;
+      };
+
+      expect(operation.responses['403'].content['application/json'].example?.code).toBe(
+        'csrf_rejected',
+      );
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'X-CSRF-Protection', in: 'header' }),
+      );
     },
   );
 

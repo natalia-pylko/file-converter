@@ -1,6 +1,7 @@
 import { ConsoleLogger, LogLevel } from '@nestjs/common';
 
 import { isLogEvent } from './log-event';
+import { requestContext } from './request-context';
 
 const PRODUCTION_LEVELS: LogLevel[] = ['log', 'warn', 'error', 'fatal'];
 
@@ -40,9 +41,12 @@ export class AppLogger extends ConsoleLogger {
       : (super.stringifyMessage(message, logLevel) as string);
   }
 
+  /** Inside a request every JSON line gets its id, so all lines of one request can be found. */
   protected getJsonLogObject(message: unknown, options: JsonLogOptions): JsonLogObject {
     const base = super.getJsonLogObject(message, options);
+    const requestId = requestContext.requestId();
+    const withRequest = requestId ? { ...base, requestId } : base;
 
-    return isLogEvent(message) ? { ...base, ...message } : base;
+    return isLogEvent(message) ? { ...withRequest, ...message } : withRequest;
   }
 }

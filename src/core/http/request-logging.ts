@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { LogEvent } from '@/core/logging/log-event';
+import { requestContext } from '@/core/logging/request-context';
 
 import { REQUEST_ID_HEADER } from './request-id';
 
@@ -40,6 +41,12 @@ export function registerRequestLogging(app: NestFastifyApplication): void {
   fastify.addHook('onRequest', (request, reply, done) => {
     void reply.header(REQUEST_ID_HEADER, request.id);
     done();
+  });
+
+  // preHandler, not onRequest: the body is parsed by then, and stream events would lose the context.
+  // Guards, pipes, the handler and services run inside `done`, so their logs get the request id.
+  fastify.addHook('preHandler', (request, reply, done) => {
+    requestContext.run({ requestId: request.id }, done);
   });
 
   fastify.addHook('onResponse', (request, reply, done) => {

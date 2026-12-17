@@ -20,8 +20,8 @@ export class SmtpMailService extends MailService {
     this.from = config.get('SMTP_FROM');
     this.transporter = createTransport({
       host: config.get('SMTP_HOST'),
-      port: Number(config.get('SMTP_PORT')),
-      secure: String(config.get('SMTP_SECURE')) === 'true',
+      port: config.get('SMTP_PORT'),
+      secure: config.get('SMTP_SECURE'),
       // Mailpit takes letters without auth; an empty SMTP_USER means "no auth".
       auth: user ? { user, pass: config.get('SMTP_PASSWORD') } : undefined,
       connectionTimeout: SMTP_TIMEOUT_MS,

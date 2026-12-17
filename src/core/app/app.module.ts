@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
 import { HealthModule } from '@/core/health/health.module';
+import { CsrfGuard } from '@/core/http/csrf.guard';
 import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
 
@@ -21,6 +22,9 @@ import { UsersModule } from '@/modules/users/users.module';
     UsersModule,
     AuthModule,
   ],
-  providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+  ],
 })
 export class AppModule {}

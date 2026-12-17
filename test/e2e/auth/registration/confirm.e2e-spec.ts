@@ -4,7 +4,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
 
-import { FakeMailService } from './fake-mail.service';
+import { FakeMailService } from '../../../support/fake-mail.service';
 import {
   confirmationRows,
   confirm,

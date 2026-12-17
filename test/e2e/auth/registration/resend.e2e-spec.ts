@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmations.service';
 
-import { FakeMailService } from './fake-mail.service';
+import { FakeMailService } from '../../../support/fake-mail.service';
 import {
   confirmationRows,
   confirm,

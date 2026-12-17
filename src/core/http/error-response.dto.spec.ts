@@ -1,7 +1,13 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 
-import { errorExample } from './error-response.dto';
+import { codedErrorBody, errorExample } from './error-response.dto';
 import { RetryAfterException } from './retry-after.exception';
 
 describe('errorExample', () => {
@@ -33,6 +39,19 @@ describe('errorExample', () => {
     expect(errorExample(new ThrottlerException())).toEqual({
       statusCode: 429,
       message: 'ThrottlerException: Too Many Requests',
+    });
+  });
+});
+
+describe('codedErrorBody', () => {
+  it("is Nest's body plus `code`; errorExample returns it as is", () => {
+    const body = codedErrorBody(401, 'Unauthorized', 'Session is invalid', 'invalid_session');
+
+    expect(errorExample(new UnauthorizedException(body))).toEqual({
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'Session is invalid',
+      code: 'invalid_session',
     });
   });
 });

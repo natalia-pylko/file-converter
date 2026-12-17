@@ -1,9 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import argon2 from 'argon2';
 
 /** Argon2id: the hash string holds algorithm, params and salt, so no separate salt column. */
 @Injectable()
-export class PasswordService {
+export class PasswordService implements OnModuleInit {
+  /** Same params as real hashes, so checking it takes as long as checking a real password. */
+  private dummyHash?: string;
+
+  async onModuleInit(): Promise<void> {
+    this.dummyHash = await this.hash(randomUUID());
+  }
+
   hash(plain: string): Promise<string> {
     return argon2.hash(plain, { type: argon2.argon2id });
   }
@@ -11,5 +20,17 @@ export class PasswordService {
   /** Re-hashes `plain` with the salt and params stored in `hash` and compares in constant time. */
   verify(hash: string, plain: string): Promise<boolean> {
     return argon2.verify(hash, plain);
+  }
+
+  /** No user → check against the dummy hash anyway: an unknown email must not answer faster. */
+  async verifyOrDummy(hash: string | undefined, plain: string): Promise<boolean> {
+    if (hash) {
+      return this.verify(hash, plain);
+    }
+    if (!this.dummyHash) {
+      throw new Error('PasswordService is not initialized');
+    }
+    await this.verify(this.dummyHash, plain);
+    return false;
   }
 }

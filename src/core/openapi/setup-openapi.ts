@@ -14,6 +14,8 @@ export function setupOpenApi(app: INestApplication, nodeEnv: string): void {
     .setTitle('File Converter API')
     .setDescription('Users, access control, file transformations and their history.')
     .setVersion('0.1.0')
+    // Scheme name must match ApiCookieAuth('access_token').
+    .addCookieAuth('access_token', { type: 'apiKey', in: 'cookie' }, 'access_token')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

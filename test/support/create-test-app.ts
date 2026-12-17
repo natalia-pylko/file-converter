@@ -1,3 +1,4 @@
+import { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
@@ -13,9 +14,15 @@ export interface ProviderOverride {
 
 /** Builds the full app the same way main.ts does, ready for `app.inject()`. */
 export async function createTestApp(
-  options: { overrides?: ProviderOverride[]; trustProxy?: string } = {},
+  options: {
+    overrides?: ProviderOverride[];
+    trustProxy?: string;
+    imports?: Type[];
+  } = {},
 ): Promise<NestFastifyApplication> {
-  const builder = Test.createTestingModule({ imports: [AppModule] });
+  const builder = Test.createTestingModule({
+    imports: [AppModule, ...(options.imports ?? [])],
+  });
   for (const { provide, useValue } of options.overrides ?? []) {
     builder.overrideProvider(provide).useValue(useValue);
   }

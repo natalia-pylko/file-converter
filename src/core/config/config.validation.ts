@@ -4,17 +4,38 @@ import { Config } from './config.types';
 import { isValidCorsOrigins } from './cors-origins';
 import { isValidTrustProxy } from './trust-proxy';
 
+/**
+ * HMAC key: at least 32 bytes (not chars), no default — a missing key stops the app at startup.
+ * Differs from the listed keys: one leaked key must not open the others.
+ */
+const secretKey = (...differentFrom: (keyof Config)[]) =>
+  Joi.string()
+    .required()
+    .invalid(...differentFrom.map((key) => Joi.ref(key)))
+    .custom((value: string, helpers) =>
+      Buffer.byteLength(value, 'utf8') >= 32 ? value : helpers.error('secret.short'),
+    )
+    .messages({
+      'secret.short': '{{#label}} must be at least 32 bytes',
+      'any.invalid': `{{#label}} must differ from ${differentFrom.join(', ')}`,
+    });
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
 
-  // Cookie secret
-  COOKIE_SECRET: Joi.string().required(),
+  // Cookie secret: no default and at least 32 chars, so a public placeholder cannot reach production.
+  COOKIE_SECRET: Joi.string().min(32).required(),
 
-  // CORS: comma-separated list of trusted browser origins
+  // CORS + CSRF: comma-separated trusted browser origins. Required in production: localhost defaults would 403 the real frontend.
   CORS_ORIGINS: Joi.string()
-    .optional()
-    .default('http://localhost:5174,http://localhost:4200,http://localhost:8080')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.required(),
+      otherwise: Joi.optional().default(
+        'http://localhost:5174,http://localhost:4200,http://localhost:8080',
+      ),
+    })
     .custom((value: string, helpers) =>
       isValidCorsOrigins(value) ? value : helpers.error('any.invalid'),
     ),
@@ -31,6 +52,10 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_RESEND_LIMIT: Joi.number().optional().default(5),
   THROTTLE_CONFIRM_TTL: Joi.number().optional().default(60000),
   THROTTLE_CONFIRM_LIMIT: Joi.number().optional().default(20),
+  THROTTLE_LOGIN_TTL: Joi.number().optional().default(60000),
+  THROTTLE_LOGIN_LIMIT: Joi.number().optional().default(30),
+  THROTTLE_REFRESH_TTL: Joi.number().optional().default(60000),
+  THROTTLE_REFRESH_LIMIT: Joi.number().optional().default(30),
 
   // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
@@ -54,6 +79,21 @@ export const configValidationSchema = Joi.object<Config>({
     .uri({ scheme: ['http', 'https'] })
     .pattern(/^[^#]*$/, 'no fragment')
     .required(),
+
+  // Authentication: JWT keys, audit key for log ids of unknown emails, auth cookies.
+  JWT_ACCESS_SECRET: secretKey('CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
+  JWT_REFRESH_SECRET: secretKey('JWT_ACCESS_SECRET', 'CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
+  AUDIT_HMAC_KEY: secretKey(
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'CONFIRMATION_HMAC_SECRET',
+    'COOKIE_SECRET',
+  ),
+  // Same values on sign and verify: a token for another app or service is rejected.
+  JWT_ISSUER: Joi.string().required(),
+  JWT_AUDIENCE: Joi.string().required(),
+  // strict: frontend and API share one site; none: a trusted frontend on another site (needs HTTPS).
+  AUTH_COOKIE_SAME_SITE: Joi.string().valid('strict', 'none').optional().default('strict'),
 
   // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),

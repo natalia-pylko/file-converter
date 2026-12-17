@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { MailModule } from '@/core/mail/mail.module';
 import { UsersModule } from '@/modules/users/users.module';
 
+import { AuthAudit } from './audit/auth-audit';
+import { FailedLoginLimiter } from './login/failed-login-limiter';
+import { LoginController } from './login/login.controller';
+import { LoginService } from './login/login.service';
 import { PasswordService } from './password/password.service';
 import { ConfirmationSecretService } from './registration/confirmation-secret.service';
 import { EmailConfirmation } from './registration/email-confirmation.entity';
@@ -13,10 +18,19 @@ import { RegistrationService } from './registration/registration.service';
 import { RegistrationSettings } from './registration/registration-settings';
 import { MagicLinkStrategy } from './registration/strategies/magic-link.strategy';
 import { OtpStrategy } from './registration/strategies/otp.strategy';
+import { SessionService } from './session/session.service';
+import { AuthCookies } from './tokens/auth-cookies';
+import { TokenService } from './tokens/token.service';
 
 @Module({
-  imports: [UsersModule, MailModule, TypeOrmModule.forFeature([EmailConfirmation])],
-  controllers: [RegistrationController],
+  imports: [
+    UsersModule,
+    MailModule,
+    TypeOrmModule.forFeature([EmailConfirmation]),
+    // No global secret: TokenService passes the access or refresh key on every call.
+    JwtModule.register({}),
+  ],
+  controllers: [RegistrationController, LoginController],
   providers: [
     RegistrationService,
     PasswordService,
@@ -25,6 +39,14 @@ import { OtpStrategy } from './registration/strategies/otp.strategy';
     EmailConfirmationsService,
     OtpStrategy,
     MagicLinkStrategy,
+    AuthAudit,
+    TokenService,
+    AuthCookies,
+    SessionService,
+    LoginService,
+    FailedLoginLimiter,
   ],
+  // For AccessTokenGuard: it is built in the module of the route that uses it.
+  exports: [SessionService, AuthCookies],
 })
 export class AuthModule {}
