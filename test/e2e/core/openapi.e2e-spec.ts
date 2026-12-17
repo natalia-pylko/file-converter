@@ -347,8 +347,29 @@ describe('OpenAPI (e2e)', () => {
       });
     });
 
+    it('all 14 admin RBAC operations are documented with cookie security and 401/403', () => {
+      const admin = Object.entries(doc.paths)
+        .filter(([path]) => path.startsWith('/admin/rbac/'))
+        .flatMap(([path, operations]) =>
+          Object.entries(operations).map(([method, operation]) => ({
+            route: `${method} ${path}`,
+            operation: operation as { security?: unknown; responses: Record<string, unknown> },
+          })),
+        );
+
+      expect(admin).toHaveLength(14);
+      for (const { route, operation } of admin) {
+        expect({ route, security: operation.security }).toEqual({
+          route,
+          security: [{ access_token: [] }],
+        });
+        expect(Object.keys(operation.responses)).toEqual(expect.arrayContaining(['401', '403']));
+      }
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
+        path.startsWith('/admin/rbac/') ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
         Object.entries(operations)

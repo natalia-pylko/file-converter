@@ -57,7 +57,11 @@ export class RbacAudit {
   }
 
   /** Course 1.5: every version change, with what caused it (the reload log shows only the reader's side). */
-  versionChanged(version: number, cause: 'bootstrap' | 'default_role', userId?: string): void {
+  versionChanged(
+    version: number,
+    cause: 'bootstrap' | 'default_role' | 'admin',
+    userId?: string,
+  ): void {
     this.logger.log({
       message: `RBAC policy version changed to ${version} (${cause})`,
       event: 'rbac_policy_version_changed',

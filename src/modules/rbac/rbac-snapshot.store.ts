@@ -45,6 +45,11 @@ export class RbacSnapshotStore {
     return this.loading;
   }
 
+  /** The version this process decided by last (the guard checked it on this request); for audit only. */
+  loadedVersion(): number | undefined {
+    return this.snapshot?.version;
+  }
+
   ready(): boolean {
     return this.snapshot !== undefined && !this.lastLoadFailed;
   }

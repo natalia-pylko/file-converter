@@ -5,6 +5,12 @@ import { DataSource } from 'typeorm';
 import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
 import { RbacBootstrap } from '@/modules/rbac/rbac-bootstrap';
 import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
+import {
+  ROLE_ADMIN,
+  ROLE_ADMIN_DESCRIPTION,
+  ROLE_USER,
+  ROLE_USER_DESCRIPTION,
+} from '@/modules/rbac/rbac.constants';
 import { RbacSettings } from '@/modules/rbac/rbac-settings';
 import { RbacSnapshotStore } from '@/modules/rbac/rbac-snapshot.store';
 
@@ -75,6 +81,18 @@ describe('RBAC bootstrap (e2e)', () => {
     }
     expect(await roleNamesOf(app, pendingId)).toEqual([]);
     expect(await readVersion(app)).toBe(before + 1);
+  });
+
+  it('system roles get a default description', async () => {
+    await runBootstrap();
+
+    const roles: { name: string; description: string | null }[] = await app
+      .get(DataSource)
+      .query(`SELECT "name", "description" FROM "roles" ORDER BY "name"`);
+    expect(roles).toEqual([
+      { name: ROLE_ADMIN, description: ROLE_ADMIN_DESCRIPTION },
+      { name: ROLE_USER, description: ROLE_USER_DESCRIPTION },
+    ]);
   });
 
   it('access through the real policy: admin has rbac@manage, user only own users actions', async () => {

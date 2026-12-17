@@ -64,6 +64,8 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **First start:** the empty config is seeded (`rbac@manage`, `users@*`, roles `user` and `admin`); existing active users get `user`, new ones get it on activation
 - **First admin:** register and confirm a user, put its id into `RBAC_BOOTSTRAP_ADMIN_USER_ID`, restart. On every start, if no active user holds `rbac@manage`, this user (must be `active`) gets `admin`; otherwise a `warn` in the log, the app still starts
 - **Outage:** while the snapshot cannot be loaded, protected routes answer 503 and `/health/ready` shows `rbac: down`
+- **Admin API** (`rbac@manage`, Swagger tag `admin-rbac`): roles, permissions with actions, grants (`allActions: true` ↔ `actions: []`), user roles under `/admin/rbac/*`. Every write: lock the version row → change → at least one active user keeps `rbac@manage` (else 409 `rbac_last_manager`) → `version + 1`, one transaction; the next request of any process uses the new policy
+- **Direct SQL** on RBAC tables is not supported unless it bumps `rbac_policy_state.version` in the same transaction
 
 ## Libraries
 

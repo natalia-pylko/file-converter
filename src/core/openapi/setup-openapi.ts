@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
+import { swaggerRefreshBeforeRequest, swaggerTrackTokens } from './swagger-auto-refresh';
+
 export const OPENAPI_UI_PATH = 'docs';
 export const OPENAPI_JSON_PATH = 'docs-json';
 
@@ -20,5 +22,12 @@ export function setupOpenApi(app: INestApplication, nodeEnv: string): void {
 
   const document = SwaggerModule.createDocument(app, config);
 
-  SwaggerModule.setup(OPENAPI_UI_PATH, app, document, { jsonDocumentUrl: OPENAPI_JSON_PATH });
+  SwaggerModule.setup(OPENAPI_UI_PATH, app, document, {
+    jsonDocumentUrl: OPENAPI_JSON_PATH,
+    // Log in once in /docs; the UI refreshes the access cookie before it expires.
+    swaggerOptions: {
+      requestInterceptor: swaggerRefreshBeforeRequest,
+      responseInterceptor: swaggerTrackTokens,
+    },
+  });
 }

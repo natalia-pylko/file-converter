@@ -1,6 +1,12 @@
 import { QueryFailedError } from 'typeorm';
 
-import { isDatabaseUnavailable, isUniqueViolation, PG_UNIQUE_VIOLATION } from './postgres-errors';
+import {
+  isDatabaseUnavailable,
+  isRestrictViolation,
+  isUniqueViolation,
+  PG_RESTRICT_VIOLATION,
+  PG_UNIQUE_VIOLATION,
+} from './postgres-errors';
 
 function queryError(driverError: object): QueryFailedError {
   return new QueryFailedError('INSERT ...', [], Object.assign(new Error('db error'), driverError));
@@ -22,6 +28,21 @@ describe('isUniqueViolation', () => {
     expect(isUniqueViolation(queryError({ code: '23503' }))).toBe(false);
     expect(isUniqueViolation(new Error('boom'))).toBe(false);
     expect(isUniqueViolation(undefined)).toBe(false);
+  });
+});
+
+describe('isRestrictViolation', () => {
+  const restrict = queryError({ code: PG_RESTRICT_VIOLATION, constraint: 'fk_user_roles_role_id' });
+
+  it('detects a restrict violation, by constraint when given', () => {
+    expect(isRestrictViolation(restrict)).toBe(true);
+    expect(isRestrictViolation(restrict, 'fk_user_roles_role_id')).toBe(true);
+    expect(isRestrictViolation(restrict, 'fk_other')).toBe(false);
+  });
+
+  it('ignores NO ACTION (23503) and non-database errors', () => {
+    expect(isRestrictViolation(queryError({ code: '23503' }))).toBe(false);
+    expect(isRestrictViolation(new Error('boom'))).toBe(false);
   });
 });
 
