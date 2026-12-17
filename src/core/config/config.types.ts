@@ -69,4 +69,7 @@ export interface Config {
 
   // Redis: rate-limit counters
   REDIS_URL: string;
+
+  // RBAC: user who gets the admin role at startup
+  RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
 }

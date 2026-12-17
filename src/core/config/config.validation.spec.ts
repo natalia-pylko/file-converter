@@ -1,3 +1,4 @@
+import type { Config } from './config.types';
 import { configValidationSchema } from './config.validation';
 
 /** Minimal valid environment; tests override one variable at a time. */
@@ -198,5 +199,32 @@ describe('configValidationSchema', () => {
 
   it.each(['http://localhost:6380', 'localhost:6380'])('rejects REDIS_URL=%s', (url) => {
     expect(errorFor({ ...baseEnv, REDIS_URL: url })).toContain('REDIS_URL');
+  });
+
+  it('treats an empty RBAC_BOOTSTRAP_ADMIN_USER_ID as not set', () => {
+    const result = configValidationSchema.validate({
+      ...baseEnv,
+      RBAC_BOOTSTRAP_ADMIN_USER_ID: '',
+    });
+
+    expect(result.error).toBeUndefined();
+    expect((result.value as Config).RBAC_BOOTSTRAP_ADMIN_USER_ID).toBeUndefined();
+  });
+
+  it('accepts a UUID as RBAC_BOOTSTRAP_ADMIN_USER_ID', () => {
+    const id = '0b9f6c1e-3d2a-4f5b-8c7d-1e2f3a4b5c6d';
+    const result = configValidationSchema.validate({
+      ...baseEnv,
+      RBAC_BOOTSTRAP_ADMIN_USER_ID: id,
+    });
+
+    expect(result.error).toBeUndefined();
+    expect((result.value as Config).RBAC_BOOTSTRAP_ADMIN_USER_ID).toBe(id);
+  });
+
+  it('rejects a non-UUID RBAC_BOOTSTRAP_ADMIN_USER_ID', () => {
+    expect(errorFor({ ...baseEnv, RBAC_BOOTSTRAP_ADMIN_USER_ID: 'admin' })).toContain(
+      'RBAC_BOOTSTRAP_ADMIN_USER_ID',
+    );
   });
 });

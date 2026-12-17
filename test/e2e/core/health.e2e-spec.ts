@@ -1,7 +1,11 @@
+import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
 import type { Config } from '@/core/config/config.types';
+import { RbacPolicyRepository } from '@/modules/rbac/rbac-policy.repository';
+import { RbacSnapshotStore } from '@/modules/rbac/rbac-snapshot.store';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
@@ -15,6 +19,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await app?.close();
   });
 
@@ -28,7 +33,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     expect(res.json()).toEqual({ status: 'ok' });
   });
 
-  it('ready returns 200 with the database, Redis and routes up', async () => {
+  it('ready returns 200 with the database, Redis, routes and rbac up', async () => {
     const res = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(res.statusCode).toBe(200);
@@ -38,8 +43,30 @@ describe('GET /health/live and /health/ready (e2e)', () => {
         database: { status: 'up' },
         redis: { status: 'up' },
         routes: { status: 'up' },
+        rbac: { status: 'up' },
       },
     });
+  });
+
+  it('rbac is down after a failed snapshot reload and up again after a good one', async () => {
+    const store = app.get(RbacSnapshotStore);
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const failing = jest
+      .spyOn(RbacPolicyRepository.prototype, 'readSnapshotRows')
+      .mockRejectedValue(new Error('db blip'));
+    await app
+      .get(DataSource)
+      .query('UPDATE rbac_policy_state SET version = version + 1 WHERE id = 1');
+    await expect(store.current()).rejects.toThrow();
+
+    const down = await app.inject({ method: 'GET', url: '/health/ready' });
+    expect(down.statusCode).toBe(503);
+    expect(down.json()).toMatchObject({ details: { rbac: { status: 'down' } } });
+
+    failing.mockRestore();
+    await store.current();
+    const up = await app.inject({ method: 'GET', url: '/health/ready' });
+    expect(up.statusCode).toBe(200);
   });
 
   it('ready is not rate limited: more probes than the global limit all get 200', async () => {
@@ -97,6 +124,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json<{ details: unknown }>().details).toEqual({
       routes: { status: 'down', problems: 1 },
+      rbac: { status: 'up' },
     });
   });
 });

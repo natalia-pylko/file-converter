@@ -15,7 +15,7 @@ export class PolicyUnavailableError extends Error {
   }
 }
 
-/** The guard depends only on this contract; RBAC (feature 05) provides the implementation. */
+/** The guard depends only on this contract; `RbacModule` provides the implementation. */
 export abstract class AuthorizationPolicy {
   abstract authorize(
     userId: string,

@@ -57,6 +57,14 @@ Rate-limit counters live in Redis, so every app instance shares one limit.
 - **Outage:** the app does not start without Redis; while it is down, rate-limited routes answer 503 (fail closed) and `/health/ready` shows `redis: down`
 - **e2e:** use Redis DB 1, flushed before every test
 
+## RBAC
+
+Roles, permissions and grants live in PostgreSQL; every process keeps a read-only snapshot and reloads it when `rbac_policy_state.version` changes.
+
+- **First start:** the empty config is seeded (`rbac@manage`, `users@*`, roles `user` and `admin`); existing active users get `user`, new ones get it on activation
+- **First admin:** register and confirm a user, put its id into `RBAC_BOOTSTRAP_ADMIN_USER_ID`, restart. On every start, if no active user holds `rbac@manage`, this user (must be `active`) gets `admin`; otherwise a `warn` in the log, the app still starts
+- **Outage:** while the snapshot cannot be loaded, protected routes answer 503 and `/health/ready` shows `rbac: down`
+
 ## Libraries
 
 | Purpose       | Library                  |
@@ -73,7 +81,7 @@ Rate-limit counters live in Redis, so every app instance shares one limit.
 |---------------|-----------------|
 | Configuration | `ConfigModule`  |
 | Database      | `DatabaseModule` |
-| Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations) |
+| Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations, RBAC policy loaded) |
 
 ## Adding a Module
 

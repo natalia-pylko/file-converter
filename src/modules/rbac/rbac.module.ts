@@ -1,0 +1,55 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { PolicyReadiness } from '@/core/health/policy-readiness';
+// File import only: RbacModule provides the contract, it never imports AuthorizationModule.
+import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
+import { User } from '@/modules/users/user.entity';
+
+import { GrantAction } from './entities/grant-action.entity';
+import { Grant } from './entities/grant.entity';
+import { PermissionAction } from './entities/permission-action.entity';
+import { Permission } from './entities/permission.entity';
+import { RbacPolicyState } from './entities/rbac-policy-state.entity';
+import { Role } from './entities/role.entity';
+import { UserRole } from './entities/user-role.entity';
+import { DefaultRoleAssigner } from './default-role.assigner';
+import { RbacAudit } from './rbac-audit';
+import { RbacAuthorizationPolicy } from './rbac-authorization.policy';
+import { RbacBootstrap } from './rbac-bootstrap';
+import { RbacPolicyRepository } from './rbac-policy.repository';
+import { RbacSettings } from './rbac-settings';
+import { RbacSnapshotStore } from './rbac-snapshot.store';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      Role,
+      Permission,
+      PermissionAction,
+      Grant,
+      GrantAction,
+      UserRole,
+      RbacPolicyState,
+      User,
+    ]),
+  ],
+  providers: [
+    RbacAudit,
+    RbacPolicyRepository,
+    RbacSnapshotStore,
+    RbacSettings,
+    RbacBootstrap,
+    DefaultRoleAssigner,
+    { provide: AuthorizationPolicy, useClass: RbacAuthorizationPolicy },
+    { provide: PolicyReadiness, useExisting: RbacSnapshotStore },
+  ],
+  exports: [
+    AuthorizationPolicy,
+    RbacSnapshotStore,
+    RbacPolicyRepository,
+    DefaultRoleAssigner,
+    PolicyReadiness,
+  ],
+})
+export class RbacModule {}

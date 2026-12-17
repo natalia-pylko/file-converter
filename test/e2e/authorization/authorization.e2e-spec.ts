@@ -395,13 +395,13 @@ describe('Authorization: the chain after the access check (e2e)', () => {
     );
   });
 
-  it('until RBAC exists, the app policy answers 503 to every protected route', async () => {
-    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+  it('the app policy is RBAC: a user without roles gets 403, never the handler', async () => {
     await start({ fake: false });
 
     const res = await get(PROTECTED_URL);
 
-    expect(res.statusCode).toBe(503);
-    expect(res.json()).toEqual(AUTHORIZATION_UNAVAILABLE);
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual(PERMISSION_DENIED);
+    expect(handled).toEqual([]);
   });
 });
