@@ -6,39 +6,47 @@ export const PG_UNIQUE_VIOLATION = '23505';
 interface PgDriverError {
   code?: string;
   constraint?: string;
+  /** Set by Node on a failed connect (`port`) or DNS lookup (`hostname`). */
+  port?: number;
+  hostname?: string;
 }
 
-/**
- * The DB cannot be reached or refuses connections: network codes, SQLSTATE class 08 (connection
- * exception), 57P01-03 (server shutting down / starting), 53300 (too many connections).
- */
-const UNAVAILABLE_CODES = new Set([
+/** Where the DB lives: tells its network errors from those of other sockets (SMTP …). */
+export interface DatabaseEndpoint {
+  host: string;
+  port: number;
+}
+
+/** The server refuses: SQLSTATE 57P01-03 (shutting down / starting), 53300 (too many connections); class 08 below. */
+const SERVER_UNAVAILABLE_CODES = new Set(['57P01', '57P02', '57P03', '53300']);
+/** Node socket codes: any connection may raise them, not only the DB one. */
+const NETWORK_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
   'ETIMEDOUT',
   'ENOTFOUND',
   'EAI_AGAIN',
   'EHOSTUNREACH',
-  '57P01',
-  '57P02',
-  '57P03',
-  '53300',
 ]);
 /** node-postgres reports a dropped connection or a full pool by message only, without a code. */
 const UNAVAILABLE_MESSAGES = [/connection terminated/i, /timeout exceeded when trying to connect/i];
 
 /** Not a bug in our query but an outage: the client gets 503 and may retry, not 500. */
-export function isDatabaseUnavailable(error: unknown): boolean {
-  const cause: unknown = error instanceof QueryFailedError ? error.driverError : error;
+export function isDatabaseUnavailable(error: unknown, db: DatabaseEndpoint): boolean {
+  const fromQuery = error instanceof QueryFailedError;
+  const cause: unknown = fromQuery ? error.driverError : error;
   if (!(cause instanceof Error)) {
     return false;
   }
 
-  const { code } = cause as PgDriverError;
-  return (
-    (code !== undefined && (UNAVAILABLE_CODES.has(code) || code.startsWith('08'))) ||
-    UNAVAILABLE_MESSAGES.some((pattern) => pattern.test(cause.message))
-  );
+  const { code, port, hostname } = cause as PgDriverError;
+  if (code !== undefined && (SERVER_UNAVAILABLE_CODES.has(code) || code.startsWith('08'))) {
+    return true;
+  }
+  if (code !== undefined && NETWORK_CODES.has(code)) {
+    return fromQuery || port === db.port || hostname === db.host;
+  }
+  return UNAVAILABLE_MESSAGES.some((pattern) => pattern.test(cause.message));
 }
 
 /** Uniqueness is guaranteed by the DB (safe under concurrent requests); the code maps it to 409. */

@@ -26,29 +26,49 @@ describe('isUniqueViolation', () => {
 });
 
 describe('isDatabaseUnavailable', () => {
-  const withCode = (code: string) => Object.assign(new Error('connect failed'), { code });
+  const db = { host: 'db.internal', port: 5432 };
+  const withFields = (fields: object) => Object.assign(new Error('connect failed'), fields);
 
-  it.each(['ECONNREFUSED', 'ETIMEDOUT', '57P01', '53300', '08006'])(
-    'detects a connection error with code %s',
+  it.each(['57P01', '53300', '08006'])(
+    'detects the server-side code %s from any source',
     (code) => {
-      expect(isDatabaseUnavailable(withCode(code))).toBe(true);
+      expect(isDatabaseUnavailable(withFields({ code }), db)).toBe(true);
     },
   );
 
   it('looks inside a QueryFailedError', () => {
-    expect(isDatabaseUnavailable(queryError({ code: '57P01' }))).toBe(true);
+    expect(isDatabaseUnavailable(queryError({ code: '57P01' }), db)).toBe(true);
+  });
+
+  it.each([
+    ['a refused connect to the DB port', { code: 'ECONNREFUSED', port: 5432 }],
+    ['a DNS failure for the DB host', { code: 'ENOTFOUND', hostname: 'db.internal' }],
+  ])('detects %s', (_case, fields) => {
+    expect(isDatabaseUnavailable(withFields(fields), db)).toBe(true);
+  });
+
+  it('detects a network code inside a QueryFailedError (socket reset mid-query)', () => {
+    expect(isDatabaseUnavailable(queryError({ code: 'ECONNRESET' }), db)).toBe(true);
+  });
+
+  it.each([
+    ['a refused connect to another port (SMTP)', { code: 'ECONNREFUSED', port: 587 }],
+    ['a DNS failure for another host', { code: 'ENOTFOUND', hostname: 'smtp.example.com' }],
+    ['a network code without an address', { code: 'ETIMEDOUT' }],
+  ])('ignores %s', (_case, fields) => {
+    expect(isDatabaseUnavailable(withFields(fields), db)).toBe(false);
   });
 
   it.each(['Connection terminated unexpectedly', 'timeout exceeded when trying to connect'])(
-    'detects node-postgres errors without a code: %s',
+    'detects the node-postgres message "%s"',
     (message) => {
-      expect(isDatabaseUnavailable(new Error(message))).toBe(true);
+      expect(isDatabaseUnavailable(new Error(message), db)).toBe(true);
     },
   );
 
   it('ignores query errors and non-errors', () => {
-    expect(isDatabaseUnavailable(queryError({ code: PG_UNIQUE_VIOLATION }))).toBe(false);
-    expect(isDatabaseUnavailable(new Error('boom'))).toBe(false);
-    expect(isDatabaseUnavailable('ECONNREFUSED')).toBe(false);
+    expect(isDatabaseUnavailable(queryError({ code: PG_UNIQUE_VIOLATION }), db)).toBe(false);
+    expect(isDatabaseUnavailable(new Error('boom'), db)).toBe(false);
+    expect(isDatabaseUnavailable('ECONNREFUSED', db)).toBe(false);
   });
 });

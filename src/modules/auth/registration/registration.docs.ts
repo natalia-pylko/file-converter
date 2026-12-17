@@ -18,21 +18,21 @@ import {
 } from '@/core/http/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import {
+  ConfirmationAttemptsExhaustedException,
+  ConfirmationEmailNotSentException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/modules/auth/email-challenge/email-challenge.exceptions';
 import { PASSWORD_DIGIT_MESSAGE } from '@/modules/auth/password/password-policy.decorator';
 import { EmailTakenException } from '@/modules/users/users.exceptions';
 
 import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
 import { ConfirmOtpDto, INVALID_CODE_MESSAGE } from './dto/confirm-otp.dto';
-import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { INVALID_EMAIL_MESSAGE } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import {
-  ConfirmationAttemptsExhaustedException,
-  ConfirmationEmailNotSentException,
-  InvalidConfirmationException,
-  NoPendingConfirmationException,
-  ResendCooldownException,
-} from './email-confirmation.exceptions';
+import { NoPendingConfirmationException } from './email-confirmation.exceptions';
 
 // Swagger examples from the same exception classes the code throws, so they cannot drift.
 const LETTER_NOT_SENT = {

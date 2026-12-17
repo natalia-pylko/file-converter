@@ -1,14 +1,16 @@
 import { BadRequestException } from '@nestjs/common';
 
+import { ConfirmMagicLinkDto } from '@/modules/auth/registration/dto/confirm-magic-link.dto';
+import { ConfirmOtpDto } from '@/modules/auth/registration/dto/confirm-otp.dto';
+
 import { ConfirmBodyPipe } from './confirm-body.pipe';
-import { ConfirmMagicLinkDto } from './confirm-magic-link.dto';
-import { ConfirmOtpDto } from './confirm-otp.dto';
 
 const ATTEMPT_ID = '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70';
 const TOKEN = 'q3Zr1dC0b8yXnV6m2Lk9Pw4sT7aE5hJ0uF1gR2iO3pM';
 
 describe('ConfirmBodyPipe', () => {
-  const pipe = new ConfirmBodyPipe();
+  // Registration DTOs as a real pair; the pipe itself knows no concrete DTO.
+  const pipe = new ConfirmBodyPipe(ConfirmOtpDto, ConfirmMagicLinkDto);
 
   /** The 400 response body the client would get. */
   const responseOf = async (value: unknown): Promise<unknown> => {

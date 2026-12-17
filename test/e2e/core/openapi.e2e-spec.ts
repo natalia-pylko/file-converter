@@ -12,6 +12,8 @@ const TOKEN_AND_REGISTRATION_ROUTES = [
   '/auth/register/confirm',
   '/auth/register/resend',
   '/auth/login',
+  '/auth/login/confirm',
+  '/auth/login/resend',
   '/auth/refresh',
 ];
 
@@ -72,7 +74,37 @@ describe('OpenAPI (e2e)', () => {
     expect(Object.keys(doc.components.schemas.ResendDto.properties ?? {})).toEqual(['email']);
   });
 
-  it.each(['/auth/login', '/auth/refresh', '/auth/logout'])(
+  it('describes POST /auth/login/confirm: both body shapes and its response codes', () => {
+    const operation = doc.paths['/auth/login/confirm'].post as {
+      responses: Record<string, unknown>;
+      requestBody: { content: Record<string, { schema: { oneOf: { $ref: string }[] } }> };
+    };
+
+    expect(Object.keys(operation.responses).sort()).toEqual([
+      '204',
+      '400',
+      '401',
+      '403',
+      '429',
+      '503',
+    ]);
+    const refs = operation.requestBody.content['application/json'].schema.oneOf.map((s) => s.$ref);
+    expect(refs).toEqual([
+      '#/components/schemas/LoginConfirmOtpDto',
+      '#/components/schemas/LoginConfirmMagicLinkDto',
+    ]);
+  });
+
+  it('describes POST /auth/login/resend with its response codes and body', () => {
+    const responses = doc.paths['/auth/login/resend'].post.responses;
+
+    expect(Object.keys(responses).sort()).toEqual(['202', '400', '401', '403', '429', '503']);
+    expect(Object.keys(doc.components.schemas.LoginResendDto.properties ?? {})).toEqual([
+      'attemptId',
+    ]);
+  });
+
+  it.each(['/auth/login', '/auth/login/confirm', '/auth/refresh', '/auth/logout'])(
     '%s: the 204 response documents Set-Cookie',
     (path) => {
       const responses = doc.paths[path].post.responses as Record<
@@ -90,7 +122,20 @@ describe('OpenAPI (e2e)', () => {
       { headers?: Record<string, unknown> }
     >;
 
-    expect(Object.keys(login).sort()).toEqual(['204', '400', '401', '403', '429', '503']);
+    expect(Object.keys(login).sort()).toEqual(['202', '204', '400', '401', '403', '429', '503']);
+    // 503 of an unsent letter carries the attempt, so the client can resend; the other 503s do not.
+    const login503 = login['503'] as {
+      content: Record<string, { schema: { oneOf: { $ref: string }[] } }>;
+    };
+    expect(login503.content['application/json'].schema.oneOf.map((s) => s.$ref)).toEqual([
+      '#/components/schemas/ErrorResponseDto',
+      '#/components/schemas/ConfirmationEmailNotSentResponseDto',
+    ]);
+    expect(
+      Object.keys(doc.components.schemas.ConfirmationEmailNotSentResponseDto.properties ?? {}),
+    ).toEqual(
+      expect.arrayContaining(['confirmationRequired', 'method', 'attemptId', 'retryAfterSeconds']),
+    );
     expect(Object.keys(login['429'].headers ?? {}).sort()).toEqual([
       'Retry-After',
       'Retry-After-login',
@@ -116,6 +161,8 @@ describe('OpenAPI (e2e)', () => {
   it.each([
     ['/auth/register', 'Retry-After-register'],
     ['/auth/register/confirm', 'Retry-After-confirm'],
+    ['/auth/login/confirm', 'Retry-After-confirm'],
+    ['/auth/login/resend', 'Retry-After-resend'],
     ['/auth/refresh', 'Retry-After-refresh'],
     ['/auth/logout', undefined],
   ])('%s: 429 describes the global Retry-After and the throttler header %s', (path, header) => {

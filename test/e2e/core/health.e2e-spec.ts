@@ -7,8 +7,6 @@ import { createTestApp } from '../../support/create-test-app';
 describe('GET /health (e2e)', () => {
   let app: NestFastifyApplication;
 
-  // A fresh app per test: the throttler counter lives in memory,
-  // so each test starts with an empty limit.
   beforeEach(async () => {
     app = await createTestApp();
   });
@@ -27,15 +25,12 @@ describe('GET /health (e2e)', () => {
     });
   });
 
-  it('returns 429 once the global rate limit is exceeded', async () => {
+  it('is not rate limited: more probes than the global limit all get 200', async () => {
     const limit = Number(app.get(ConfigService).get('THROTTLE_GLOBAL_LIMIT'));
 
-    for (let i = 0; i < limit; i++) {
+    for (let i = 0; i <= limit; i++) {
       const res = await app.inject({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(200);
     }
-
-    const blocked = await app.inject({ method: 'GET', url: '/health' });
-    expect(blocked.statusCode).toBe(429);
   });
 });

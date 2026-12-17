@@ -31,6 +31,7 @@ describe('CsrfGuard', () => {
     ['GET from any origin', 'GET', { origin: 'https://evil.example.com' }],
     ['OPTIONS preflight', 'OPTIONS', { origin: 'https://evil.example.com' }],
     ['POST without Origin (curl, server clients)', 'POST', {}],
+    ['POST without Origin from the same site', 'POST', { 'sec-fetch-site': 'same-site' }],
     ['same-origin POST', 'POST', { origin: OWN }],
     [
       'trusted origin with X-CSRF-Protection: 1',
@@ -47,7 +48,7 @@ describe('CsrfGuard', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<[string, Record<string, string>, string]>([
     [
       'untrusted origin, even with the header',
       { origin: 'https://evil.example.com', 'x-csrf-protection': '1' },
@@ -63,6 +64,11 @@ describe('CsrfGuard', () => {
       'trusted origin with a value other than 1',
       { origin: TRUSTED, 'x-csrf-protection': 'true' },
       'missing_header',
+    ],
+    [
+      'no Origin, but the browser says cross-site',
+      { 'sec-fetch-site': 'cross-site' },
+      'cross_site_without_origin',
     ],
   ])('rejects %s with 403 and logs the reason', (_case, headers, reason) => {
     expect(() => guard.canActivate(contextOf('POST', headers))).toThrow(CsrfRejectedException);

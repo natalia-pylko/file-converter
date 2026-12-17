@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
+import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
 import { EmailTakenException } from './users.exceptions';
@@ -43,6 +44,15 @@ export class UsersService {
   /** For the per-request session check: only the two columns it needs. */
   findStatusById(id: string): Promise<Pick<User, 'id' | 'status'> | null> {
     return this.users.findOne({ where: { id }, select: { id: true, status: true } });
+  }
+
+  /** FOR UPDATE: a parallel status change waits for the caller's COMMIT. Needs @Transactional. Email: for a resent letter. */
+  findStatusByIdWithLock(id: string): Promise<Pick<User, 'id' | 'status' | 'email'> | null> {
+    return this.users.findOne({
+      where: { id },
+      select: { id: true, status: true, email: true },
+      lock: WITH_ROW_LOCK,
+    });
   }
 
   /** Pending → active. Runs inside the caller's transaction. */

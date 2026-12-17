@@ -1,5 +1,5 @@
 import { MailMessage } from '@/core/mail/mail.service';
-import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
 /** Only what differs between OTP and magic link; the rest is shared in RegistrationService. */
 export abstract class ConfirmationStrategy {

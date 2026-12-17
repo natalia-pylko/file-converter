@@ -14,6 +14,8 @@ const baseEnv = {
   JWT_ACCESS_SECRET: 'j'.repeat(32),
   JWT_REFRESH_SECRET: 'r'.repeat(32),
   AUDIT_HMAC_KEY: 'h'.repeat(32),
+  LOGIN_CHALLENGE_HMAC_KEY: 'l'.repeat(32),
+  LOGIN_CONFIRM_URL: 'http://localhost:5174/confirm-login',
   JWT_ISSUER: 'file-converter-api',
   JWT_AUDIENCE: 'file-converter-web',
   REGISTRATION_CONFIRM_URL: 'http://localhost:5174/confirm-email',
@@ -54,6 +56,8 @@ describe('configValidationSchema', () => {
       THROTTLE_REFRESH_TTL: 60000,
       THROTTLE_REFRESH_LIMIT: 30,
       AUTH_COOKIE_SAME_SITE: 'strict',
+      LOGIN_EMAIL_CONFIRMATION_ENABLED: false,
+      LOGIN_EMAIL_CONFIRMATION_METHOD: 'otp',
     });
   });
 
@@ -104,15 +108,17 @@ describe('configValidationSchema', () => {
     );
   });
 
-  it.each(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'AUDIT_HMAC_KEY'] as const)(
-    'rejects %s shorter than 32 bytes or empty',
-    (key) => {
-      expect(errorFor({ ...baseEnv, [key]: 'k'.repeat(31) })).toContain(
-        `"${key}" must be at least 32 bytes`,
-      );
-      expect(errorFor({ ...baseEnv, [key]: '' })).toContain(key);
-    },
-  );
+  it.each([
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'LOGIN_CHALLENGE_HMAC_KEY',
+  ] as const)('rejects %s shorter than 32 bytes or empty', (key) => {
+    expect(errorFor({ ...baseEnv, [key]: 'k'.repeat(31) })).toContain(
+      `"${key}" must be at least 32 bytes`,
+    );
+    expect(errorFor({ ...baseEnv, [key]: '' })).toContain(key);
+  });
 
   it('counts bytes, not characters: 16 two-byte chars are 32 bytes', () => {
     expect(errorFor({ ...baseEnv, JWT_ACCESS_SECRET: 'я'.repeat(16) })).toBeUndefined();
@@ -123,6 +129,9 @@ describe('configValidationSchema', () => {
     ['JWT_ACCESS_SECRET', 'CONFIRMATION_HMAC_SECRET'],
     ['AUDIT_HMAC_KEY', 'JWT_REFRESH_SECRET'],
     ['AUDIT_HMAC_KEY', 'COOKIE_SECRET'],
+    ['LOGIN_CHALLENGE_HMAC_KEY', 'AUDIT_HMAC_KEY'],
+    ['LOGIN_CHALLENGE_HMAC_KEY', 'CONFIRMATION_HMAC_SECRET'],
+    ['LOGIN_CHALLENGE_HMAC_KEY', 'JWT_ACCESS_SECRET'],
   ] as const)('rejects %s equal to %s (one shared key is forbidden)', (key, other) => {
     expect(errorFor({ ...baseEnv, [key]: baseEnv[other] })).toContain(`"${key}" must differ from`);
   });

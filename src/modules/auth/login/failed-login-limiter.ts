@@ -29,9 +29,9 @@ export class FailedLoginLimiter {
       // A slot frees when the oldest attempt leaves the window.
       return Math.ceil((times[0] + WINDOW_MS - now) / 1000);
     }
-    if (!this.attempts.has(key) && this.attempts.size >= MAX_TRACKED_PAIRS) {
-      // Bounded memory: evicting the oldest pair beats refusing every new one.
-      this.attempts.delete(this.attempts.keys().next().value as string);
+    if (!this.attempts.has(key) && !this.makeRoom(now)) {
+      // Every tracked pair is blocked (a mass attack): refuse new pairs rather than unblock one.
+      return LOGIN_FAILURE_WINDOW_SECONDS;
     }
     times.push(now);
     this.attempts.set(key, times);
@@ -51,6 +51,20 @@ export class FailedLoginLimiter {
     if (times?.length === 0) {
       this.attempts.delete(key);
     }
+  }
+
+  /** Bounded memory: evicts the oldest pair that is not blocked, so a flood of pairs never lifts a block. */
+  private makeRoom(now: number): boolean {
+    if (this.attempts.size < MAX_TRACKED_PAIRS) {
+      return true;
+    }
+    for (const key of this.attempts.keys()) {
+      if (this.recent(key, now).length < LOGIN_FAILURE_LIMIT) {
+        this.attempts.delete(key);
+        return true;
+      }
+    }
+    return false;
   }
 
   private recent(key: string, now: number): number[] {

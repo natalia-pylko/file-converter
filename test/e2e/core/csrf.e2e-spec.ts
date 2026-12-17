@@ -61,6 +61,7 @@ describe('CSRF (e2e)', () => {
       () => ({ origin: 'http://evil.api.local', 'x-csrf-protection': '1' }),
     ],
     ['a sandboxed page (Origin: null)', () => ({ origin: 'null', 'x-csrf-protection': '1' })],
+    ['a cross-site browser request without Origin', () => ({ 'sec-fetch-site': 'cross-site' })],
   ])('403 csrf_rejected for %s, before the handler runs', async (_case, headers) => {
     const res = await logout(headers());
 

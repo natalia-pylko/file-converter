@@ -3,31 +3,31 @@ import { Transactional } from 'typeorm-transactional';
 
 import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import {
+  ConfirmationAttemptsExhaustedException,
+  ConfirmationEmailNotSentException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/modules/auth/email-challenge/email-challenge.exceptions';
+import {
+  MAX_ATTEMPTS,
+  secondsUntilResend,
+} from '@/modules/auth/email-challenge/email-challenge.policy';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { ConfirmationMethod } from './confirmation-method.enum';
 import { ConfirmationSecretService } from './confirmation-secret.service';
-import type { ConfirmBody } from './dto/confirm-body.pipe';
-import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
+import type { ConfirmBody } from './dto/confirm-body';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { ResendDto } from './dto/resend.dto';
 import { EmailConfirmation } from './email-confirmation.entity';
-import {
-  MAX_ATTEMPTS,
-  EmailConfirmationsService,
-  secondsUntilResend,
-} from './email-confirmations.service';
-import {
-  ConfirmationAttemptsExhaustedException,
-  ConfirmationEmailNotSentException,
-  InvalidConfirmationException,
-  NoPendingConfirmationException,
-  ResendCooldownException,
-} from './email-confirmation.exceptions';
+import { NoPendingConfirmationException } from './email-confirmation.exceptions';
+import { EmailConfirmationsService } from './email-confirmations.service';
 import { RegistrationSettings } from './registration-settings';
 import { ConfirmationStrategy } from './strategies/confirmation.strategy';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';
@@ -97,7 +97,7 @@ export class RegistrationService {
     // After COMMIT: a rollback cannot recall a letter that already went out.
     await this.sendConfirmationEmail(user, confirmation, secret, strategy);
 
-    return ConfirmationRequiredResponseDto.fromConfirmation(confirmation);
+    return ConfirmationRequiredResponseDto.of(confirmation);
   }
 
   /** Ignores the confirmation flag: an already issued attempt can always be finished. */
@@ -181,7 +181,7 @@ export class RegistrationService {
     // After COMMIT, like in register: the lock is not held while SMTP is slow.
     await this.sendConfirmationEmail(user, confirmation, secret, strategy);
 
-    return ConfirmationRequiredResponseDto.fromConfirmation(confirmation);
+    return ConfirmationRequiredResponseDto.of(confirmation);
   }
 
   /** Throwing is safe here: nothing is written before the checks pass. */

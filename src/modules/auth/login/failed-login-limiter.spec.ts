@@ -91,13 +91,39 @@ describe('FailedLoginLimiter', () => {
     expect(tracked()).toBe(1);
   });
 
-  it('keeps memory bounded: the oldest pair is evicted at the cap', () => {
-    for (let n = 0; n < MAX_TRACKED_PAIRS; n++) {
-      limiter.tryBegin(`u${n}@example.com`, ip);
+  /** Straight into the map: 50k pairs through tryBegin take seconds. */
+  const fillWithOtherPairs = (count: number, attemptsEach = 1) => {
+    const pairs = (limiter as unknown as { attempts: Map<string, number[]> }).attempts;
+    for (let n = 0; n < count; n++) {
+      pairs.set(
+        JSON.stringify([`u${n}@example.com`, ip]),
+        Array.from({ length: attemptsEach }, () => Date.now()),
+      );
     }
+  };
+
+  it('keeps memory bounded: the oldest pair is evicted at the cap', () => {
+    fillWithOtherPairs(MAX_TRACKED_PAIRS);
 
     attempt(1);
 
+    expect(tracked()).toBe(MAX_TRACKED_PAIRS);
+  });
+
+  it('a blocked pair is never evicted: a flood of new pairs does not lift the block', () => {
+    attempt(LOGIN_FAILURE_LIMIT);
+    fillWithOtherPairs(MAX_TRACKED_PAIRS - 1);
+
+    attempt(1, 'new@example.com');
+
+    expect(tracked()).toBe(MAX_TRACKED_PAIRS);
+    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS);
+  });
+
+  it('every tracked pair blocked: a new pair is refused for the window', () => {
+    fillWithOtherPairs(MAX_TRACKED_PAIRS, LOGIN_FAILURE_LIMIT);
+
+    expect(limiter.tryBegin(email, ip)).toBe(LOGIN_FAILURE_WINDOW_SECONDS);
     expect(tracked()).toBe(MAX_TRACKED_PAIRS);
   });
 });

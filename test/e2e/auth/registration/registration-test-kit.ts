@@ -2,7 +2,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { MailService } from '@/core/mail/mail.service';
-import { ConfirmationMethod } from '@/modules/auth/registration/confirmation-method.enum';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
 import { createTestApp } from '../../../support/create-test-app';

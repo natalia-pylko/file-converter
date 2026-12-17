@@ -5,14 +5,22 @@ import {
   InvalidCredentialsException,
   TooManyLoginFailuresException,
 } from '@/modules/auth/auth.exceptions';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { TokenService } from '@/modules/auth/tokens/token.service';
 import type { TokenPair } from '@/modules/auth/tokens/token.types';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
+import { LoginConfirmationService } from './confirmation/login-confirmation.service';
+import { LoginConfirmationSettings } from './confirmation/login-confirmation-settings';
 import { LoginDto } from './dto/login.dto';
 import { FailedLoginLimiter } from './failed-login-limiter';
+
+/** Direct login gives the pair; with email confirmation on, a 202 body and a letter instead. */
+export type LoginResult =
+  | { kind: 'tokens'; pair: TokenPair }
+  | { kind: 'confirmation'; response: ConfirmationRequiredResponseDto };
 
 @Injectable()
 export class LoginService {
@@ -22,10 +30,11 @@ export class LoginService {
     private readonly tokens: TokenService,
     private readonly failures: FailedLoginLimiter,
     private readonly audit: AuthAudit,
+    private readonly confirmationSettings: LoginConfirmationSettings,
+    private readonly confirmation: LoginConfirmationService,
   ) {}
 
-  /** Direct login (no email step): a token pair for an active user with the right password. */
-  async login({ email, password }: LoginDto, ip: string): Promise<TokenPair> {
+  async login({ email, password }: LoginDto, ip: string): Promise<LoginResult> {
     // Before the DB and argon2: a blocked pair costs the server nothing.
     const retryAfter = this.failures.tryBegin(email, ip);
     if (retryAfter !== null) {
@@ -50,10 +59,14 @@ export class LoginService {
       throw new InvalidCredentialsException();
     }
 
+    // The password was right: an email step that follows is not a failed login.
     this.failures.succeeded(email, ip);
+    if (this.confirmationSettings.enabled) {
+      return { kind: 'confirmation', response: await this.confirmation.start(user.id, email) };
+    }
     const pair = await this.tokens.issuePair(user.id);
     this.audit.loginSucceeded(user.id);
-    return pair;
+    return { kind: 'tokens', pair };
   }
 
   private async checkPassword(email: string, password: string) {

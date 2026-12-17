@@ -21,7 +21,8 @@ async function bootstrap() {
 
   await configureApp(app);
 
-  await app.listen(configService.get('PORT'));
+  // All interfaces: in a container the default (localhost) is unreachable from outside.
+  await app.listen(configService.get('PORT'), '0.0.0.0');
 }
 
 void bootstrap();

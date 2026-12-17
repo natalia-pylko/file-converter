@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
-
-import { ConfirmationMethod } from './confirmation-method.enum';
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 
 /** A provider, not env reads: e2e switch settings with overrideProvider (env is frozen on import). */
 @Injectable()

@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { FastifyReply } from 'fastify';
 
+import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { UserStatus } from '@/modules/users/user-status.enum';
 
-import { ConfirmationMethod } from './confirmation-method.enum';
-import { ConfirmationRequiredResponseDto } from './dto/confirmation-required-response.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { RegistrationController } from './registration.controller';
 import { RegistrationService } from './registration.service';

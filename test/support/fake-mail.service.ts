@@ -35,6 +35,11 @@ export class FakeMailService extends MailService {
     return this.extract(/#token=([A-Za-z0-9_-]{43})/);
   }
 
+  /** The `attemptId.secret` token from the last login magic link letter. */
+  lastLoginToken(): string {
+    return this.extract(/#token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/);
+  }
+
   private extract(pattern: RegExp): string {
     const match = pattern.exec(this.lastLetter().text);
     if (!match) {

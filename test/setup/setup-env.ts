@@ -16,6 +16,10 @@ process.env.AUDIT_HMAC_KEY = 'test-audit-hmac-key-of-at-least-32-bytes';
 process.env.JWT_ISSUER = 'file-converter-api';
 process.env.JWT_AUDIENCE = 'file-converter-web';
 process.env.REGISTRATION_CONFIRM_URL = 'http://localhost:5174/confirm-email';
+// Direct login; confirmation e2e override LoginConfirmationSettings.
+process.env.LOGIN_EMAIL_CONFIRMATION_ENABLED = 'false';
+process.env.LOGIN_CHALLENGE_HMAC_KEY = 'test-login-challenge-hmac-key-of-32-bytes';
+process.env.LOGIN_CONFIRM_URL = 'http://localhost:5174/confirm-login';
 process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
