@@ -23,7 +23,6 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
   const logout = (cookies?: Record<string, string>) =>
     app.inject({ method: 'POST', url: '/auth/logout', cookies });
 
-  // A fresh app per test: rate limit and failure counters live in memory.
   beforeEach(async () => {
     app = await createTestApp();
     await truncateTables(app, 'email_confirmations', 'users');
@@ -139,6 +138,21 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
       expect(setCookies(blocked)).toEqual([]);
 
       expect((await login(valid, OTHER_IP)).statusCode).toBe(204);
+    });
+
+    it('another app instance sees the same failures (counters in Redis)', async () => {
+      for (let n = 0; n < 5; n++) {
+        expect((await login({ ...valid, password: 'Wrong1234' })).statusCode).toBe(401);
+      }
+
+      const second = await createTestApp();
+      try {
+        const res = await second.inject({ method: 'POST', url: '/auth/login', payload: valid });
+        expect(res.statusCode).toBe(429);
+        expect(res.json()).toMatchObject({ code: 'too_many_login_failures' });
+      } finally {
+        await second.close();
+      }
     });
 
     it('30 logins a minute per IP, whatever the email', async () => {

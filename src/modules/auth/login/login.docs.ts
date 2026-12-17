@@ -15,6 +15,7 @@ import {
   DATABASE_UNAVAILABLE_EXAMPLE,
   ErrorResponseDto,
   errorExample,
+  LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER, ThrottlerName } from '@/core/throttler/use-throttler.decorator';
@@ -68,6 +69,7 @@ const tokensUnavailable = (description: string): MethodDecorator =>
     examples: {
       tokens: { summary: 'Signing failed', value: errorExample(new TokenSigningFailedException()) },
       database: DATABASE_UNAVAILABLE_EXAMPLE,
+      limits: LIMITS_UNAVAILABLE_EXAMPLE,
     },
   });
 
@@ -145,6 +147,7 @@ export const ApiLoginDocs = (): MethodDecorator =>
           value: errorExample(new TokenSigningFailedException()),
         },
         database: DATABASE_UNAVAILABLE_EXAMPLE,
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
         email: {
           summary: 'Letter not sent',
           value: errorExample(
@@ -305,6 +308,7 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
         'retry after the pause',
       examples: {
         database: DATABASE_UNAVAILABLE_EXAMPLE,
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
         email: {
           summary: 'Letter not sent',
           value: errorExample(
@@ -365,4 +369,9 @@ export const ApiLogoutDocs = (): MethodDecorator =>
       },
     }),
     ApiTooManyRequests(GLOBAL_THROTTLER, { description: 'Global per-IP rate limit exceeded' }),
+    ApiServiceUnavailableResponse({
+      type: ErrorResponseDto,
+      description: 'Rate-limit store unavailable',
+      examples: { limits: LIMITS_UNAVAILABLE_EXAMPLE },
+    }),
   );

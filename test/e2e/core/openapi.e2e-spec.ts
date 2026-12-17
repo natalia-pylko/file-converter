@@ -148,6 +148,7 @@ describe('OpenAPI (e2e)', () => {
       '204',
       '403',
       '429',
+      '503',
     ]);
     expect(Object.keys(doc.paths['/auth/refresh'].post.responses).sort()).toEqual([
       '204',
@@ -218,6 +219,23 @@ describe('OpenAPI (e2e)', () => {
       error: 'Service Unavailable',
     });
   });
+
+  it.each([...TOKEN_AND_REGISTRATION_ROUTES, '/auth/logout'])(
+    '%s: 503 covers the rate-limit store outage',
+    (path) => {
+      type Content = { examples?: Record<string, { value: unknown }> };
+      const responses = doc.paths[path].post.responses as Record<
+        string,
+        { content: Record<string, Content> }
+      >;
+
+      expect(responses['503'].content['application/json'].examples?.limits?.value).toEqual({
+        statusCode: 503,
+        message: 'Service temporarily unavailable',
+        error: 'Service Unavailable',
+      });
+    },
+  );
 
   it.each([...TOKEN_AND_REGISTRATION_ROUTES, '/auth/logout'])(
     '%s: 403 csrf_rejected and the X-CSRF-Protection header are documented',

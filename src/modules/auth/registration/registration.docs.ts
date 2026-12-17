@@ -15,6 +15,7 @@ import {
   DATABASE_UNAVAILABLE_EXAMPLE,
   ErrorResponseDto,
   errorExample,
+  LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
@@ -76,7 +77,11 @@ export const ApiRegisterDocs = (): MethodDecorator =>
       description:
         'Letter not sent (the pending account stays — use resend, not register), ' +
         'or the database is unavailable',
-      examples: { letterNotSent: LETTER_NOT_SENT, database: DATABASE_UNAVAILABLE_EXAMPLE },
+      examples: {
+        letterNotSent: LETTER_NOT_SENT,
+        database: DATABASE_UNAVAILABLE_EXAMPLE,
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
+      },
     }),
   );
 
@@ -142,8 +147,8 @@ export const ApiConfirmDocs = (): MethodDecorator =>
     }),
     ApiServiceUnavailableResponse({
       type: ErrorResponseDto,
-      description: 'Database unavailable',
-      example: DATABASE_UNAVAILABLE_EXAMPLE.value,
+      description: 'Database or rate-limit store unavailable',
+      examples: { database: DATABASE_UNAVAILABLE_EXAMPLE, limits: LIMITS_UNAVAILABLE_EXAMPLE },
     }),
   );
 
@@ -196,6 +201,10 @@ export const ApiResendDocs = (): MethodDecorator =>
       type: ErrorResponseDto,
       description:
         'Letter not sent (resend can be retried at once), or the database is unavailable',
-      examples: { letterNotSent: LETTER_NOT_SENT, database: DATABASE_UNAVAILABLE_EXAMPLE },
+      examples: {
+        letterNotSent: LETTER_NOT_SENT,
+        database: DATABASE_UNAVAILABLE_EXAMPLE,
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
+      },
     }),
   );

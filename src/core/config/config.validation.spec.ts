@@ -22,6 +22,7 @@ const baseEnv = {
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
   SMTP_FROM: 'no-reply@file-converter.local',
+  REDIS_URL: 'redis://localhost:6380',
 };
 
 type Env = Partial<Record<string, string>>;
@@ -182,5 +183,20 @@ describe('configValidationSchema', () => {
     expect(
       errorFor({ ...baseEnv, REGISTRATION_CONFIRMATION_METHOD: 'magic_link' }),
     ).toBeUndefined();
+  });
+
+  it('requires REDIS_URL: without the rate-limit store the app must not start', () => {
+    expect(errorFor(without('REDIS_URL'))).toContain('REDIS_URL');
+  });
+
+  it.each(['redis://localhost:6380/1', 'rediss://user:pass@redis.example.com:6380'])(
+    'accepts REDIS_URL=%s',
+    (url) => {
+      expect(errorFor({ ...baseEnv, REDIS_URL: url })).toBeUndefined();
+    },
+  );
+
+  it.each(['http://localhost:6380', 'localhost:6380'])('rejects REDIS_URL=%s', (url) => {
+    expect(errorFor({ ...baseEnv, REDIS_URL: url })).toContain('REDIS_URL');
   });
 });

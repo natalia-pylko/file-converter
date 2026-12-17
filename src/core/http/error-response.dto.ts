@@ -2,6 +2,7 @@ import { HttpException } from '@nestjs/common';
 import { ApiProperty, ApiResponseExamples } from '@nestjs/swagger';
 
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
+import { RedisUnavailableException } from '@/core/redis/redis-unavailable.exception';
 
 /** Shape of Nest's default error body (BaseExceptionFilter). Used only to document 4xx/5xx in OpenAPI. */
 export class ErrorResponseDto {
@@ -53,4 +54,10 @@ export function errorExample(exception: HttpException): ErrorResponseDto {
 export const DATABASE_UNAVAILABLE_EXAMPLE: ApiResponseExamples = {
   summary: 'Database unavailable',
   value: errorExample(new DatabaseUnavailableException()),
+};
+
+/** Every rate-limited route answers 503 while Redis is down (fail closed). */
+export const LIMITS_UNAVAILABLE_EXAMPLE: ApiResponseExamples = {
+  summary: 'Rate-limit store unavailable',
+  value: errorExample(new RedisUnavailableException()),
 };
