@@ -64,7 +64,11 @@ describe('CORS (e2e)', () => {
   it('exposes X-Request-Id to browser code', async () => {
     const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
 
-    const res = await app.inject({ method: 'GET', url: '/health', headers: { origin: trusted } });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/health/ready',
+      headers: { origin: trusted },
+    });
 
     expect(res.headers['access-control-expose-headers']).toContain('x-request-id');
   });

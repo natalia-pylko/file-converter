@@ -1,11 +1,13 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ConfigService } from '@/core/config/config.service';
+import type { Config } from '@/core/config/config.types';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
+import { MisconfiguredTestModule } from '../../support/misconfigured-test.module';
 
-describe('GET /health (e2e)', () => {
+describe('GET /health/live and /health/ready (e2e)', () => {
   let app: NestFastifyApplication;
 
   beforeEach(async () => {
@@ -16,35 +18,85 @@ describe('GET /health (e2e)', () => {
     await app?.close();
   });
 
-  it('returns 200 with the database and Redis up', async () => {
-    const res = await app.inject({ method: 'GET', url: '/health' });
+  it('live returns 200 even when Redis does not answer', async () => {
+    await app.close();
+    app = await createTestApp({ overrides: [deadRedisOverride()] });
+
+    const res = await app.inject({ method: 'GET', url: '/health/live' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('ready returns 200 with the database, Redis and routes up', async () => {
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       status: 'ok',
-      details: { database: { status: 'up' }, redis: { status: 'up' } },
+      details: {
+        database: { status: 'up' },
+        redis: { status: 'up' },
+        routes: { status: 'up' },
+      },
     });
   });
 
-  it('is not rate limited: more probes than the global limit all get 200', async () => {
+  it('ready is not rate limited: more probes than the global limit all get 200', async () => {
     const limit = Number(app.get(ConfigService).get('THROTTLE_GLOBAL_LIMIT'));
 
     for (let i = 0; i <= limit; i++) {
-      const res = await app.inject({ method: 'GET', url: '/health' });
+      const res = await app.inject({ method: 'GET', url: '/health/ready' });
       expect(res.statusCode).toBe(200);
     }
   });
 
-  it('returns 503 with redis down when Redis does not answer', async () => {
+  it('ready returns 503 with redis down when Redis does not answer', async () => {
     await app.close();
     app = await createTestApp({ overrides: [deadRedisOverride()] });
 
-    const res = await app.inject({ method: 'GET', url: '/health' });
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(res.statusCode).toBe(503);
     expect(res.json()).toMatchObject({
       status: 'error',
       details: { database: { status: 'up' }, redis: { status: 'down' } },
+    });
+  });
+
+  it('ready returns 503 with routes down and only a count when a route has no declaration', async () => {
+    await app.close();
+    app = await createTestApp({ imports: [MisconfiguredTestModule] });
+
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({
+      status: 'error',
+      details: { routes: { status: 'down', problems: 1 } },
+    });
+    expect(res.body).not.toContain('Misconfigured');
+    expect(res.body).not.toContain('forgotten');
+  });
+
+  it('HEALTH_CHECK_ENABLED=false skips DB and Redis but still reports routes down', async () => {
+    await app.close();
+    app = await createTestApp({ imports: [MisconfiguredTestModule] });
+    // The controller reads the flag per request, so the switch can be flipped on the live app.
+    const config = app.get(ConfigService);
+    const realGet = config.get.bind(config) as (key: keyof Config) => unknown;
+    jest
+      .spyOn(config, 'get')
+      .mockImplementation(
+        <T extends keyof Config>(key: T) =>
+          (key === 'HEALTH_CHECK_ENABLED' ? false : realGet(key)) as Config[T],
+      );
+
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json<{ details: unknown }>().details).toEqual({
+      routes: { status: 'down', problems: 1 },
     });
   });
 });

@@ -3,6 +3,7 @@ import { ApiExtraModels, ApiTags } from '@nestjs/swagger';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply } from 'fastify';
 
+import { Public } from '@/core/access/public.decorator';
 import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
@@ -24,6 +25,7 @@ import { RegistrationService } from './registration.service';
 export class RegistrationController {
   constructor(private readonly registrationService: RegistrationService) {}
 
+  @Public()
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseThrottler(ThrottlerName.Register)
@@ -40,7 +42,7 @@ export class RegistrationController {
     return result;
   }
 
-  /** Public (guest): no auth guard. */
+  @Public()
   @Post('confirm')
   @HttpCode(HttpStatus.OK)
   @UseThrottler(ThrottlerName.Confirm)
@@ -49,7 +51,7 @@ export class RegistrationController {
     return this.registrationService.confirm(body);
   }
 
-  /** Public (guest): no auth guard. */
+  @Public()
   @Post('resend')
   @HttpCode(HttpStatus.ACCEPTED)
   @UseThrottler(ThrottlerName.Resend)

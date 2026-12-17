@@ -1,11 +1,26 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { createTestApp } from '../../support/create-test-app';
+import { AuthorizationTestModule } from '../authorization/authorization-test.module';
 
 interface OpenApiDoc {
-  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+  paths: Record<
+    string,
+    Record<string, { responses: Record<string, unknown>; security?: Record<string, string[]>[] }>
+  >;
   components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
 }
+
+/** Routes of AuthorizationTestModule with a permission; everything else in the app is public. */
+const PROTECTED_TEST_OPERATIONS = [
+  ['get', '/test/protected'],
+  ['post', '/test/protected'],
+  ['get', '/test/receipt'],
+  ['get', '/test/critical'],
+  ['get', '/test/owned/{ownerId}'],
+  ['get', '/test/conflict'],
+  ['get', '/test/count'],
+] as const;
 
 const TOKEN_AND_REGISTRATION_ROUTES = [
   '/auth/register',
@@ -22,7 +37,7 @@ describe('OpenAPI (e2e)', () => {
   let doc: OpenApiDoc;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ imports: [AuthorizationTestModule] });
     const res = await app.inject({ method: 'GET', url: '/docs-json' });
     expect(res.statusCode).toBe(200);
     doc = res.json<OpenApiDoc>();
@@ -254,6 +269,107 @@ describe('OpenAPI (e2e)', () => {
     },
   );
 
+  describe('protected routes', () => {
+    type Example = { statusCode: number; code?: string };
+    type Content = { example?: Example; examples?: Record<string, { value: Example }> };
+    const responseOf = (method: string, path: string, status: string) =>
+      (doc.paths[path][method].responses as Record<string, { content: Record<string, Content> }>)[
+        status
+      ].content['application/json'];
+
+    it.each(PROTECTED_TEST_OPERATIONS)('%s %s: the access cookie is required', (method, path) => {
+      expect(doc.paths[path][method].security).toEqual([{ access_token: [] }]);
+    });
+
+    it.each(PROTECTED_TEST_OPERATIONS)(
+      '%s %s: 401, 403 and 503 of the guard chain with their examples',
+      (method, path) => {
+        expect(responseOf(method, path, '401').example).toMatchObject({
+          statusCode: 401,
+          code: 'invalid_session',
+        });
+
+        const forbidden = responseOf(method, path, '403').examples ?? {};
+        expect(forbidden.permissionDenied.value).toMatchObject({ code: 'permission_denied' });
+        expect(forbidden.csrfRejected.value).toMatchObject({ code: 'csrf_rejected' });
+
+        const unavailable = responseOf(method, path, '503').examples ?? {};
+        expect(unavailable.authorizationUnavailable.value).toMatchObject({
+          code: 'authorization_unavailable',
+        });
+        expect(unavailable.database.value).toEqual({
+          statusCode: 503,
+          message: 'Service temporarily unavailable',
+          error: 'Service Unavailable',
+        });
+
+        for (const status of ['401', '403', '503']) {
+          const { example, examples } = responseOf(method, path, status);
+          const values = example ? [example] : Object.values(examples ?? {}).map((e) => e.value);
+          for (const value of values) {
+            expect(value.statusCode).toBe(Number(status));
+          }
+        }
+      },
+    );
+
+    it('a receipt route documents its optional header', () => {
+      const operation = doc.paths['/test/receipt'].get as unknown as {
+        parameters?: { name: string; in: string; required?: boolean }[];
+      };
+
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'Test-Receipt', in: 'header', required: false }),
+      );
+    });
+
+    it('a receipt-only route requires its header and documents 401 and 503 without security', () => {
+      const operation = doc.paths['/test/receipt-only'].get as unknown as {
+        parameters?: { name: string; in: string; required?: boolean }[];
+        security?: unknown;
+      };
+
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'Test-Receipt', in: 'header', required: true }),
+      );
+      expect(operation.security).toBeUndefined();
+      expect(responseOf('get', '/test/receipt-only', '401').example).toMatchObject({
+        statusCode: 401,
+        code: 'receipt_required',
+      });
+      expect(responseOf('get', '/test/receipt-only', '403').example).toMatchObject({
+        statusCode: 403,
+        code: 'csrf_rejected',
+      });
+      expect(responseOf('get', '/test/receipt-only', '503').example).toMatchObject({
+        statusCode: 503,
+        code: 'authorization_unavailable',
+      });
+    });
+
+    it('routes without a permission (public, receipt-only) have no security', () => {
+      const isProtected = (method: string, path: string) =>
+        PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
+      const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
+        Object.entries(operations)
+          .filter(([method]) => !isProtected(method, path))
+          .map(([method, operation]) => ({ route: `${method} ${path}`, operation })),
+      );
+
+      expect(open.map((o) => o.route)).toEqual(
+        expect.arrayContaining([
+          'post /auth/login',
+          'get /health/live',
+          'get /health/ready',
+          'get /test/public',
+        ]),
+      );
+      for (const { route, operation } of open) {
+        expect({ route, security: operation.security }).toEqual({ route, security: undefined });
+      }
+    });
+  });
+
   it('documents the request and response bodies without the password hash', () => {
     expect(Object.keys(doc.components.schemas.RegisterDto.properties ?? {})).toEqual([
       'email',
@@ -266,8 +382,9 @@ describe('OpenAPI (e2e)', () => {
     ]);
   });
 
-  it('describes GET /health', () => {
-    expect(doc.paths['/health'].get).toBeDefined();
+  it('describes GET /health/live and GET /health/ready', () => {
+    expect(doc.paths['/health/live'].get).toBeDefined();
+    expect(doc.paths['/health/ready'].get).toBeDefined();
   });
 
   it('serves Swagger UI at /docs', async () => {

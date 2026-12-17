@@ -1,6 +1,6 @@
 # Health Module
 
-The Health module provides a health check endpoint at `GET /health`
+The Health module provides `GET /health/live` (process alive, no dependencies) and `GET /health/ready` (database, Redis, route declarations)
 
 ## Enable / Disable
 
@@ -8,8 +8,8 @@ The health check is controlled by the `HEALTH_CHECK_ENABLED` environment variabl
 
 | Value   | Behavior                                         |
 | ------- | ------------------------------------------------ |
-| `true`  | Full health check is performed                   |
-| `false` | Returns an empty response (default)              |
+| `true`  | Ready checks database, Redis and routes          |
+| `false` | Ready checks only routes (default)               |
 
 Add to your `.env` file:
 
@@ -17,36 +17,23 @@ Add to your `.env` file:
 HEALTH_CHECK_ENABLED=true
 ```
 
-**Note:** When disabled (default), the endpoint still responds but skips all health indicators and returns `{ status: 'ok', details: {} }`.
+**Note:** The flag turns off only the external pings. The `routes` indicator (every route has a valid access declaration) always runs: a misconfigured route makes ready 503 in any environment.
 
 ## Adding New Health Checks
 
-To add custom health indicators, modify `health.service.ts`:
+To add a health indicator, add it to `checkHealth` in `health.service.ts`. Keep the `routes` indicator outside the `dependencies` branch: readiness must fail on a route without an access declaration in every environment.
 
 ```typescript
-import { Injectable } from '@nestjs/common';
-import {
-  HealthCheckService,
-  HttpHealthIndicator,
-  MemoryHealthIndicator,
-} from '@nestjs/terminus';
-
-@Injectable()
-export class HealthService {
-  constructor(
-    private readonly healthCheckService: HealthCheckService,
-    private readonly http: HttpHealthIndicator,
-    private readonly memory: MemoryHealthIndicator,
-  ) {}
-
-  checkHealth() {
-    return this.healthCheckService.check([
-      // Check external service
-      () => this.http.pingCheck('api', 'https://api.example.com'),
-      // Check memory heap
-      () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),
-    ]);
-  }
+checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckResult> {
+  const external: HealthIndicatorFunction[] = dependencies
+    ? [
+        () => this.db.pingCheck('database'),
+        () => this.redis.pingCheck('redis'),
+        // a new external dependency goes here, e.g.:
+        () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),
+      ]
+    : [];
+  return this.healthCheckService.check([...external, () => this.routes.check('routes')]);
 }
 ```
 

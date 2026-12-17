@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 // `import type`: with emitDecoratorMetadata a type in a decorated signature must not be a value import.
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { Public } from '@/core/access/public.decorator';
 import { ApiCsrfProtection } from '@/core/http/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
 import { AuthAudit } from '@/modules/auth/audit/auth-audit';
@@ -36,7 +37,7 @@ export class LoginController {
     private readonly confirmation: LoginConfirmationService,
   ) {}
 
-  /** Public (guest): no auth guard. */
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseThrottler(ThrottlerName.Login)
@@ -55,6 +56,7 @@ export class LoginController {
   }
 
   /** Public (guest): the attempt and the secret from the letter are the credentials. */
+  @Public()
   @Post('login/confirm')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseThrottler(ThrottlerName.Confirm)
@@ -68,6 +70,7 @@ export class LoginController {
   }
 
   /** Public (guest): a new letter for an open attempt, once a minute. */
+  @Public()
   @Post('login/resend')
   @HttpCode(HttpStatus.ACCEPTED)
   @UseThrottler(ThrottlerName.Resend)
@@ -77,6 +80,7 @@ export class LoginController {
   }
 
   /** Authenticated by the refresh cookie itself (no access guard): it is how an expired access is renewed. */
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseThrottler(ThrottlerName.Refresh)
@@ -91,6 +95,7 @@ export class LoginController {
   }
 
   /** Public: needs no valid token, so a broken session can always be cleared. */
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiLogoutDocs()

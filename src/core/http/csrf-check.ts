@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 
 import { ConfigService } from '@/core/config/config.service';
@@ -13,32 +13,32 @@ export type CsrfRejectReason = 'untrusted_origin' | 'missing_header' | 'cross_si
 
 /** Course 1.3.3: a state-changing request from another origin needs a trusted Origin and the header. */
 @Injectable()
-export class CsrfGuard implements CanActivate {
-  private readonly logger = new Logger('CsrfGuard');
+export class CsrfCheck {
+  private readonly logger = new Logger('Csrf');
   private readonly trustedOrigins: Set<string>;
 
   constructor(config: ConfigService) {
     this.trustedOrigins = new Set(parseCorsOrigins(config.get('CORS_ORIGINS')));
   }
 
-  canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<FastifyRequest>();
+  assert(request: FastifyRequest, actorUserId?: string): void {
     const origin = request.headers.origin?.toLowerCase();
     if (SAFE_METHODS.has(request.method) || origin === ownOrigin(request)) {
-      return true;
+      return;
     }
 
     const reason = origin
       ? this.rejectReason(origin, request.headers[CSRF_HEADER])
       : rejectWithoutOrigin(request.headers['sec-fetch-site']);
     if (!reason) {
-      return true;
+      return;
     }
     this.logger.warn({
       message: `CSRF rejected: ${reason}`,
       event: 'csrf_rejected',
       reason,
       origin,
+      ...(actorUserId && { actorUserId }),
     });
     throw new CsrfRejectedException();
   }
