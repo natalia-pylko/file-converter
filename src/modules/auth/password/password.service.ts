@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import argon2 from 'argon2';
 
-/**
- * Password hashing with Argon2id (slow, memory-hard, per-password random salt).
- * The returned string contains algorithm, parameters, salt and hash, so no separate salt column.
- * Used by registration now and by login (verify) later.
- */
+/** Argon2id: the hash string holds algorithm, params and salt, so no separate salt column. */
 @Injectable()
 export class PasswordService {
   hash(plain: string): Promise<string> {

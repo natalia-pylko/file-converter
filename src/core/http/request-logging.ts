@@ -10,10 +10,7 @@ export function pathOf(url: string): string {
   return url.split('?')[0];
 }
 
-/**
- * One access-log event per request. Text: `GET /health 200 3ms reqId=…`;
- * JSON: the same plus `method`, `path`, `status`, `durationMs`, `requestId` as separate fields.
- */
+/** One access-log event per request, e.g. `GET /health 200 3ms reqId=…`. */
 export function accessEvent(
   method: string,
   url: string,
@@ -34,11 +31,7 @@ export function accessEvent(
   };
 }
 
-/**
- * Fastify hooks (not Nest middleware) because they also run for unknown routes (404)
- * and Fastify measures the duration itself (`reply.elapsedTime`).
- * Must be called before `app.init()` / `app.listen()`.
- */
+/** Fastify hooks, not Nest middleware: they also run for 404 and Fastify measures the duration. */
 export function registerRequestLogging(app: NestFastifyApplication): void {
   const logger = new Logger('HTTP');
   const fastify = app.getHttpAdapter().getInstance();

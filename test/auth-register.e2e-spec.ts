@@ -158,6 +158,8 @@ describe('POST /auth/register (e2e)', () => {
 
       const blocked = await register({ ...valid, email: 'one-more@example.com' });
       expect(blocked.statusCode).toBe(429);
+      // Named after the limit, as documented in OpenAPI.
+      expect(blocked.headers['retry-after-register']).toBeDefined();
     });
   });
 });

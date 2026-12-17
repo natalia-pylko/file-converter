@@ -10,6 +10,22 @@ const baseEnv = {
   POSTGRES_USER: 'postgres',
   POSTGRES_PASSWORD: 'postgres',
   POSTGRES_DB: 'app',
+  CONFIRMATION_HMAC_SECRET: 'a'.repeat(32),
+  REGISTRATION_CONFIRM_URL: 'http://localhost:5174/confirm-email',
+  SMTP_HOST: 'localhost',
+  SMTP_PORT: '1025',
+  SMTP_FROM: 'no-reply@file-converter.local',
+};
+
+type Env = Partial<Record<string, string>>;
+
+const errorFor = (env: Env): string | undefined =>
+  configValidationSchema.validate(env).error?.message;
+
+const without = (key: keyof typeof baseEnv): Env => {
+  const env: Env = { ...baseEnv };
+  delete env[key];
+  return env;
 };
 
 describe('configValidationSchema', () => {
@@ -20,32 +36,82 @@ describe('configValidationSchema', () => {
     expect(result.value).toMatchObject({
       THROTTLE_REGISTER_TTL: 60000,
       THROTTLE_REGISTER_LIMIT: 5,
+      THROTTLE_RESEND_TTL: 60000,
+      THROTTLE_RESEND_LIMIT: 5,
+      THROTTLE_CONFIRM_TTL: 60000,
+      THROTTLE_CONFIRM_LIMIT: 20,
       CORS_ORIGINS: 'http://localhost:5174,http://localhost:4200,http://localhost:8080',
+      REGISTRATION_CONFIRMATION_ENABLED: false,
+      REGISTRATION_CONFIRMATION_METHOD: 'otp',
+      SMTP_SECURE: false,
     });
   });
 
   it('accepts a list of origins', () => {
-    const { error } = configValidationSchema.validate({
-      ...baseEnv,
-      CORS_ORIGINS: 'https://app.example.com, http://localhost:4200',
-    });
-
-    expect(error).toBeUndefined();
+    expect(
+      errorFor({ ...baseEnv, CORS_ORIGINS: 'https://app.example.com, http://localhost:4200' }),
+    ).toBeUndefined();
   });
 
   it.each(['*', 'https://app.example.com/', 'app.example.com', ','])(
     'rejects CORS_ORIGINS containing %s (fails at startup, not silently)',
     (origin) => {
-      const { error } = configValidationSchema.validate({ ...baseEnv, CORS_ORIGINS: origin });
-
-      expect(error?.message).toContain('CORS_ORIGINS');
+      expect(errorFor({ ...baseEnv, CORS_ORIGINS: origin })).toContain('CORS_ORIGINS');
     },
   );
 
-  it('rejects a missing required variable', () => {
-    const env: Partial<typeof baseEnv> = { ...baseEnv };
-    delete env.POSTGRES_HOST;
+  it.each([
+    'POSTGRES_HOST',
+    'CONFIRMATION_HMAC_SECRET',
+    'REGISTRATION_CONFIRM_URL',
+    'SMTP_HOST',
+    'SMTP_PORT',
+    'SMTP_FROM',
+  ] as const)('rejects a missing required variable %s', (key) => {
+    expect(errorFor(without(key))).toContain(key);
+  });
 
-    expect(configValidationSchema.validate(env).error?.message).toContain('POSTGRES_HOST');
+  it('rejects an HMAC secret shorter than 32 characters', () => {
+    expect(errorFor({ ...baseEnv, CONFIRMATION_HMAC_SECRET: 'a'.repeat(31) })).toContain(
+      'CONFIRMATION_HMAC_SECRET',
+    );
+  });
+
+  it('rejects an unknown confirmation method', () => {
+    expect(errorFor({ ...baseEnv, REGISTRATION_CONFIRMATION_METHOD: 'sms' })).toContain(
+      'REGISTRATION_CONFIRMATION_METHOD',
+    );
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,hi',
+    'ftp://example.com/confirm',
+    'http://localhost:5174/#/confirm-email',
+  ])('rejects REGISTRATION_CONFIRM_URL with a non-web scheme or a fragment: %s', (url) => {
+    expect(errorFor({ ...baseEnv, REGISTRATION_CONFIRM_URL: url })).toContain(
+      'REGISTRATION_CONFIRM_URL',
+    );
+  });
+
+  it.each(['', '1', '10.0.0.0/8'])('accepts TRUST_PROXY=%j', (value) => {
+    expect(errorFor({ ...baseEnv, TRUST_PROXY: value })).toBeUndefined();
+  });
+
+  it.each(['true', '0', 'nginx'])(
+    'rejects TRUST_PROXY=%s (trusting every client would let it fake its IP)',
+    (value) => {
+      expect(errorFor({ ...baseEnv, TRUST_PROXY: value })).toContain('TRUST_PROXY');
+    },
+  );
+
+  it('accepts empty SMTP credentials (no auth, as with Mailpit)', () => {
+    expect(errorFor({ ...baseEnv, SMTP_USER: '', SMTP_PASSWORD: '' })).toBeUndefined();
+  });
+
+  it('accepts magic_link as the confirmation method', () => {
+    expect(
+      errorFor({ ...baseEnv, REGISTRATION_CONFIRMATION_METHOD: 'magic_link' }),
+    ).toBeUndefined();
   });
 });

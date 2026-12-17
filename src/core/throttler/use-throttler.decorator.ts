@@ -8,12 +8,13 @@ const reflector = new Reflector();
 export enum ThrottlerName {
   /** POST /auth/register: THROTTLE_REGISTER_TTL / THROTTLE_REGISTER_LIMIT. */
   Register = 'register',
+  /** POST /auth/register/resend: THROTTLE_RESEND_TTL / THROTTLE_RESEND_LIMIT. */
+  Resend = 'resend',
+  /** POST /auth/register/confirm: THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
+  Confirm = 'confirm',
 }
 
-/**
- * Turns on extra named rate limits for a handler, on top of the global one.
- * Named limits are opt-in: without this decorator they are skipped.
- */
+/** Opt-in named limits on top of the global one; without this decorator they are skipped. */
 export const UseThrottler = (...names: ThrottlerName[]) => SetMetadata(USE_THROTTLERS, names);
 
 /** `skipIf` for a named throttler: skip unless the handler opted in with @UseThrottler(name). */

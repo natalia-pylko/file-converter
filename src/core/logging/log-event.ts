@@ -1,7 +1,4 @@
-/**
- * A log entry with searchable fields: `logger.log({ message: 'Registration succeeded', userId })`.
- * Text output shows `message`; JSON output puts every field at the top level.
- */
+/** A log entry with searchable fields: `logger.log({ message: 'Registration succeeded', userId })`. */
 export interface LogEvent {
   message: string;
   [field: string]: unknown;

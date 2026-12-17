@@ -9,11 +9,7 @@ import { REQUEST_ID_HEADER } from '@/core/http/request-id';
 import { registerRequestLogging } from '@/core/http/request-logging';
 import { setupOpenApi } from '@/core/openapi/setup-openapi';
 
-/**
- * Global app setup shared by `main.ts` and the e2e tests,
- * so tests exercise the same pipes, plugins, CORS and docs as production.
- * Call before `app.init()` / `app.listen()`.
- */
+/** Shared by main.ts and e2e, so tests run the same setup as production. Call before init/listen. */
 export async function configureApp(app: NestFastifyApplication): Promise<void> {
   const configService = app.get(ConfigService);
 

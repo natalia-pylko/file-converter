@@ -7,11 +7,7 @@ import { HealthModule } from '@/core/health/health.module';
 import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
 
-/**
- *
- * Application modules
- *
- */
+// Application modules
 import { AuthModule } from '@/modules/auth/auth.module';
 import { UsersModule } from '@/modules/users/users.module';
 
@@ -21,11 +17,7 @@ import { UsersModule } from '@/modules/users/users.module';
     DatabaseModule,
     HealthModule,
     ThrottlerModule,
-    /**
-     *
-     * Application modules
-     *
-     */
+    // Application modules
     UsersModule,
     AuthModule,
   ],

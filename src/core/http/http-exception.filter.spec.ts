@@ -8,14 +8,16 @@ import {
 import { BaseExceptionFilter } from '@nestjs/core';
 
 import { HttpExceptionFilter } from './http-exception.filter';
+import { RetryAfterException } from './retry-after.exception';
 
 describe('HttpExceptionFilter', () => {
   const filter = new HttpExceptionFilter();
   const request = { method: 'POST', url: '/auth/register?debug=1', id: 'req-1' };
+  const reply = { header: jest.fn() };
 
   const host = {
     getType: () => 'http',
-    switchToHttp: () => ({ getRequest: () => request }),
+    switchToHttp: () => ({ getRequest: () => request, getResponse: () => reply }),
   } as unknown as ArgumentsHost;
 
   let warn: jest.SpyInstance;
@@ -23,6 +25,7 @@ describe('HttpExceptionFilter', () => {
   let baseCatch: jest.SpyInstance;
 
   beforeEach(() => {
+    reply.header.mockClear();
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     // The response itself is built by Nest's BaseExceptionFilter; here we only check delegation.
@@ -32,16 +35,20 @@ describe('HttpExceptionFilter', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('logs a 4xx as a warning with validation messages and without the query string', () => {
-    const exception = new BadRequestException(['email must be an email', 'password too short']);
+    const exception = new BadRequestException([
+      'email must be a valid email address',
+      'password too short',
+    ]);
 
     filter.catch(exception, host);
 
     expect(warn).toHaveBeenCalledWith({
-      message: 'POST /auth/register -> 400: email must be an email; password too short reqId=req-1',
+      message:
+        'POST /auth/register -> 400: email must be a valid email address; password too short reqId=req-1',
       method: 'POST',
       path: '/auth/register',
       status: 400,
-      reason: 'email must be an email; password too short',
+      reason: 'email must be a valid email address; password too short',
       requestId: 'req-1',
     });
     expect(baseCatch).toHaveBeenCalledWith(exception, host);
@@ -56,6 +63,23 @@ describe('HttpExceptionFilter', () => {
         status: 409,
       }),
     );
+  });
+
+  it('sets Retry-After for a RetryAfterException before Nest sends the 429', () => {
+    const exception = new RetryAfterException('Try again later', 42);
+
+    filter.catch(exception, host);
+
+    expect(reply.header).toHaveBeenCalledWith('Retry-After', 42);
+    expect(reply.header.mock.invocationCallOrder[0]).toBeLessThan(
+      baseCatch.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('sets no Retry-After for other errors', () => {
+    filter.catch(new ConflictException('Email is already registered'), host);
+
+    expect(reply.header).not.toHaveBeenCalled();
   });
 
   it('logs an unknown error as a 500 error without leaking its message', () => {

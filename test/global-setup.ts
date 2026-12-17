@@ -4,10 +4,7 @@ import { createDataSource } from '../src/database/data-source';
 
 import { TEST_DB } from './test-db';
 
-/**
- * Runs once before all e2e tests (Jest `globalSetup`):
- * creates the test database if needed and applies all migrations to it.
- */
+/** Once before all e2e: creates the test database if needed and runs migrations. */
 export default async function globalSetup(): Promise<void> {
   // Connect to the dev database only to create the test one.
   const admin = await createDataSource().initialize();
