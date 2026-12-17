@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { PolicyReadiness } from '@/core/health/policy-readiness';
+import { PolicyReadiness } from '@/core/health/checks/policy-readiness';
 // File import only: RbacModule provides the contract, it never imports AuthorizationModule.
-import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
-import { User } from '@/modules/users/user.entity';
+import { AuthorizationPolicy } from '@/core/access/authorization-policy';
+import { UsersModule } from '@/modules/users/users.module';
 
 import { GrantAction } from './entities/grant-action.entity';
 import { Grant } from './entities/grant.entity';
@@ -13,23 +13,23 @@ import { Permission } from './entities/permission.entity';
 import { RbacPolicyState } from './entities/rbac-policy-state.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
-import { PolicyChangeRunner } from './admin/policy-change.runner';
-import { RbacAdminAuditInterceptor } from './admin/rbac-admin-audit.interceptor';
-import { RbacGrantsController } from './admin/rbac-grants.controller';
-import { RbacGrantsService } from './admin/rbac-grants.service';
-import { RbacPermissionsController } from './admin/rbac-permissions.controller';
-import { RbacPermissionsService } from './admin/rbac-permissions.service';
-import { RbacUserRolesController } from './admin/rbac-user-roles.controller';
-import { RbacUserRolesService } from './admin/rbac-user-roles.service';
-import { RbacRolesController } from './admin/rbac-roles.controller';
-import { RbacRolesService } from './admin/rbac-roles.service';
-import { DefaultRoleAssigner } from './default-role.assigner';
+import { PolicyChangeRunner } from './admin/common/policy-change.runner';
+import { RbacAdminAuditInterceptor } from './admin/common/rbac-admin-audit.interceptor';
+import { RbacGrantsController } from './admin/grants/rbac-grants.controller';
+import { RbacGrantsService } from './admin/grants/rbac-grants.service';
+import { RbacPermissionsController } from './admin/permissions/rbac-permissions.controller';
+import { RbacPermissionsService } from './admin/permissions/rbac-permissions.service';
+import { RbacUserRolesController } from './admin/user-roles/rbac-user-roles.controller';
+import { RbacUserRolesService } from './admin/user-roles/rbac-user-roles.service';
+import { RbacRolesController } from './admin/roles/rbac-roles.controller';
+import { RbacRolesService } from './admin/roles/rbac-roles.service';
+import { DefaultRoleAssigner } from './bootstrap/default-role.assigner';
 import { RbacAudit } from './rbac-audit';
-import { RbacAuthorizationPolicy } from './rbac-authorization.policy';
-import { RbacBootstrap } from './rbac-bootstrap';
-import { RbacPolicyRepository } from './rbac-policy.repository';
+import { RbacAuthorizationPolicy } from './policy/rbac-authorization.policy';
+import { RbacBootstrap } from './bootstrap/rbac-bootstrap';
+import { RbacPolicyRepository } from './policy/rbac-policy.repository';
 import { RbacSettings } from './rbac-settings';
-import { RbacSnapshotStore } from './rbac-snapshot.store';
+import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
 
 @Module({
   imports: [
@@ -41,8 +41,8 @@ import { RbacSnapshotStore } from './rbac-snapshot.store';
       GrantAction,
       UserRole,
       RbacPolicyState,
-      User,
     ]),
+    UsersModule,
   ],
   controllers: [
     RbacRolesController,

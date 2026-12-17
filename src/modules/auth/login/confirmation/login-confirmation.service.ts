@@ -26,10 +26,15 @@ import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
 import type { LoginConfirmBody } from './dto/login-confirm-body';
-import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
-import { LoginChallenge } from './login-challenge.entity';
-import { RejectKind, Rejection, consumedRejection, rejectionOf } from './login-challenge.policy';
-import { LoginChallengesRepository } from './login-challenges.repository';
+import { LoginChallengeConsumedReason } from './challenge/login-challenge-consumed-reason.enum';
+import { LoginChallenge } from './challenge/login-challenge.entity';
+import {
+  RejectKind,
+  Rejection,
+  consumedRejection,
+  rejectionOf,
+} from './challenge/login-challenge.policy';
+import { LoginChallengesRepository } from './challenge/login-challenges.repository';
 import {
   generateLoginSecret,
   loginConfirmationEmail,

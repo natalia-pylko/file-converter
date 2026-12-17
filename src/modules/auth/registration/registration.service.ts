@@ -16,19 +16,19 @@ import {
   secondsUntilResend,
 } from '@/modules/auth/email-challenge/email-challenge.policy';
 import { PasswordService } from '@/modules/auth/password/password.service';
-import { DefaultRoleAssigner } from '@/modules/rbac/default-role.assigner';
+import { DefaultRoleAssigner } from '@/modules/rbac/bootstrap/default-role.assigner';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { ConfirmationSecretService } from './confirmation-secret.service';
+import { ConfirmationSecretService } from './email-confirmation/confirmation-secret.service';
 import type { ConfirmBody } from './dto/confirm-body';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { ResendDto } from './dto/resend.dto';
-import { EmailConfirmation } from './email-confirmation.entity';
-import { NoPendingConfirmationException } from './email-confirmation.exceptions';
-import { EmailConfirmationsService } from './email-confirmations.service';
+import { EmailConfirmation } from './email-confirmation/email-confirmation.entity';
+import { NoPendingConfirmationException } from './email-confirmation/email-confirmation.exceptions';
+import { EmailConfirmationsService } from './email-confirmation/email-confirmations.service';
 import { RegistrationSettings } from './registration-settings';
 import { ConfirmationStrategy } from './strategies/confirmation.strategy';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';

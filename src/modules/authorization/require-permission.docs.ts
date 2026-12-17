@@ -7,12 +7,12 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
-import { CsrfRejectedException } from '@/core/http/csrf-rejected.exception';
+import { CsrfRejectedException } from '@/core/http/csrf/csrf-rejected.exception';
 import {
   DATABASE_UNAVAILABLE_EXAMPLE,
   ErrorResponseDto,
   errorExample,
-} from '@/core/http/error-response.dto';
+} from '@/core/http/errors/error-response.dto';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { AUTH_COOKIE_NAMES } from '@/modules/auth/tokens/auth-cookies';
 

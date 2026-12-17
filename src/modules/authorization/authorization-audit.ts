@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import type { PolicyDependency } from './authorization-policy';
+import type { PolicyDependency } from '../../core/access/authorization-policy';
 
 export interface DecisionLogFields {
   actorUserId: string;

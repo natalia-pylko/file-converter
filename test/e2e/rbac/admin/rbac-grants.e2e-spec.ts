@@ -1,4 +1,4 @@
-import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
+import { AuthorizationPolicy } from '@/core/access/authorization-policy';
 
 import { AdminKit, startAdminApp } from './rbac-admin-test-kit';
 

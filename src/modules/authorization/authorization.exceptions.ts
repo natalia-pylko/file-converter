@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { codedErrorBody } from '@/core/http/error-response.dto';
+import { codedErrorBody } from '@/core/http/errors/error-response.dto';
 
 // No permission, role or resource names in the body: the client learns only the code.
 

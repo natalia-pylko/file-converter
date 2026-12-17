@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 
-import { CsrfCheck } from '@/core/http/csrf-check';
+import { CsrfCheck } from '@/core/http/csrf/csrf-check';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 

@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
-import { AuthorizationPolicy } from '@/modules/authorization/authorization-policy';
+import { AuthorizationPolicy } from '@/core/access/authorization-policy';
 
 import { setCookies, tokenOf } from '../../support/auth-cookies';
 import { createTestApp } from '../../support/create-test-app';

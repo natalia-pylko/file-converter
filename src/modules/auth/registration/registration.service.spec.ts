@@ -8,21 +8,21 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { RetryAfterException } from '@/core/http/retry-after.exception';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 import { MailService } from '@/core/mail/mail.service';
 import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
 import { PasswordService } from '@/modules/auth/password/password.service';
-import { DefaultRoleAssigner } from '@/modules/rbac/default-role.assigner';
+import { DefaultRoleAssigner } from '@/modules/rbac/bootstrap/default-role.assigner';
 import { User } from '@/modules/users/user.entity';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
-import { ConfirmationSecretService } from './confirmation-secret.service';
+import { ConfirmationSecretService } from './email-confirmation/confirmation-secret.service';
 import type { ConfirmBody } from './dto/confirm-body';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { EmailConfirmation } from './email-confirmation.entity';
-import { EmailConfirmationsService } from './email-confirmations.service';
+import { EmailConfirmation } from './email-confirmation/email-confirmation.entity';
+import { EmailConfirmationsService } from './email-confirmation/email-confirmations.service';
 import { RegistrationService } from './registration.service';
 import { RegistrationSettings } from './registration-settings';
 import { MagicLinkStrategy } from './strategies/magic-link.strategy';

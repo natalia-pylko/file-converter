@@ -1,7 +1,7 @@
-import { RbacGrantsController } from './rbac-grants.controller';
-import { RbacPermissionsController } from './rbac-permissions.controller';
-import { RbacRolesController } from './rbac-roles.controller';
-import { RbacUserRolesController } from './rbac-user-roles.controller';
+import { RbacGrantsController } from './grants/rbac-grants.controller';
+import { RbacPermissionsController } from './permissions/rbac-permissions.controller';
+import { RbacRolesController } from './roles/rbac-roles.controller';
+import { RbacUserRolesController } from './user-roles/rbac-user-roles.controller';
 
 // Controllers only delegate; access, validation and status codes are proven in e2e.
 describe('admin RBAC controllers delegate to their services', () => {

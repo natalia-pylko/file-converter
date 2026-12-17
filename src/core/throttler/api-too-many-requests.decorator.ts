@@ -5,7 +5,7 @@ import {
 } from '@nestjs/swagger';
 import { ThrottlerException } from '@nestjs/throttler';
 
-import { ErrorResponseDto, errorExample } from '@/core/http/error-response.dto';
+import { ErrorResponseDto, errorExample } from '@/core/http/errors/error-response.dto';
 
 import { GLOBAL_THROTTLER, ThrottlerName } from './use-throttler.decorator';
 

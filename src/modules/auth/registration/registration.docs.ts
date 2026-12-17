@@ -16,7 +16,7 @@ import {
   ErrorResponseDto,
   errorExample,
   LIMITS_UNAVAILABLE_EXAMPLE,
-} from '@/core/http/error-response.dto';
+} from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
@@ -33,7 +33,7 @@ import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
 import { ConfirmOtpDto, INVALID_CODE_MESSAGE } from './dto/confirm-otp.dto';
 import { INVALID_EMAIL_MESSAGE } from './dto/register.dto';
 import { RegisterResponseDto } from './dto/register-response.dto';
-import { NoPendingConfirmationException } from './email-confirmation.exceptions';
+import { NoPendingConfirmationException } from './email-confirmation/email-confirmation.exceptions';
 
 // Swagger examples from the same exception classes the code throws, so they cannot drift.
 const LETTER_NOT_SENT = {

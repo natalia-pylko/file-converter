@@ -5,7 +5,7 @@ import { AccessModule } from '@/core/access/access.module';
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
 import { HealthModule } from '@/core/health/health.module';
-import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
+import { HttpExceptionFilter } from '@/core/http/errors/http-exception.filter';
 import { RedisModule } from '@/core/redis/redis.module';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
 import { ThrottlerGuard } from '@nestjs/throttler';
