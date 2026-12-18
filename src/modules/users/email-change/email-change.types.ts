@@ -17,7 +17,7 @@ export interface EmailChangeRejection {
   reason: EmailChangeRejectReason;
 }
 
-/** Refusals that happen before a challenge is checked (start and resend). */
+/** Every reason a refusal is logged with: the challenge reasons plus the start and resend checks. */
 export type EmailChangeLogReason =
   | EmailChangeRejectReason
   | 'cooldown'
