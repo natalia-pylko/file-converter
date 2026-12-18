@@ -35,6 +35,11 @@ export function extractMagicToken(text: string): string {
   return extract(text, /#token=([A-Za-z0-9_-]{43})/);
 }
 
+/** Login and email change links carry `<id>.<secret>`. */
+export function extractIdToken(text: string): string {
+  return extract(text, /#token=([0-9a-f-]{36}\.[A-Za-z0-9_-]{43})/);
+}
+
 function extract(text: string, pattern: RegExp): string {
   const match = pattern.exec(text);
   if (!match) {
