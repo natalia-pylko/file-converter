@@ -10,7 +10,9 @@ import type {
   ChallengeRejectReason,
 } from '@/modules/auth/audit/auth-audit.types';
 import { InvalidCredentialsException } from '@/modules/auth/auth.exceptions';
+import { generateSecret } from '@/core/email-challenge/challenge-secrets';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { parseLinkToken } from '@/core/email-challenge/link-token';
 import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import {
   InvalidConfirmationException,
@@ -32,11 +34,7 @@ import {
   rejectionOf,
 } from './challenge/login-challenge.policy';
 import { LoginChallengesRepository } from './challenge/login-challenges.repository';
-import {
-  generateLoginSecret,
-  loginConfirmationEmail,
-  parseLoginLinkToken,
-} from './login-confirmation-mail';
+import { loginConfirmationEmail } from './login-confirmation-mail';
 import { LoginConfirmationSecretService } from './login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login-confirmation-settings';
 import {
@@ -89,8 +87,13 @@ const notFound = (attemptId: string): Rejected => ({
 
 const inputOf = (body: LoginConfirmBody): ConfirmInput =>
   'token' in body
-    ? { ...parseLoginLinkToken(body.token), method: ConfirmationMethod.MagicLink }
+    ? { ...attemptOfToken(body.token), method: ConfirmationMethod.MagicLink }
     : { attemptId: body.attemptId, secret: body.code, method: ConfirmationMethod.Otp };
+
+function attemptOfToken(token: string): { attemptId: string; secret: string } {
+  const { challengeId, secret } = parseLinkToken(token);
+  return { attemptId: challengeId, secret };
+}
 
 /** The email step of login (course 1.3.1 steps 6–8, 1.3.2). */
 @Injectable()
@@ -112,7 +115,7 @@ export class LoginConfirmationService {
     this.throwIfCoolingDown(open);
 
     const method = this.settings.method;
-    const secret = generateLoginSecret(method);
+    const secret = generateSecret(method);
     const challenge = await this.replaceOpenAttempt(userId, method, this.secrets.hash(secret));
     this.audit.challengeCreated(refOf(challenge));
 
@@ -209,7 +212,7 @@ export class LoginConfirmationService {
     // Nothing is written yet: this throw rolls nothing back.
     this.throwIfCoolingDown(challenge);
 
-    const secret = generateLoginSecret(challenge.method);
+    const secret = generateSecret(challenge.method);
     const secretHash = this.secrets.hash(secret);
     await this.challenges.replaceSecret(challenge.id, secretHash, now);
     return {

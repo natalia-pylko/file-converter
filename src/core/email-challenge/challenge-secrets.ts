@@ -1,5 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 
+import { ConfirmationMethod } from './confirmation-method.enum';
+
 const OTP_LENGTH = 6;
 const LINK_SECRET_BYTES = 32;
 
@@ -14,3 +16,7 @@ export function generateOtp(): string {
 export function generateLinkSecret(): string {
   return randomBytes(LINK_SECRET_BYTES).toString('base64url');
 }
+
+/** The secret of a letter: 6 digits for a code, 32 random bytes for a link. */
+export const generateSecret = (method: ConfirmationMethod): string =>
+  method === ConfirmationMethod.Otp ? generateOtp() : generateLinkSecret();
