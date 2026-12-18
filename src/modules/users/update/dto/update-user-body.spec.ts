@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { UpdateUserBodyPipe } from './update-user-body.pipe';
+import { updateUserBodyPipe } from './update-user-body';
 
-describe('UpdateUserBodyPipe', () => {
-  const pipe = new UpdateUserBodyPipe();
+describe('updateUserBodyPipe', () => {
+  const pipe = updateUserBodyPipe;
 
   const messagesOf = async (body: unknown): Promise<string[]> => {
     const error = await pipe.transform(body).catch((e: unknown) => e);
