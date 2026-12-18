@@ -29,7 +29,9 @@ describe('projectSafeProfile', () => {
       'updatedAt',
     ]);
     expect(profile.email).toBe('user@example.com');
-    expect(profile.photoUrl).toBe(`${BASE}/users/${profile.id}/photo`);
+    expect(profile.photoUrl).toBe(
+      `${BASE}/users/${profile.id}/photo?v=${profile.updatedAt.getTime()}`,
+    );
   });
 
   it('copies nothing else, even if the input carries extra fields', () => {

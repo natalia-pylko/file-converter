@@ -126,6 +126,11 @@ export class UsersService {
     }
   }
 
+  /** Photo upload and clearing, inside the caller's transaction (TypeORM sets `updated_at`). */
+  async setPhotoKey(id: string, photoKey: string | null): Promise<void> {
+    await this.users.update({ id }, { photoKey });
+  }
+
   /** For the photo route: only what decides whether and which object to read. */
   findPhotoRefById(id: string): Promise<PhotoRef | null> {
     if (!isUUID(id)) {

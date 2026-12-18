@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 
 import { LocalPhotoStorage } from './local-photo-storage';
+import { PhotoStorageUnavailableError } from './photo-storage.types';
 import type { UsersSettings } from './users-settings';
 
 const readAll = async (stream: Readable): Promise<string> => {
@@ -69,6 +70,90 @@ describe('LocalPhotoStorage', () => {
     await writeFile(join(root, 'afile'), 'x');
     await expect(storageFor(join(root, 'afile')).read('a.webp')).resolves.toEqual({
       status: 'unavailable',
+    });
+  });
+
+  it('creates a missing photo folder on start, then works', async () => {
+    const fresh = storageFor(join(root, 'new', 'photos'));
+
+    await fresh.onModuleInit();
+    await fresh.write('k1', Buffer.from('x'));
+
+    await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual(['k1']);
+  });
+
+  describe('write', () => {
+    it('stores the bytes under the key and leaves no temp file', async () => {
+      await storage.write('k1', Buffer.from('webp-bytes'));
+
+      await expect(readFile(join(dir, 'k1'), 'utf8')).resolves.toBe('webp-bytes');
+      await expect(readdir(dir)).resolves.toEqual(['k1']);
+    });
+
+    it('an existing key is an error and keeps the old object', async () => {
+      await storage.write('k1', Buffer.from('first'));
+
+      await expect(storage.write('k1', Buffer.from('second'))).rejects.toBeInstanceOf(
+        PhotoStorageUnavailableError,
+      );
+      await expect(readFile(join(dir, 'k1'), 'utf8')).resolves.toBe('first');
+      await expect(readdir(dir)).resolves.toEqual(['k1']);
+    });
+
+    it('a missing folder is unavailable', async () => {
+      await expect(
+        storageFor(join(root, 'nope')).write('k1', Buffer.from('x')),
+      ).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
+    });
+
+    it.each(['../escape', 'a/b', 'k.tmp-1'])('refuses the key %j', async (key) => {
+      await expect(storage.write(key, Buffer.from('x'))).rejects.toThrow('Invalid photo key');
+    });
+  });
+
+  describe('delete', () => {
+    it('deleted, then not_found on a repeat', async () => {
+      await writeFile(join(dir, 'k1'), 'x');
+
+      await expect(storage.delete('k1')).resolves.toBe('deleted');
+      await expect(storage.delete('k1')).resolves.toBe('not_found');
+      await expect(readdir(dir)).resolves.toEqual([]);
+    });
+
+    it('an invalid key is not_found without touching the disk', async () => {
+      await writeFile(join(root, 'secret'), 'stays');
+
+      await expect(storage.delete('../secret')).resolves.toBe('not_found');
+      await expect(readFile(join(root, 'secret'), 'utf8')).resolves.toBe('stays');
+    });
+
+    it('a missing folder is unavailable, not not_found', async () => {
+      await expect(storageFor(join(root, 'nope')).delete('k1')).rejects.toBeInstanceOf(
+        PhotoStorageUnavailableError,
+      );
+    });
+  });
+
+  describe('listOlderThan', () => {
+    const at = new Date('2026-01-01T12:00:00Z');
+    const age = async (name: string, mtime: Date) => {
+      await writeFile(join(dir, name), 'x');
+      await utimes(join(dir, name), mtime, mtime);
+    };
+
+    it('returns only keys written before the moment, skipping temp files and folders', async () => {
+      await age('old', new Date('2026-01-01T10:00:00Z'));
+      await age('new', new Date('2026-01-01T12:30:00Z'));
+      await age('old.tmp-ab', new Date('2026-01-01T10:00:00Z'));
+      await mkdir(join(dir, 'folder'));
+
+      await expect(storage.listOlderThan(at)).resolves.toEqual(['old']);
+    });
+
+    it('a missing folder is unavailable', async () => {
+      await expect(storageFor(join(root, 'nope')).listOlderThan(at)).rejects.toBeInstanceOf(
+        PhotoStorageUnavailableError,
+      );
     });
   });
 });

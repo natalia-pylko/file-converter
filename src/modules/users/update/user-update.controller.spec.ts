@@ -1,4 +1,4 @@
-import { UpdateUserBodyPipe } from './dto/update-user-body.pipe';
+import { updateUserBodyPipe } from './dto/update-user-body';
 import { UserUpdateAccess } from './user-update.access';
 import { UserUpdateController } from './user-update.controller';
 import { UserUpdateService } from './user-update.service';
@@ -10,7 +10,7 @@ describe('UserUpdateController', () => {
     access as unknown as UserUpdateAccess,
     updates as unknown as UserUpdateService,
   );
-  const pipe = new UpdateUserBodyPipe();
+  const pipe = updateUserBodyPipe;
 
   /** Body as the route gets it: through the strict pipe, like in a request. */
   const patch = async (actor: string, target: string, raw: object) =>
