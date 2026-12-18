@@ -5,13 +5,13 @@ import { DataSource } from 'typeorm';
 
 import { UsersSettings } from '@/modules/users/common/users-settings';
 
-import { tokenOf } from '../../../support/auth-cookies';
-import { createTestApp, ProviderOverride } from '../../../support/create-test-app';
-import { truncateTables } from '../../../support/db-utils';
-import { createPhotoDir, PhotoDir } from '../../../support/photo-fixtures';
-import { assignRole, grant, resetRbac } from '../../rbac/rbac-test-kit';
+import { tokenOf } from '../../support/auth-cookies';
+import { createTestApp, ProviderOverride } from '../../support/create-test-app';
+import { truncateTables } from '../../support/db-utils';
+import { createPhotoDir, PhotoDir } from '../../support/photo-fixtures';
+import { assignRole, grant, resetRbac } from '../rbac/rbac-test-kit';
 
-/** Shared by the users view e2e files: a real app, real sessions, real RBAC, a temporary photo folder. */
+/** Shared by the users e2e files (view and update): a real app, real sessions, real RBAC, a temporary photo folder. */
 
 export const PUBLIC_BASE_URL = 'https://api.example.com';
 export const PASSWORD = 'Secret123';
@@ -32,7 +32,12 @@ export interface ViewApp {
 }
 
 export async function startViewApp(
-  options: { ownLimit?: number; foreignLimit?: number; overrides?: ProviderOverride[] } = {},
+  options: {
+    ownLimit?: number;
+    foreignLimit?: number;
+    updateLimit?: number;
+    overrides?: ProviderOverride[];
+  } = {},
 ): Promise<ViewApp> {
   const photos = await createPhotoDir();
   const settings = {
@@ -41,6 +46,8 @@ export async function startViewApp(
     readWindowMs: 60_000,
     readOwnLimit: options.ownLimit ?? 120,
     readForeignLimit: options.foreignLimit ?? 60,
+    updateWindowMs: 3_600_000,
+    updateLimit: options.updateLimit ?? 30,
   } as UsersSettings;
   const app = await createTestApp({
     overrides: [{ provide: UsersSettings, useValue: settings }, ...(options.overrides ?? [])],
