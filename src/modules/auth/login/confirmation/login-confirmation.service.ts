@@ -10,16 +10,13 @@ import type {
   ChallengeRejectReason,
 } from '@/modules/auth/audit/auth-audit.types';
 import { InvalidCredentialsException } from '@/modules/auth/auth.exceptions';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import {
   InvalidConfirmationException,
   ResendCooldownException,
-} from '@/modules/auth/email-challenge/email-challenge.exceptions';
-import {
-  MAX_ATTEMPTS,
-  secondsUntilResend,
-} from '@/modules/auth/email-challenge/email-challenge.policy';
+} from '@/core/email-challenge/email-challenge.exceptions';
+import { MAX_ATTEMPTS, secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
 import { TokenService } from '@/modules/auth/tokens/token.service';
 import type { TokenPair } from '@/modules/auth/tokens/token.types';
 import { UserStatus } from '@/modules/users/user-status.enum';

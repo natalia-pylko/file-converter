@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-// Shared confirmation errors live in email-challenge/email-challenge.exceptions.ts.
+// Shared confirmation errors live in src/core/email-challenge/email-challenge.exceptions.ts.
 
 /** 400 on resend: unknown or already active email — one answer for both. */
 export class NoPendingConfirmationException extends BadRequestException {

@@ -1,4 +1,4 @@
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import { consumedRejection, rejectionOf } from './login-challenge.policy';

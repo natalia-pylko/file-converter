@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 import { EmailConfirmation } from './email-confirmation.entity';
 import { EmailConfirmationsService } from './email-confirmations.service';

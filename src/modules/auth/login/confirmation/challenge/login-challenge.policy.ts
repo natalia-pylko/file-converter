@@ -1,6 +1,6 @@
 import type { ChallengeRejectReason } from '@/modules/auth/audit/auth-audit.types';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { confirmationExpired } from '@/modules/auth/email-challenge/email-challenge.policy';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { confirmationExpired } from '@/core/email-challenge/email-challenge.policy';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import type { LoginChallenge } from './login-challenge.entity';

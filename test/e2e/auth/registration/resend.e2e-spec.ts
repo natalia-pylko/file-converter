@@ -1,6 +1,6 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 
 import { FakeMailService } from '../../../support/fake-mail.service';

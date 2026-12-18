@@ -1,7 +1,7 @@
 import { MailMessage } from '@/core/mail/mail.service';
-import { generateLinkSecret, generateOtp } from '@/modules/auth/email-challenge/challenge-secrets';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
+import { generateLinkSecret, generateOtp } from '@/core/email-challenge/challenge-secrets';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { CONFIRMATION_TTL_SECONDS } from '@/core/email-challenge/email-challenge.policy';
 
 export const generateLoginSecret = (method: ConfirmationMethod): string =>
   method === ConfirmationMethod.Otp ? generateOtp() : generateLinkSecret();

@@ -19,13 +19,13 @@ import {
 } from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import {
   ConfirmationAttemptsExhaustedException,
   ConfirmationEmailNotSentException,
   InvalidConfirmationException,
   ResendCooldownException,
-} from '@/modules/auth/email-challenge/email-challenge.exceptions';
+} from '@/core/email-challenge/email-challenge.exceptions';
 import { PASSWORD_DIGIT_MESSAGE } from '@/modules/auth/password/password-policy.decorator';
 import { EmailTakenException } from '@/modules/users/users.exceptions';
 

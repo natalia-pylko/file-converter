@@ -3,18 +3,15 @@ import { Transactional } from 'typeorm-transactional';
 
 import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import {
   ConfirmationAttemptsExhaustedException,
   ConfirmationEmailNotSentException,
   InvalidConfirmationException,
   ResendCooldownException,
-} from '@/modules/auth/email-challenge/email-challenge.exceptions';
-import {
-  MAX_ATTEMPTS,
-  secondsUntilResend,
-} from '@/modules/auth/email-challenge/email-challenge.policy';
+} from '@/core/email-challenge/email-challenge.exceptions';
+import { MAX_ATTEMPTS, secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { DefaultRoleAssigner } from '@/modules/rbac/bootstrap/default-role.assigner';
 import { User } from '@/modules/users/user.entity';

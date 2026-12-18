@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import { LoginChallenge } from './login-challenge.entity';

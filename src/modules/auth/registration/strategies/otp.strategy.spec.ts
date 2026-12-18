@@ -1,8 +1,8 @@
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 import { OtpStrategy } from './otp.strategy';
 
-// Code generation itself: email-challenge/challenge-secrets.spec.ts.
+// Code generation itself: src/core/email-challenge/challenge-secrets.spec.ts.
 describe('OtpStrategy', () => {
   const strategy = new OtpStrategy();
 
