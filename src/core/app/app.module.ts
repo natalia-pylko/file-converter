@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AccessModule } from '@/core/access/access.module';
@@ -24,6 +25,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
 @Module({
   imports: [
     ConfigModule,
+    ScheduleModule.forRoot(),
     DatabaseModule,
     RedisModule,
     HealthModule.register({ imports: [RbacModule] }),

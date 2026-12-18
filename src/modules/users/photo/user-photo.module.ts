@@ -5,6 +5,9 @@ import { UserUpdateModule } from '../update/user-update.module';
 import { UsersModule } from '../users.module';
 import { StorageCleanupJob } from './cleanup/storage-cleanup-job.entity';
 import { StorageCleanupJobsRepository } from './cleanup/storage-cleanup-jobs.repository';
+import { StorageCleanupAudit } from './cleanup/storage-cleanup.audit';
+import { StorageCleanupSettings } from './cleanup/storage-cleanup.settings';
+import { StorageCleanupWorker } from './cleanup/storage-cleanup.worker';
 import { UserPhotoAudit } from './user-photo.audit';
 import { UserPhotoController } from './user-photo.controller';
 import { UserPhotoService } from './user-photo.service';
@@ -13,6 +16,13 @@ import { UserPhotoService } from './user-photo.service';
 @Module({
   imports: [UsersModule, UserUpdateModule, TypeOrmModule.forFeature([StorageCleanupJob])],
   controllers: [UserPhotoController],
-  providers: [UserPhotoService, UserPhotoAudit, StorageCleanupJobsRepository],
+  providers: [
+    UserPhotoService,
+    UserPhotoAudit,
+    StorageCleanupJobsRepository,
+    StorageCleanupWorker,
+    StorageCleanupSettings,
+    StorageCleanupAudit,
+  ],
 })
 export class UserPhotoModule {}
