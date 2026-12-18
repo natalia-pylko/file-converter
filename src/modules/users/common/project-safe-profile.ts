@@ -1,0 +1,23 @@
+import { UserStatus } from '../user-status.enum';
+import type { ProfileRow } from '../users.types';
+import { SafeProfileDto } from './safe-profile.dto';
+
+/** The photo is shown only for a stored key and a living account (deleting/deleted: cleanup is running). */
+export function hasVisiblePhoto(status: UserStatus, photoKey: string | null | undefined): boolean {
+  return Boolean(photoKey) && status !== UserStatus.Deleting && status !== UserStatus.Deleted;
+}
+
+/** Include list, not omit: a column added to `users` later does not reach the response by itself. */
+export function projectSafeProfile(row: ProfileRow, publicApiBaseUrl: string): SafeProfileDto {
+  return Object.assign(new SafeProfileDto(), {
+    id: row.id,
+    email: row.email,
+    displayName: row.displayName ?? null,
+    photoUrl: hasVisiblePhoto(row.status, row.photoKey)
+      ? `${publicApiBaseUrl}/users/${row.id}/photo`
+      : null,
+    status: row.status,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
+}

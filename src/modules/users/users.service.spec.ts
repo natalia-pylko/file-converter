@@ -94,6 +94,47 @@ describe('UsersService', () => {
     });
   });
 
+  describe('profile reads', () => {
+    const id = '0b9f6c1e-3d2a-4f5b-8c7d-1e2f3a4b5c6d';
+
+    it('findProfileById selects the seven profile columns, photoKey included', async () => {
+      repository.findOne.mockResolvedValue({ id });
+
+      await expect(service.findProfileById(id)).resolves.toEqual({ id });
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { id },
+        select: {
+          id: true,
+          email: true,
+          displayName: true,
+          photoKey: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+    });
+
+    it('findPhotoRefById selects only id, status and photoKey', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(service.findPhotoRefById(id)).resolves.toBeNull();
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { id },
+        select: { id: true, status: true, photoKey: true },
+      });
+    });
+
+    it.each(['', 'abc', '1', "1' OR '1'='1", 'user_01-x', '../etc'])(
+      'a non-UUID id %j is no user and makes no query',
+      async (bad) => {
+        await expect(service.findProfileById(bad)).resolves.toBeNull();
+        await expect(service.findPhotoRefById(bad)).resolves.toBeNull();
+        expect(repository.findOne).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it('findForLogin selects the password hash, which is hidden by default', async () => {
     repository.findOne.mockResolvedValue(null);
 

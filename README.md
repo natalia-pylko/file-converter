@@ -67,22 +67,29 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Admin API** (`rbac@manage`, Swagger tag `admin-rbac`): roles, permissions with actions, grants (`allActions: true` ↔ `actions: []`), user roles under `/admin/rbac/*`. Every write: lock the version row → change → at least one active user keeps `rbac@manage` (else 409 `rbac_last_manager`) → `version + 1`, one transaction; the next request of any process uses the new policy
 - **Direct SQL** on RBAC tables is not supported unless it bumps `rbac_policy_state.version` in the same transaction
 
+## Users
+
+- **Routes** (Swagger tag `users`): `GET /users/:userId` returns the safe profile (`id`, `email`, `displayName`, `photoUrl`, `status`, `createdAt`, `updatedAt`), `GET /users/:userId/photo` the photo (WebP)
+- **Access:** your own id needs `users@read`; someone else's also `users@read_any`, checked before the lookup (a missing id without it is 403, not 404). Reads are limited per user: `THROTTLE_USER_READ_OWN_LIMIT` (120) and `THROTTLE_USER_READ_FOREIGN_LIMIT` (60) per `THROTTLE_USER_READ_TTL`
+- **Photos:** `users.photo_key` holds an opaque storage key, never a path or URL. `PhotoStorage` reads it; the development implementation is a local folder (`USERS_PHOTO_DIR`, default `./storage/photos`, git-ignored). `photoUrl` points at the protected route and is built from `PUBLIC_API_BASE_URL` (https in production)
+- **Layout:** the routes live in `UserViewModule` on top of `UsersModule` (data only): `AuthModule` and `RbacModule` already depend on `UsersModule`, so routes that need the authorization policy cannot sit inside it
+
 ## Libraries
 
-| Purpose       | Library                  |
-|---------------|--------------------------|
-| HTTP          | Fastify (`@nestjs/platform-fastify`) |
-| Validation    | Joi                      |
-| ORM           | TypeORM (`@nestjs/typeorm`) |
-| Database      | PostgreSQL (`pg`)        |
-| Rate limits   | Redis (`ioredis`)        |
+| Purpose     | Library                              |
+| ----------- | ------------------------------------ |
+| HTTP        | Fastify (`@nestjs/platform-fastify`) |
+| Validation  | Joi                                  |
+| ORM         | TypeORM (`@nestjs/typeorm`)          |
+| Database    | PostgreSQL (`pg`)                    |
+| Rate limits | Redis (`ioredis`)                    |
 
 ## Core Modules
 
-| Purpose       | Module           |
-|---------------|-----------------|
-| Configuration | `ConfigModule`  |
-| Database      | `DatabaseModule` |
+| Purpose       | Module                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration | `ConfigModule`                                                                                                                           |
+| Database      | `DatabaseModule`                                                                                                                         |
 | Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations, RBAC policy loaded) |
 
 ## Adding a Module

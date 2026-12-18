@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -13,9 +14,11 @@ import { UserStatus } from './user-status.enum';
 
 /** Constraint name is fixed so the code can recognise a duplicate-email error. */
 export const USERS_EMAIL_UNIQUE = 'uq_users_email';
+export const USERS_DISPLAY_NAME_CHECK = 'ck_users_display_name_length';
 
 @Entity('users')
 @Unique(USERS_EMAIL_UNIQUE, ['email'])
+@Check(USERS_DISPLAY_NAME_CHECK, 'char_length("display_name") BETWEEN 1 AND 80')
 export class User {
   @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'pk_users' })
   id: string;
@@ -35,6 +38,14 @@ export class User {
     default: UserStatus.Pending,
   })
   status: UserStatus;
+
+  /** NFC, 1-80 code points, null when not set. The writer (feature 07) normalizes; the CHECK is the last guard. */
+  @Column({ name: 'display_name', type: 'varchar', length: 80, nullable: true })
+  displayName: string | null;
+
+  /** Opaque storage key of the photo, never a path or URL. Never selected by default, like the password hash. */
+  @Column({ name: 'photo_key', type: 'varchar', length: 255, nullable: true, select: false })
+  photoKey: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
