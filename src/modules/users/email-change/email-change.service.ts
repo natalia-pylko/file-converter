@@ -166,6 +166,11 @@ export class EmailChangeService {
       return locked;
     }
     const { challenge, now } = locked;
+    // Taken since the start (registration or admin PATCH): never mail a code to someone else's box.
+    if (await this.users.isEmailTaken(challenge.newEmail)) {
+      await this.challenges.consume(challenge.id, EmailChangeConsumedReason.EmailConflict, now);
+      return { kind: 'conflict', reason: 'email_conflict', fields: fieldsOf(challenge) };
+    }
     // Nothing is written yet: these throws roll nothing back.
     this.throwIfCoolingDown(challenge, now);
     await this.hitMailLimit(userId, challenge);

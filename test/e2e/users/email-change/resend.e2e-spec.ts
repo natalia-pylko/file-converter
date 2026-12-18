@@ -105,6 +105,19 @@ describe('POST /users/:userId/email-change/resend (e2e)', () => {
     expect(world.mail.sent).toHaveLength(1);
   });
 
+  it('the address was taken since the start: 409, closed as email_conflict, no letter to it', async () => {
+    await signIn(app, 'new@example.com');
+    const lettersBefore = world.mail.sent.length;
+    await ageLetter(app, challengeId, 61);
+
+    const res = await resend(self.id, { challengeId });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'email_change_closed' });
+    expect(world.mail.sent).toHaveLength(lettersBefore);
+    expect((await challengesOf(app, self.id))[0].consumed_reason).toBe('email_conflict');
+  });
+
   it('someone else’s or an unknown challenge: 400 like a missing one', async () => {
     const other = await signIn(app, 'other@example.com', [EDITOR]);
 

@@ -223,7 +223,7 @@ describe('EmailChangeService.resend', () => {
   const secondsAgo = (seconds: number): Date => new Date(now.getTime() - seconds * 1000);
 
   const challenges = { findOwnWithLock: jest.fn(), consume: jest.fn(), replaceSecret: jest.fn() };
-  const users = { findStatusByIdWithLock: jest.fn() };
+  const users = { findStatusByIdWithLock: jest.fn(), isEmailTaken: jest.fn() };
   const loginChallenges = { revokeForEmailChange: jest.fn() };
   const secrets = { hash: jest.fn() };
   const mailLimiter = { hit: jest.fn() };
@@ -259,6 +259,7 @@ describe('EmailChangeService.resend', () => {
     jest.resetAllMocks();
     jest.useFakeTimers({ now, doNotFake: ['nextTick', 'setImmediate'] });
     users.findStatusByIdWithLock.mockResolvedValue({ id: userId, status: UserStatus.Active });
+    users.isEmailTaken.mockResolvedValue(false);
     challenges.findOwnWithLock.mockResolvedValue(open());
     secrets.hash.mockImplementation((secret: string) => `hash(${secret})`);
     mailLimiter.hit.mockResolvedValue(undefined);
@@ -323,6 +324,33 @@ describe('EmailChangeService.resend', () => {
     await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(expected);
     expect(challenges.replaceSecret).not.toHaveBeenCalled();
     expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('the address was taken since the start: closed as email_conflict, 409, no letter', async () => {
+    users.isEmailTaken.mockResolvedValue(true);
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
+      EmailChangeClosedException,
+    );
+    expect(users.isEmailTaken).toHaveBeenCalledWith('new@example.com');
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.EmailConflict,
+      now,
+    );
+    expect(mailLimiter.hit).not.toHaveBeenCalled();
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('a taken address wins over the 60 s pause: 409, not 429, no letter slot used', async () => {
+    users.isEmailTaken.mockResolvedValue(true);
+    challenges.findOwnWithLock.mockResolvedValue(open({ lastSentAt: secondsAgo(10) }));
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
+      EmailChangeClosedException,
+    );
+    expect(mailLimiter.hit).not.toHaveBeenCalled();
   });
 
   it('within 60 s of the last letter: 429, the secret stays', async () => {

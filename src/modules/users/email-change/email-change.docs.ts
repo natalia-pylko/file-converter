@@ -162,7 +162,7 @@ const ClosedChallenge = (): MethodDecorator =>
     type: ErrorResponseDto,
     description:
       'The challenge was closed by an admin’s direct email change, or the address was taken by ' +
-      'someone else: start again with another address',
+      'someone else (found at resend or confirm): start again with another address',
     example: errorExample(new EmailChangeClosedException()),
   });
 
