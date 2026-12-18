@@ -2,10 +2,12 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import compression from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { CSRF_HEADER } from '@/core/http/csrf/csrf-check';
+import { MULTIPART_LIMITS } from '@/core/http/request/multipart.constants';
 import { REQUEST_ID_HEADER } from '@/core/http/request/request-id';
 import { registerRequestLogging } from '@/core/http/request/request-logging';
 import { registerStrictJsonParser } from '@/core/http/request/strict-json-parser';
@@ -25,6 +27,9 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
   await app.register(fastifyCookie, {
     secret: configService.get('COOKIE_SECRET'),
   });
+
+  // Parses only when a handler asks (`request.parts()`); a file over the limit throws instead of being cut.
+  await app.register(multipart, { limits: MULTIPART_LIMITS, throwFileSizeLimit: true });
 
   app.useGlobalPipes(
     new ValidationPipe({
