@@ -108,6 +108,24 @@ export class UsersService {
     }
   }
 
+  /**
+   * Email change confirm, inside the caller's transaction: a SAVEPOINT around the UPDATE. A taken
+   * address rolls back only this write, so the caller can still close its challenge as
+   * `email_conflict` and commit that. `manager.transaction` on the transaction's own query runner
+   * becomes SAVEPOINT; `@Transactional(NESTED)` would open a second connection instead.
+   * Called without an outer transaction it would run as its own transaction (no savepoint).
+   */
+  async changeEmail(id: string, email: string): Promise<void> {
+    try {
+      await this.users.manager.transaction((manager) => manager.update(User, { id }, { email }));
+    } catch (error) {
+      if (isUniqueViolation(error, USERS_EMAIL_UNIQUE)) {
+        throw new EmailTakenException();
+      }
+      throw error;
+    }
+  }
+
   /** For the photo route: only what decides whether and which object to read. */
   findPhotoRefById(id: string): Promise<PhotoRef | null> {
     if (!isUUID(id)) {

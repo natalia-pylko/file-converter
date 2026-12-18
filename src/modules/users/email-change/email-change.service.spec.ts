@@ -9,6 +9,7 @@ import {
 import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
+import { UsersSettings } from '../common/users-settings';
 import { UserStatus } from '../user-status.enum';
 import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
@@ -62,6 +63,7 @@ describe('EmailChangeService.start', () => {
     mailLimiter as unknown as EmailChangeMailLimiter,
     mail as unknown as MailService,
     audit as unknown as EmailChangeAudit,
+    { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
   );
 
   const challenge = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
@@ -231,6 +233,7 @@ describe('EmailChangeService.resend', () => {
     mailLimiter as unknown as EmailChangeMailLimiter,
     mail as unknown as MailService,
     audit as unknown as EmailChangeAudit,
+    { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
   );
 
   const open = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
@@ -361,5 +364,174 @@ describe('EmailChangeService.resend', () => {
       now,
     );
     expect(mail.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('EmailChangeService.confirm', () => {
+  const userId = '0b7c5d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
+  const challengeId = '7d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f';
+  const now = new Date('2026-12-18T12:00:00Z');
+  const minutesAgo = (minutes: number): Date => new Date(now.getTime() - minutes * 60_000);
+  const profile = {
+    id: userId,
+    email: 'new@example.com',
+    displayName: null,
+    photoKey: null,
+    status: UserStatus.Active,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: now,
+  };
+
+  const challenges = {
+    findOwnWithLock: jest.fn(),
+    consume: jest.fn(),
+    incrementAttempts: jest.fn(),
+  };
+  const users = {
+    findStatusByIdWithLock: jest.fn(),
+    changeEmail: jest.fn(),
+    findProfileByIdWithLock: jest.fn(),
+  };
+  const secrets = { matches: jest.fn() };
+  const audit = { confirmed: jest.fn(), rejected: jest.fn() };
+  const service = new EmailChangeService(
+    challenges as unknown as EmailChangeChallengesRepository,
+    users as unknown as UsersService,
+    secrets as unknown as EmailChangeSecretService,
+    { method: ConfirmationMethod.Otp, confirmUrl: 'http://front/confirm' } as EmailChangeSettings,
+    {} as EmailChangeMailLimiter,
+    {} as MailService,
+    audit as unknown as EmailChangeAudit,
+    { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
+  );
+
+  const open = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
+    ({
+      id: challengeId,
+      userId,
+      newEmail: 'new@example.com',
+      method: ConfirmationMethod.Otp,
+      secretHash: 'hash',
+      attempts: 0,
+      lastSentAt: minutesAgo(1),
+      consumedAt: null,
+      consumedReason: null,
+      ...fields,
+    }) as EmailChangeChallenge;
+  const otp = { challengeId, code: '004217' };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now, doNotFake: ['nextTick', 'setImmediate'] });
+    users.findStatusByIdWithLock.mockResolvedValue({ id: userId, status: UserStatus.Active });
+    users.findProfileByIdWithLock.mockResolvedValue(profile);
+    challenges.findOwnWithLock.mockResolvedValue(open());
+    secrets.matches.mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('the right code: email changed, challenge confirmed, safe profile', async () => {
+    const res = await service.confirm(userId, otp);
+
+    expect(secrets.matches).toHaveBeenCalledWith('004217', 'hash');
+    expect(users.changeEmail).toHaveBeenCalledWith(userId, 'new@example.com');
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.Confirmed,
+      now,
+    );
+    expect(res).toMatchObject({ id: userId, email: 'new@example.com', photoUrl: null });
+    expect(audit.confirmed).toHaveBeenCalledWith({
+      userId,
+      challengeId,
+      method: ConfirmationMethod.Otp,
+    });
+  });
+
+  it('a link token is split into the challenge and the secret', async () => {
+    challenges.findOwnWithLock.mockResolvedValue(open({ method: ConfirmationMethod.MagicLink }));
+
+    await service.confirm(userId, { token: `${challengeId}.secret43` });
+
+    expect(challenges.findOwnWithLock).toHaveBeenCalledWith(challengeId, userId);
+    expect(secrets.matches).toHaveBeenCalledWith('secret43', 'hash');
+  });
+
+  it('a wrong code: 400, attempts + 1, the challenge stays open', async () => {
+    secrets.matches.mockReturnValue(false);
+    challenges.findOwnWithLock.mockResolvedValue(open({ attempts: 3 }));
+
+    await expect(service.confirm(userId, otp)).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(challenges.incrementAttempts).toHaveBeenCalledWith(challengeId);
+    expect(challenges.consume).not.toHaveBeenCalled();
+    expect(users.changeEmail).not.toHaveBeenCalled();
+  });
+
+  it('the 5th wrong code: still 400, and the challenge closes as attempts_exhausted', async () => {
+    secrets.matches.mockReturnValue(false);
+    challenges.findOwnWithLock.mockResolvedValue(open({ attempts: 4 }));
+
+    await expect(service.confirm(userId, otp)).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.AttemptsExhausted,
+      now,
+    );
+    expect(audit.rejected).toHaveBeenCalledWith('attempts_exhausted', expect.anything());
+  });
+
+  it('a wrong link: 400 without counting', async () => {
+    secrets.matches.mockReturnValue(false);
+    challenges.findOwnWithLock.mockResolvedValue(open({ method: ConfirmationMethod.MagicLink }));
+
+    await expect(service.confirm(userId, { token: `${challengeId}.wrong` })).rejects.toBeInstanceOf(
+      InvalidConfirmationException,
+    );
+    expect(challenges.incrementAttempts).not.toHaveBeenCalled();
+  });
+
+  it('expired: 400 before the secret is checked, nothing counted', async () => {
+    challenges.findOwnWithLock.mockResolvedValue(open({ lastSentAt: minutesAgo(10) }));
+
+    await expect(service.confirm(userId, otp)).rejects.toBeInstanceOf(InvalidConfirmationException);
+    expect(secrets.matches).not.toHaveBeenCalled();
+    expect(challenges.incrementAttempts).not.toHaveBeenCalled();
+  });
+
+  it('the address was taken meanwhile: challenge closed as email_conflict, 409', async () => {
+    users.changeEmail.mockRejectedValue(new EmailTakenException());
+
+    await expect(service.confirm(userId, otp)).rejects.toBeInstanceOf(EmailChangeClosedException);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.EmailConflict,
+      now,
+    );
+    expect(audit.rejected).toHaveBeenCalledWith('email_conflict', expect.anything());
+  });
+
+  it('the user is no longer active: challenge closed as user_inactive, 401, email kept', async () => {
+    users.findStatusByIdWithLock.mockResolvedValue({ id: userId, status: UserStatus.Blocked });
+
+    await expect(service.confirm(userId, otp)).rejects.toBeInstanceOf(InvalidSessionException);
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.UserInactive,
+      now,
+    );
+    expect(secrets.matches).not.toHaveBeenCalled();
+    expect(users.changeEmail).not.toHaveBeenCalled();
+  });
+
+  it('any other database error is not turned into a refusal', async () => {
+    const failure = new Error('connection lost');
+    users.changeEmail.mockRejectedValue(failure);
+
+    await expect(service.confirm(userId, otp)).rejects.toBe(failure);
+    expect(challenges.consume).not.toHaveBeenCalled();
   });
 });

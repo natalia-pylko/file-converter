@@ -7,6 +7,7 @@ import { PG_UNIQUE_VIOLATION } from '@/core/database/postgres-errors';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
 import { UserStatus } from './user-status.enum';
+import { EmailTakenException } from './users.exceptions';
 import { CreateUserData, UsersService } from './users.service';
 
 describe('UsersService', () => {
@@ -20,7 +21,10 @@ describe('UsersService', () => {
     update: jest.fn(),
     findOneByOrFail: jest.fn(),
     existsBy: jest.fn(),
+    // Nested transaction of changeEmail: the callback gets a manager of the same query runner.
+    manager: { transaction: jest.fn() },
   };
+  const savepointUpdate = jest.fn();
 
   const data: CreateUserData = {
     email: 'user@example.com',
@@ -76,6 +80,41 @@ describe('UsersService', () => {
       repository.findOneBy.mockResolvedValue(null);
 
       await expect(service.findByEmail('nobody@example.com')).resolves.toBeNull();
+    });
+  });
+
+  describe('changeEmail', () => {
+    const id = 'uuid-1';
+
+    beforeEach(() => {
+      repository.manager.transaction.mockImplementation(
+        (work: (manager: { update: jest.Mock }) => Promise<unknown>) =>
+          work({ update: savepointUpdate }),
+      );
+    });
+
+    it('one UPDATE of the email only, inside a nested transaction (savepoint)', async () => {
+      savepointUpdate.mockResolvedValue({ affected: 1 });
+
+      await service.changeEmail(id, 'new@example.com');
+
+      expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(savepointUpdate).toHaveBeenCalledWith(User, { id }, { email: 'new@example.com' });
+    });
+
+    it('a taken email (UNIQUE) is EmailTakenException, other errors pass through', async () => {
+      const driverError = Object.assign(new Error('duplicate key'), {
+        code: PG_UNIQUE_VIOLATION,
+        constraint: USERS_EMAIL_UNIQUE,
+      });
+      savepointUpdate.mockRejectedValueOnce(new QueryFailedError('UPDATE', [], driverError));
+      await expect(service.changeEmail(id, 'taken@x.co')).rejects.toBeInstanceOf(
+        EmailTakenException,
+      );
+
+      const error = new Error('connection lost');
+      savepointUpdate.mockRejectedValueOnce(error);
+      await expect(service.changeEmail(id, 'a@b.co')).rejects.toBe(error);
     });
   });
 

@@ -7,18 +7,24 @@ import {
   InvalidConfirmationException,
   ResendCooldownException,
 } from '@/core/email-challenge/email-challenge.exceptions';
-import { secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { MAX_ATTEMPTS, secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
+import { parseLinkToken } from '@/core/email-challenge/link-token';
 import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
+import { projectSafeProfile } from '../common/project-safe-profile';
+import { SafeProfileDto } from '../common/safe-profile.dto';
+import { UsersSettings } from '../common/users-settings';
 import { UserStatus } from '../user-status.enum';
 import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
-import { consumedRejection } from './challenge/email-change-challenge.policy';
+import { consumedRejection, rejectionOf } from './challenge/email-change-challenge.policy';
 import { EmailChangeChallengesRepository } from './challenge/email-change-challenges.repository';
+import type { ConfirmEmailChangeBody } from './dto/confirm-email-change-body';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { emailChangeConfirmationEmail } from './email-change-mail';
 import { EmailChangeMailLimiter } from './email-change-mail.limiter';
@@ -46,6 +52,18 @@ interface LockedChallenge {
   now: Date;
 }
 
+interface ConfirmInput {
+  challengeId: string;
+  secret: string;
+  method: ConfirmationMethod;
+}
+
+interface Confirmed {
+  kind: 'confirmed';
+  row: NonNullable<Awaited<ReturnType<UsersService['findProfileByIdWithLock']>>>;
+  fields: EmailChangeLogFields;
+}
+
 interface Resent {
   kind: 'resent';
   challenge: EmailChangeChallenge;
@@ -66,6 +84,7 @@ export class EmailChangeService {
     private readonly mailLimiter: EmailChangeMailLimiter,
     private readonly mail: MailService,
     private readonly audit: EmailChangeAudit,
+    private readonly usersSettings: UsersSettings,
   ) {}
 
   /** `newEmail` is already normalized by the DTO. The caller checked that userId is the actor. */
@@ -160,6 +179,72 @@ export class EmailChangeService {
     };
   }
 
+  /** Code or link with the same session (course 1.3.3): the email changes in this transaction. */
+  async confirm(userId: string, body: ConfirmEmailChangeBody): Promise<SafeProfileDto> {
+    const outcome = await this.confirmInTransaction(userId, inputOf(body));
+    if (outcome.kind !== 'confirmed') {
+      throw this.refused(outcome);
+    }
+    this.audit.confirmed(outcome.fields);
+    return projectSafeProfile(outcome.row, this.usersSettings.publicApiBaseUrl);
+  }
+
+  /** Challenge rules first (no writes), then the user, then the secret, then the write. */
+  @Transactional()
+  private async confirmInTransaction(
+    userId: string,
+    input: ConfirmInput,
+  ): Promise<Confirmed | EmailChangeRefusal> {
+    const locked = await this.lockChallenge(userId, input.challengeId, (challenge, now) =>
+      rejectionOf(challenge, input.method, now),
+    );
+    if (locked.kind !== 'locked') {
+      return locked;
+    }
+    const { challenge, now } = locked;
+    const fields = fieldsOf(challenge);
+    if (!this.secrets.matches(input.secret, challenge.secretHash)) {
+      return { kind: 'invalid', reason: await this.countWrongTry(challenge, now), fields };
+    }
+
+    try {
+      await this.users.changeEmail(userId, challenge.newEmail);
+    } catch (error) {
+      if (!(error instanceof EmailTakenException)) {
+        throw error;
+      }
+      // Only the UPDATE was rolled back (savepoint): the closed challenge commits, a retry gets 409.
+      await this.challenges.consume(challenge.id, EmailChangeConsumedReason.EmailConflict, now);
+      return { kind: 'conflict', reason: 'email_conflict', fields };
+    }
+    await this.challenges.consume(challenge.id, EmailChangeConsumedReason.Confirmed, now);
+    // Same transaction, row still locked: reads the new `updated_at` set by the database.
+    const row = await this.users.findProfileByIdWithLock(userId);
+    if (!row) {
+      throw new Error('User row vanished under its own lock');
+    }
+    return { kind: 'confirmed', row, fields };
+  }
+
+  /**
+   * Inside the caller's transaction. Only codes count: a 43-char link secret can't be guessed in
+   * 5 tries. The 5th wrong code is still a 400, and it closes the challenge in the same commit.
+   */
+  private async countWrongTry(
+    challenge: EmailChangeChallenge,
+    now: Date,
+  ): Promise<'wrong_secret' | 'attempts_exhausted'> {
+    if (challenge.method !== ConfirmationMethod.Otp) {
+      return 'wrong_secret';
+    }
+    await this.challenges.incrementAttempts(challenge.id);
+    if (challenge.attempts + 1 < MAX_ATTEMPTS) {
+      return 'wrong_secret';
+    }
+    await this.challenges.consume(challenge.id, EmailChangeConsumedReason.AttemptsExhausted, now);
+    return 'attempts_exhausted';
+  }
+
   /**
    * Inside the caller's transaction: locks user → own challenge, applies the rule, and closes the
    * challenge of a user who is no longer active (course 1.3.3 step 5).
@@ -246,4 +331,11 @@ export class EmailChangeService {
 
 function fieldsOf(challenge: EmailChangeChallenge): EmailChangeLogFields {
   return { userId: challenge.userId, challengeId: challenge.id, method: challenge.method };
+}
+
+function inputOf(body: ConfirmEmailChangeBody): ConfirmInput {
+  if ('token' in body) {
+    return { ...parseLinkToken(body.token), method: ConfirmationMethod.MagicLink };
+  }
+  return { challengeId: body.challengeId, secret: body.code, method: ConfirmationMethod.Otp };
 }

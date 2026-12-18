@@ -1,7 +1,10 @@
 import { applyDecorators, BadRequestException } from '@nestjs/common';
+import { getSchemaPath } from '@nestjs/swagger';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiExtraModels,
+  ApiOkResponse,
   ApiBody,
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -27,6 +30,9 @@ import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
 import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
 
 import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
+import { SafeProfileDto } from '../common/safe-profile.dto';
+import { ConfirmEmailChangeLinkDto } from './dto/confirm-email-change-link.dto';
+import { ConfirmEmailChangeOtpDto } from './dto/confirm-email-change-otp.dto';
 import { EmailTakenException } from '../users.exceptions';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { EmailChangeNotSentResponseDto } from './dto/email-change-not-sent-response.dto';
@@ -190,6 +196,57 @@ export const ApiResendEmailChangeDocs = (): MethodDecorator =>
     ClosedChallenge(),
     LetterLimits({
       description: '5 wrong codes closed the challenge (start again)',
+      examples: {
+        attemptsExhausted: {
+          summary: '5 wrong codes',
+          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+        },
+      },
+    }),
+  );
+
+export const ApiConfirmEmailChangeDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Confirm the new email with the code or link (users@update, only yourself)',
+      description:
+        'Needs the same signed-in session: the link opens a frontend page that POSTs the token; ' +
+        'opening the link alone changes nothing. Send token, or challengeId with code. ' +
+        '5 wrong codes close the challenge (the 5th answer is still 400, then 429). On success ' +
+        'the email and updatedAt change and the safe profile is returned.',
+    }),
+    SelfOnly(),
+    ApiExtraModels(ConfirmEmailChangeOtpDto, ConfirmEmailChangeLinkDto),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(ConfirmEmailChangeOtpDto) },
+          { $ref: getSchemaPath(ConfirmEmailChangeLinkDto) },
+        ],
+      },
+    }),
+    ApiOkResponse({ type: SafeProfileDto }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed userId, JSON, code or token; both or neither variant; a wrong, expired, ' +
+        'unknown, someone else’s, replaced or confirmed challenge, or one of another method',
+      examples: {
+        invalidConfirmation: {
+          summary: 'Wrong or expired code, used or unknown challenge',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+        bothVariants: {
+          summary: 'token together with challengeId or code',
+          value: errorExample(
+            new BadRequestException(['send either token, or challengeId with code — not both']),
+          ),
+        },
+      },
+    }),
+    ClosedChallenge(),
+    ApiTooManyRequests(GLOBAL_THROTTLER, {
+      description: 'Per-IP limit, or 5 wrong codes closed the challenge (start again)',
       examples: {
         attemptsExhausted: {
           summary: '5 wrong codes',

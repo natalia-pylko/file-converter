@@ -91,4 +91,22 @@ describe('ConfirmBodyPipe', () => {
       ]) as unknown,
     });
   });
+
+  it('another id field (email change: challengeId) is part of the "not both" rule', async () => {
+    class ChallengeOtpDto {
+      @IsUUID()
+      challengeId: string;
+
+      @IsString()
+      code: string;
+    }
+    const challengePipe = new ConfirmBodyPipe(ChallengeOtpDto, ConfirmMagicLinkDto, 'challengeId');
+
+    await expect(
+      challengePipe.transform({ token: TOKEN, challengeId: ATTEMPT_ID }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      challengePipe.transform({ challengeId: ATTEMPT_ID, code: '004217' }),
+    ).resolves.toBeInstanceOf(ChallengeOtpDto);
+  });
 });
