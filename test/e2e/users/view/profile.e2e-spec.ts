@@ -79,7 +79,9 @@ describe('GET /users/:userId (e2e)', () => {
         id: targetId,
         email: 'target@example.com',
         displayName: 'Ana Pérez',
-        photoUrl: `${PUBLIC_BASE_URL}/users/${targetId}/photo`,
+        photoUrl: expect.stringMatching(
+          new RegExp(`^${PUBLIC_BASE_URL}/users/${targetId}/photo\\?v=\\d+$`),
+        ) as unknown,
       });
       expect(res.body).not.toContain('secret-key');
     });

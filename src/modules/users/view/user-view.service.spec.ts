@@ -58,7 +58,7 @@ describe('UserViewService', () => {
         'status',
         'updatedAt',
       ]);
-      expect(profile.photoUrl).toBe('https://api.example.com/users/u2/photo');
+      expect(profile.photoUrl).toMatch(/^https:\/\/api\.example\.com\/users\/u2\/photo\?v=\d+$/);
       expect(audit.foreignRead).toHaveBeenCalledTimes(1);
       expect(audit.foreignRead).toHaveBeenCalledWith(
         expect.objectContaining({ actorUserId: 'u1', targetUserId: 'u2', kind: 'foreign' }),

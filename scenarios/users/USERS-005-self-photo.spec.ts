@@ -31,7 +31,7 @@ test('USERS-005: upload, replace, reject SVG and clear the own photo', async ({ 
     await test.step('upload: 200 with photoUrl; the photo is a WebP turned by EXIF', async () => {
       const res = await upload(await photo(1600, 1200));
       expect(res.status()).toBe(200);
-      expect((await res.json()).photoUrl).toMatch(new RegExp(`/users/${id}/photo$`));
+      expect((await res.json()).photoUrl).toMatch(new RegExp(`/users/${id}/photo\\?v=\\d+$`));
 
       const image = await member.get(`/users/${id}/photo`);
       expect(image.headers()['content-type']).toBe('image/webp');

@@ -70,7 +70,7 @@ describe('UserPhotoService', () => {
 
     const profile = await service.replace('u1', upload, ctx);
 
-    expect(profile.photoUrl).toBe('https://api/users/u1/photo');
+    expect(profile.photoUrl).toBe(`https://api/users/u1/photo?v=${row.updatedAt.getTime()}`);
     expect(jobs.enqueue).not.toHaveBeenCalled();
   });
 

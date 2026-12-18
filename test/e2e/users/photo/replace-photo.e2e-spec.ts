@@ -62,7 +62,10 @@ describe('PUT /users/:userId/photo (e2e)', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Object.keys(res.json<object>()).sort()).toEqual(PROFILE_KEYS);
-      expect(res.json()).toMatchObject({ photoUrl: `${PUBLIC_BASE_URL}/users/${self.id}/photo` });
+      const body = res.json<{ photoUrl: string; updatedAt: string }>();
+      expect(body.photoUrl).toBe(
+        `${PUBLIC_BASE_URL}/users/${self.id}/photo?v=${new Date(body.updatedAt).getTime()}`,
+      );
       const key = await photoKeyOf(app, self.id);
       expect(key).toMatch(/^[0-9a-f]{32}$/);
       expect(res.body).not.toContain(key);
@@ -81,9 +84,14 @@ describe('PUT /users/:userId/photo (e2e)', () => {
       await putPhoto(app, self.id, [filePart(await jpeg())], self);
       const first = await photoKeyOf(app, self.id);
 
+      const firstUrl = (await getAs(app, `/users/${self.id}`, self)).json<{ photoUrl: string }>()
+        .photoUrl;
+
       const res = await putPhoto(app, self.id, [filePart(await jpeg(800, 800))], self);
 
       expect(res.statusCode).toBe(200);
+      // A new URL: a browser that cached the first photo fetches the second one.
+      expect(res.json<{ photoUrl: string }>().photoUrl).not.toBe(firstUrl);
       const second = await photoKeyOf(app, self.id);
       expect(second).not.toBe(first);
       expect(await cleanupJobs(app)).toEqual([
