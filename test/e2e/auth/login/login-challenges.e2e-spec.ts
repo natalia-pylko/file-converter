@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { LoginChallengeConsumedReason } from '@/modules/auth/login/confirmation/challenge/login-challenge-consumed-reason.enum';
 import { LOGIN_CHALLENGES_OPEN_UNIQUE } from '@/modules/auth/login/confirmation/challenge/login-challenge.entity';
 import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';

@@ -3,8 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { CONFIRMATION_TTL_SECONDS } from '@/core/email-challenge/email-challenge.policy';
 
 import { EmailConfirmation } from './email-confirmation.entity';
 

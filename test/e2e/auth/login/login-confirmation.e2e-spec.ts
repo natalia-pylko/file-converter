@@ -4,7 +4,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { MailService } from '@/core/mail/mail.service';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSettings } from '@/modules/auth/login/confirmation/login-confirmation-settings';
 

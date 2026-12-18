@@ -49,6 +49,11 @@ export interface Config {
   LOGIN_CHALLENGE_HMAC_KEY: string;
   LOGIN_CONFIRM_URL: string;
 
+  // Email change confirmation (letter to the new address)
+  EMAIL_CHANGE_METHOD: 'otp' | 'magic_link';
+  EMAIL_CHANGE_HMAC_KEY: string;
+  EMAIL_CHANGE_CONFIRM_URL: string;
+
   // SMTP (Mailpit locally)
   SMTP_HOST: string;
   SMTP_PORT: number;

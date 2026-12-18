@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ErrorResponseDto } from '@/core/http/errors/error-response.dto';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 /** OpenAPI only: the 503 body of login when the letter was not sent. */
 export class ConfirmationEmailNotSentResponseDto extends ErrorResponseDto {

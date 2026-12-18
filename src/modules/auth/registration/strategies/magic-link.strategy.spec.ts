@@ -1,4 +1,4 @@
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
 import { MagicLinkStrategy } from './magic-link.strategy';

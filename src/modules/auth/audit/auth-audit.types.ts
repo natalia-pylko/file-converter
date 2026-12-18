@@ -1,4 +1,4 @@
-import type { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import type { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import type { TokenRejectReason } from '@/modules/auth/tokens/token.types';
 
 export type SessionRejectReason = TokenRejectReason | 'user_inactive';
