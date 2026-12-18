@@ -23,17 +23,19 @@ export class StorageCleanupJobsRepository {
   ) {}
 
   /**
-   * In the caller's transaction, next to the `photo_key` change. A key already queued stays as it is.
-   * `now` is the app's clock, like in `claimDue`: DB and app clocks never get compared.
+   * In the caller's transaction, next to the `photo_key` change. A queued or failed job of the same
+   * key stays as it is; a `succeeded` one (closed because a profile pointed to the key) is queued
+   * again, or the object would never go. `now` is the app's clock, like in `claimDue`.
    */
   async enqueue(objectKey: string, reason: CleanupJobReason, now: Date): Promise<void> {
-    await this.jobs
-      .createQueryBuilder()
-      .insert()
-      .into(StorageCleanupJob)
-      .values({ objectKey, reason, nextAttemptAt: now })
-      .orIgnore()
-      .execute();
+    await this.jobs.query(
+      `INSERT INTO storage_cleanup_jobs (object_key, reason, next_attempt_at) VALUES ($1, $2, $3)
+       ON CONFLICT (object_key) DO UPDATE
+         SET status = $4, reason = EXCLUDED.reason, attempts = 0,
+             next_attempt_at = EXCLUDED.next_attempt_at, updated_at = now()
+         WHERE storage_cleanup_jobs.status = $5`,
+      [objectKey, reason, now, CleanupJobStatus.Queued, CleanupJobStatus.Succeeded],
+    );
   }
 
   /**

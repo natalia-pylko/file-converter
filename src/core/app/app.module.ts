@@ -17,6 +17,7 @@ import { AuthorizationModule } from '@/modules/authorization/authorization.modul
 import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
 import { EmailChangeModule } from '@/modules/users/email-change/email-change.module';
+import { UserPhotoModule } from '@/modules/users/photo/user-photo.module';
 import { UserUpdateModule } from '@/modules/users/update/user-update.module';
 import { UserViewModule } from '@/modules/users/view/user-view.module';
 
@@ -32,6 +33,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     UsersModule,
     UserViewModule,
     UserUpdateModule,
+    UserPhotoModule,
     EmailChangeModule,
     AuthModule,
     AuthorizationModule,

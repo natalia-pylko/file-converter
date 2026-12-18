@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 
-import { LocalPhotoStorage } from '../common/local-photo-storage';
-import { PhotoStorage } from '../common/photo-storage';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { UsersModule } from '../users.module';
 import { UserReadAccess } from './user-read.access';
@@ -19,13 +17,6 @@ import { UsersAudit } from './users-audit';
 @Module({
   imports: [UsersModule, AuthorizationModule],
   controllers: [UserViewController],
-  providers: [
-    UserViewService,
-    UserReadAccess,
-    UserReadLimiter,
-    UsersAudit,
-    UserPermissionCheck,
-    { provide: PhotoStorage, useClass: LocalPhotoStorage },
-  ],
+  providers: [UserViewService, UserReadAccess, UserReadLimiter, UsersAudit, UserPermissionCheck],
 })
 export class UserViewModule {}

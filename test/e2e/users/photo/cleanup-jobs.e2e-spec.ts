@@ -54,6 +54,29 @@ describe('storage_cleanup_jobs (e2e)', () => {
       expect((await row('k1')).reason).toBe(CleanupJobReason.PhotoReplaced);
     });
 
+    it('queues a succeeded job of the same key again, from scratch', async () => {
+      await jobs.enqueue('k1', CleanupJobReason.OrphanUpload, NOW);
+      await setJob('k1', { status: CleanupJobStatus.Succeeded, attempts: 3 });
+
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, RETRY_AT);
+
+      expect(await row('k1')).toMatchObject({
+        status: CleanupJobStatus.Queued,
+        reason: CleanupJobReason.PhotoReplaced,
+        attempts: 0,
+        nextAttemptAt: RETRY_AT,
+      });
+    });
+
+    it('leaves a failed job as it is', async () => {
+      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW);
+      await setJob('k1', { status: CleanupJobStatus.Failed });
+
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW);
+
+      expect((await row('k1')).status).toBe(CleanupJobStatus.Failed);
+    });
+
     it('rejects negative attempts (CHECK)', async () => {
       await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW);
 
