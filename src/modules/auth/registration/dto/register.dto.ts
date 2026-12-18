@@ -1,11 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, MaxLength } from 'class-validator';
 
-import { NormalizeEmail } from '@/modules/auth/common/normalize-email.decorator';
+import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
+import { NormalizeEmail } from '@/core/validation/normalize-email.decorator';
 import { PasswordPolicy } from '@/modules/auth/password/password-policy.decorator';
-
-/** Instead of class-validator's default "email must be an email". */
-export const INVALID_EMAIL_MESSAGE = 'email must be a valid email address';
 
 export class RegisterDto {
   @ApiProperty({
