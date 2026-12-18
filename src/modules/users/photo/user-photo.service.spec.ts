@@ -110,4 +110,24 @@ describe('UserPhotoService', () => {
     expect(storage.delete).toHaveBeenCalledWith(key);
     expect(discardFailed).toHaveBeenCalledWith(expect.objectContaining({ errorCode: 'EIO' }));
   });
+
+  describe('clear', () => {
+    it('no photo: no write and no job', async () => {
+      users.findProfileByIdWithLock.mockResolvedValue(row);
+
+      await service.clear('u1', ctx);
+
+      expect(users.setPhotoKey).not.toHaveBeenCalled();
+      expect(jobs.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('a not editable target is rejected before any write', async () => {
+      users.findProfileByIdWithLock.mockResolvedValue({ ...row, status: UserStatus.Deleting });
+      const rejected = jest.spyOn(audit, 'rejected');
+
+      await expect(service.clear('u1', ctx)).rejects.toMatchObject({ status: 409 });
+      expect(users.setPhotoKey).not.toHaveBeenCalled();
+      expect(rejected).toHaveBeenCalledWith('not_editable', expect.anything());
+    });
+  });
 });

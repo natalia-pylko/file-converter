@@ -1,4 +1,4 @@
-import { Controller, Param, Put, Req } from '@nestjs/common';
+import { Controller, Delete, HttpCode, HttpStatus, Param, Put, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 
@@ -9,7 +9,7 @@ import { UserIdParamDto } from '../common/dto/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UserUpdateAccess } from '../update/user-update.access';
 import { readPhotoUpload } from './read-photo-upload';
-import { ApiReplacePhotoDocs } from './user-photo.docs';
+import { ApiClearPhotoDocs, ApiReplacePhotoDocs } from './user-photo.docs';
 import { UserPhotoService } from './user-photo.service';
 
 /** Course 3.1.5 §1.3.4–1.3.5. Same access as PATCH: `users@update`, `update_any` for someone else, one change budget. */
@@ -37,5 +37,18 @@ export class UserPhotoController {
       operation,
       kind,
     });
+  }
+
+  @RequirePermission('users', 'update')
+  @Delete(':userId/photo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiClearPhotoDocs()
+  async clear(
+    @CurrentUserId() actorUserId: string,
+    @Param() { userId }: UserIdParamDto,
+  ): Promise<void> {
+    const operation = 'UserPhotoController.clear';
+    const kind = await this.access.assert(actorUserId, userId, [], operation);
+    await this.photos.clear(userId, { actorUserId, operation, kind });
   }
 }

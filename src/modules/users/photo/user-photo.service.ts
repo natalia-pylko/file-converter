@@ -85,6 +85,33 @@ export class UserPhotoService {
     }
   }
 
+  /**
+   * Course 3.1.5 §1.3.5: the link goes at once, the object later (cleanup job). Storage is not called,
+   * so its outage never brings the link back. No photo → no write, `updatedAt` stays.
+   */
+  async clear(targetUserId: string, ctx: PhotoContext): Promise<void> {
+    const started = Date.now();
+    const log: PhotoLogFields = { ...ctx, targetUserId };
+    try {
+      const changed = await this.dropPhotoKey(targetUserId);
+      this.audit.cleared(changed, { ...log, durationMs: Date.now() - started });
+    } catch (error) {
+      this.logFailure(error, { ...log, durationMs: Date.now() - started });
+      throw error;
+    }
+  }
+
+  @Transactional()
+  private async dropPhotoKey(targetUserId: string): Promise<boolean> {
+    const row = await this.lockEditable(targetUserId);
+    if (!row.photoKey) {
+      return false;
+    }
+    await this.users.setPhotoKey(targetUserId, null);
+    await this.jobs.enqueue(row.photoKey, CleanupJobReason.PhotoCleared, new Date());
+    return true;
+  }
+
   private async write(key: string, photo: Buffer): Promise<void> {
     try {
       await this.storage.write(key, photo);

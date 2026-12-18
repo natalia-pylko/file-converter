@@ -1,9 +1,10 @@
-import { applyDecorators } from '@nestjs/common';
+import { applyDecorators, BadRequestException } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
   ApiConsumes,
+  ApiNoContentResponse,
   ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -21,6 +22,7 @@ import {
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 
+import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UserUpdateRateLimitedException } from '../update/user-update.exceptions';
 import { UserNotEditableException, UserNotFoundException } from '../users.exceptions';
@@ -123,5 +125,29 @@ export const ApiReplacePhotoDocs = (): MethodDecorator =>
         },
         limits: LIMITS_UNAVAILABLE_EXAMPLE,
       },
+    }),
+  );
+
+export const ApiClearPhotoDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Remove a profile photo (users@update; someone else’s: users@update_any)',
+      description:
+        'The profile stops pointing to the photo at once; the stored object is removed in the ' +
+        `background. No photo: 204 without a change (same updatedAt). ${ORDER}`,
+    }),
+    ApiPhotoChangeCommonDocs(),
+    ApiNoContentResponse({ description: 'The photo is removed from the profile (no body)' }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description: 'Malformed userId',
+      example: errorExample(new BadRequestException([USER_ID_MESSAGE])),
+    }),
+    ApiServiceUnavailableResponse({
+      type: ErrorResponseDto,
+      description:
+        'Rate-limit store unavailable (database and access-check outages: see the guard). ' +
+        'The photo storage is not needed here.',
+      examples: { limits: LIMITS_UNAVAILABLE_EXAMPLE },
     }),
   );
