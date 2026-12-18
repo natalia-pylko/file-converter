@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { link, open, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { PhotoStorage } from './photo-storage';
 import {
@@ -27,11 +27,16 @@ const errorCode = (error: unknown): string =>
 
 /** Development storage: files of one folder on this machine (single instance only). */
 @Injectable()
-export class LocalPhotoStorage extends PhotoStorage {
+export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
   private readonly logger = new Logger(LocalPhotoStorage.name);
 
   constructor(private readonly settings: UsersSettings) {
     super();
+  }
+
+  /** A fresh clone has no folder yet; a folder that disappears later is still `unavailable`. */
+  async onModuleInit(): Promise<void> {
+    await mkdir(resolve(this.settings.photoDir), { recursive: true });
   }
 
   async read(key: string): Promise<PhotoReadResult> {

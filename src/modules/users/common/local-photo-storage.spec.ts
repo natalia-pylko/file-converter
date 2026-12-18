@@ -73,6 +73,15 @@ describe('LocalPhotoStorage', () => {
     });
   });
 
+  it('creates a missing photo folder on start, then works', async () => {
+    const fresh = storageFor(join(root, 'new', 'photos'));
+
+    await fresh.onModuleInit();
+    await fresh.write('k1', Buffer.from('x'));
+
+    await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual(['k1']);
+  });
+
   describe('write', () => {
     it('stores the bytes under the key and leaves no temp file', async () => {
       await storage.write('k1', Buffer.from('webp-bytes'));
