@@ -8,6 +8,7 @@ import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { CSRF_HEADER } from '@/core/http/csrf/csrf-check';
 import { REQUEST_ID_HEADER } from '@/core/http/request/request-id';
 import { registerRequestLogging } from '@/core/http/request/request-logging';
+import { registerStrictJsonParser } from '@/core/http/request/strict-json-parser';
 import { setupOpenApi } from '@/core/openapi/setup-openapi';
 
 /** Shared by main.ts and e2e, so tests run the same setup as production. Call before init/listen. */
@@ -16,6 +17,8 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
 
   // First, so the request id and access log cover everything after it.
   registerRequestLogging(app);
+
+  registerStrictJsonParser(app.getHttpAdapter());
 
   await app.register(compression);
 

@@ -133,6 +133,59 @@ describe('UsersService', () => {
         expect(repository.findOne).not.toHaveBeenCalled();
       },
     );
+
+    it('findProfileByIdWithLock reads the same columns FOR UPDATE, and no query for a non-UUID', async () => {
+      repository.findOne.mockResolvedValue({ id });
+
+      await expect(service.findProfileByIdWithLock(id)).resolves.toEqual({ id });
+      expect(repository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+          select: expect.objectContaining({
+            email: true,
+            photoKey: true,
+            updatedAt: true,
+          }) as object,
+        }),
+      );
+
+      repository.findOne.mockClear();
+      await expect(service.findProfileByIdWithLock('abc')).resolves.toBeNull();
+      expect(repository.findOne).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('applyProfileChanges', () => {
+    const id = '0b7c5d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
+
+    it('writes only the given columns in one UPDATE', async () => {
+      repository.update.mockResolvedValue({ affected: 1 });
+
+      await service.applyProfileChanges(id, { displayName: 'Ada' });
+
+      expect(repository.update).toHaveBeenCalledTimes(1);
+      expect(repository.update).toHaveBeenCalledWith({ id }, { displayName: 'Ada' });
+    });
+
+    it('a taken email (UNIQUE) is 409, not a database error', async () => {
+      const driverError = Object.assign(new Error('duplicate key'), {
+        code: PG_UNIQUE_VIOLATION,
+        constraint: USERS_EMAIL_UNIQUE,
+      });
+      repository.update.mockRejectedValue(new QueryFailedError('UPDATE', [], driverError));
+
+      await expect(service.applyProfileChanges(id, { email: 'taken@x.co' })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('other errors pass through unchanged', async () => {
+      const error = new Error('connection lost');
+      repository.update.mockRejectedValue(error);
+
+      await expect(service.applyProfileChanges(id, { email: 'a@b.co' })).rejects.toBe(error);
+    });
   });
 
   it('findForLogin selects the password hash, which is hidden by default', async () => {

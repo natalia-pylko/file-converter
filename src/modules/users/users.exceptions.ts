@@ -15,3 +15,17 @@ export class UserNotFoundException extends NotFoundException {
     super(codedErrorBody(404, 'Not Found', 'User not found', 'user_not_found'));
   }
 }
+
+/** 409: the target is `pending`, `deleting` or `deleted`; editing never bypasses those flows. */
+export class UserNotEditableException extends ConflictException {
+  constructor() {
+    super(
+      codedErrorBody(
+        409,
+        'Conflict',
+        'User cannot be edited in its current state',
+        'user_not_editable',
+      ),
+    );
+  }
+}

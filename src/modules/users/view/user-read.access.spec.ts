@@ -1,10 +1,9 @@
-import { AuthorizationAudit } from '@/modules/authorization/authorization-audit';
 import {
   AuthorizationUnavailableException,
   PermissionDeniedException,
 } from '@/modules/authorization/authorization.exceptions';
-import { PermissionCheck } from '@/modules/authorization/permission-check';
 
+import { UserPermissionCheck } from '../common/user-permission.check';
 import { UserReadAccess } from './user-read.access';
 import { UserReadLimiter } from './user-read.limiter';
 import { UserReadRateLimitedException } from './user-view.exceptions';
@@ -12,23 +11,21 @@ import { UsersAudit } from './users-audit';
 
 describe('UserReadAccess', () => {
   const calls: string[] = [];
-  const permissions = { decide: jest.fn() };
+  const permissions = { require: jest.fn() };
   const limiter = { hit: jest.fn() };
-  const authorizationAudit = { denied: jest.fn() };
   const audit = { rateLimited: jest.fn() };
   const access = new UserReadAccess(
-    permissions as unknown as PermissionCheck,
+    permissions as unknown as UserPermissionCheck,
     limiter as unknown as UserReadLimiter,
-    authorizationAudit as unknown as AuthorizationAudit,
     audit as unknown as UsersAudit,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
     calls.length = 0;
-    permissions.decide.mockImplementation(() => {
-      calls.push('read_any');
-      return Promise.resolve({ allowed: true, policyVersion: 4 });
+    permissions.require.mockImplementation((_actor: string, _op: string, action: string) => {
+      calls.push(action);
+      return Promise.resolve();
     });
     limiter.hit.mockImplementation((_actor: string, kind: string) => {
       calls.push(`limit:${kind}`);
@@ -39,39 +36,30 @@ describe('UserReadAccess', () => {
   it('own profile: no read_any check, counted as own', async () => {
     await expect(access.assert('u1', 'u1', 'Op.run')).resolves.toBe('own');
 
-    expect(permissions.decide).not.toHaveBeenCalled();
+    expect(permissions.require).not.toHaveBeenCalled();
     expect(calls).toEqual(['limit:own']);
   });
 
   it('foreign profile with the right: read_any first, then the foreign limit', async () => {
     await expect(access.assert('u1', 'u2', 'Op.run')).resolves.toBe('foreign');
 
-    expect(permissions.decide).toHaveBeenCalledWith('u1', 'Op.run', 'users', 'read_any');
+    expect(permissions.require).toHaveBeenCalledWith('u1', 'Op.run', 'read_any');
     expect(calls).toEqual(['read_any', 'limit:foreign']);
   });
 
-  it('foreign profile without the right: 403, logged, the limiter is not touched', async () => {
-    permissions.decide.mockResolvedValue({ allowed: false, policyVersion: 4 });
+  it('foreign profile without the right: 403 and the limiter is not touched', async () => {
+    permissions.require.mockRejectedValue(new PermissionDeniedException());
 
     await expect(access.assert('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
       PermissionDeniedException,
     );
     expect(limiter.hit).not.toHaveBeenCalled();
-    expect(authorizationAudit.denied).toHaveBeenCalledWith('permission_denied', {
-      actorUserId: 'u1',
-      operation: 'Op.run',
-      permission: 'users',
-      action: 'read_any',
-      policyVersion: 4,
-    });
   });
 
-  it('the denial and the log never name the target', async () => {
-    permissions.decide.mockResolvedValue({ allowed: false, policyVersion: 4 });
+  it('the target id is never passed to the permission check', async () => {
+    await access.assert('u1', 'target-secret-id', 'Op.run');
 
-    await access.assert('u1', 'target-secret-id', 'Op.run').catch(() => undefined);
-
-    expect(JSON.stringify(authorizationAudit.denied.mock.calls)).not.toContain('target-secret-id');
+    expect(JSON.stringify(permissions.require.mock.calls)).not.toContain('target-secret-id');
   });
 
   it('foreign read with Redis down: read_any was asked first, then the limiter fails the request', async () => {
@@ -86,11 +74,11 @@ describe('UserReadAccess', () => {
 
   it('ids that differ only in case are two users: a foreign read, as in the course', async () => {
     await expect(access.assert('abc-1', 'ABC-1', 'Op.run')).resolves.toBe('foreign');
-    expect(permissions.decide).toHaveBeenCalledTimes(1);
+    expect(permissions.require).toHaveBeenCalledTimes(1);
   });
 
   it('a policy outage is 503 and nothing is counted', async () => {
-    permissions.decide.mockRejectedValue(new AuthorizationUnavailableException());
+    permissions.require.mockRejectedValue(new AuthorizationUnavailableException());
 
     await expect(access.assert('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
       AuthorizationUnavailableException,
