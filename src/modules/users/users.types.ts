@@ -8,3 +8,6 @@ export type ProfileRow = Pick<
 
 /** What the photo read selects. */
 export type PhotoRef = Pick<User, 'id' | 'status' | 'photoKey'>;
+
+/** The columns a profile PATCH may change; only the ones present are written. */
+export type ProfileChanges = Partial<Pick<User, 'displayName' | 'email' | 'status'>>;

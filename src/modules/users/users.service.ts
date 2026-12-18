@@ -8,8 +8,19 @@ import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 
 import { User, USERS_EMAIL_UNIQUE } from './user.entity';
 import { EmailTakenException } from './users.exceptions';
-import { PhotoRef, ProfileRow } from './users.types';
+import { PhotoRef, ProfileChanges, ProfileRow } from './users.types';
 import { UserStatus } from './user-status.enum';
+
+/** The seven profile columns. `photoKey` is hidden by default, so every column is listed. */
+const PROFILE_COLUMNS = {
+  id: true,
+  email: true,
+  displayName: true,
+  photoKey: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
 
@@ -57,23 +68,39 @@ export class UsersService {
     });
   }
 
-  /** The seven profile columns. `photoKey` is hidden by default, so every column is listed. A non-UUID id is no user: no query. */
+  /** The profile columns. A non-UUID id is no user: no query. */
   findProfileById(id: string): Promise<ProfileRow | null> {
     if (!isUUID(id)) {
       return Promise.resolve(null);
     }
     return this.users.findOne({
       where: { id },
-      select: {
-        id: true,
-        email: true,
-        displayName: true,
-        photoKey: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: PROFILE_COLUMNS,
     });
+  }
+
+  /** FOR UPDATE: the PATCH that holds the row decides; parallel ones wait. Needs @Transactional. */
+  findProfileByIdWithLock(id: string): Promise<ProfileRow | null> {
+    if (!isUUID(id)) {
+      return Promise.resolve(null);
+    }
+    return this.users.findOne({
+      where: { id },
+      select: PROFILE_COLUMNS,
+      lock: WITH_ROW_LOCK,
+    });
+  }
+
+  /** One UPDATE of the given columns (TypeORM sets `updated_at`). UNIQUE decides a taken email. */
+  async applyProfileChanges(id: string, changes: ProfileChanges): Promise<void> {
+    try {
+      await this.users.update({ id }, changes);
+    } catch (error) {
+      if (isUniqueViolation(error, USERS_EMAIL_UNIQUE)) {
+        throw new EmailTakenException();
+      }
+      throw error;
+    }
   }
 
   /** For the photo route: only what decides whether and which object to read. */

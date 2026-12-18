@@ -68,6 +68,8 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
   ],
   exports: [
     AuthorizationPolicy,
+    // Blocking a user goes through the same lock and last-manager check as RBAC admin writes.
+    PolicyChangeRunner,
     RbacSnapshotStore,
     RbacPolicyRepository,
     DefaultRoleAssigner,

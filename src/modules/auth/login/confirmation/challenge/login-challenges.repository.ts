@@ -53,6 +53,19 @@ export class LoginChallengesRepository {
     await this.challenges.update({ id }, { consumedAt: now, consumedReason: reason });
   }
 
+  /** Every open attempt of the user at once; at most one by the partial unique index. */
+  async consumeOpenByUserId(
+    userId: string,
+    reason: LoginChallengeConsumedReason,
+    now: Date,
+  ): Promise<number> {
+    const result = await this.challenges.update(
+      { userId, consumedAt: IsNull() },
+      { consumedAt: now, consumedReason: reason },
+    );
+    return result.affected ?? 0;
+  }
+
   async incrementAttempts(id: string): Promise<void> {
     await this.challenges.increment({ id }, 'attempts', 1);
   }

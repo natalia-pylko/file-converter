@@ -167,6 +167,8 @@ export class RegistrationService {
       return { kind: 'invalid', reason: 'wrong_code', attemptId };
     }
 
+    // Policy before the user row, like every writer that touches both (see DefaultRoleAssigner.lockPolicy).
+    await this.defaultRole.lockPolicy();
     await this.confirmationsService.markUsed(attemptId, now);
     const user = await this.usersService.activate(confirmation.userId);
     await this.defaultRole.assign(user.id);

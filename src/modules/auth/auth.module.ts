@@ -8,6 +8,7 @@ import { UsersModule } from '@/modules/users/users.module';
 
 import { AuthAudit } from './audit/auth-audit';
 import { LoginChallenge } from './login/confirmation/challenge/login-challenge.entity';
+import { LoginChallengeRevoker } from './login/confirmation/challenge/login-challenge.revoker';
 import { LoginChallengesRepository } from './login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSecretService } from './login/confirmation/login-confirmation-secret.service';
 import { LoginConfirmationSettings } from './login/confirmation/login-confirmation-settings';
@@ -53,11 +54,12 @@ import { TokenService } from './tokens/token.service';
     LoginService,
     FailedLoginLimiter,
     LoginChallengesRepository,
+    LoginChallengeRevoker,
     LoginConfirmationService,
     LoginConfirmationSettings,
     LoginConfirmationSecretService,
   ],
-  // For AuthorizationGuard (global, built in AppModule through AuthorizationModule).
-  exports: [SessionService, AuthCookies],
+  // SessionService, AuthCookies: for AuthorizationGuard; LoginChallengeRevoker: for blocking a user.
+  exports: [SessionService, AuthCookies, LoginChallengeRevoker],
 })
 export class AuthModule {}
