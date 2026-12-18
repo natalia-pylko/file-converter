@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/core/email-challenge/email-challenge.exceptions';
 import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
@@ -16,6 +20,7 @@ import { EmailChangeSecretService } from './email-change-secret.service';
 import { EmailChangeSettings } from './email-change-settings';
 import { EmailChangeAudit } from './email-change.audit';
 import {
+  EmailChangeClosedException,
   EmailChangeMailLimitException,
   EmailChangeNotSentException,
   SameEmailException,
@@ -203,5 +208,158 @@ describe('EmailChangeService.start', () => {
       'ECONNECTION',
     );
     expect(challenges.consume).not.toHaveBeenCalled();
+  });
+});
+
+describe('EmailChangeService.resend', () => {
+  const userId = '0b7c5d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
+  const challengeId = '7d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f';
+  const now = new Date('2026-12-18T12:00:00Z');
+  const secondsAgo = (seconds: number): Date => new Date(now.getTime() - seconds * 1000);
+
+  const challenges = { findOwnWithLock: jest.fn(), consume: jest.fn(), replaceSecret: jest.fn() };
+  const users = { findStatusByIdWithLock: jest.fn() };
+  const secrets = { hash: jest.fn() };
+  const mailLimiter = { hit: jest.fn() };
+  const mail = { send: jest.fn() };
+  const audit = { resent: jest.fn(), rejected: jest.fn(), emailFailed: jest.fn() };
+  const service = new EmailChangeService(
+    challenges as unknown as EmailChangeChallengesRepository,
+    users as unknown as UsersService,
+    secrets as unknown as EmailChangeSecretService,
+    { method: ConfirmationMethod.Otp, confirmUrl: 'http://front/confirm' } as EmailChangeSettings,
+    mailLimiter as unknown as EmailChangeMailLimiter,
+    mail as unknown as MailService,
+    audit as unknown as EmailChangeAudit,
+  );
+
+  const open = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
+    ({
+      id: challengeId,
+      userId,
+      newEmail: 'new@example.com',
+      method: ConfirmationMethod.MagicLink,
+      secretHash: 'old-hash',
+      attempts: 3,
+      lastSentAt: secondsAgo(61),
+      consumedAt: null,
+      consumedReason: null,
+      ...fields,
+    }) as EmailChangeChallenge;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now, doNotFake: ['nextTick', 'setImmediate'] });
+    users.findStatusByIdWithLock.mockResolvedValue({ id: userId, status: UserStatus.Active });
+    challenges.findOwnWithLock.mockResolvedValue(open());
+    secrets.hash.mockImplementation((secret: string) => `hash(${secret})`);
+    mailLimiter.hit.mockResolvedValue(undefined);
+    mail.send.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('a new secret of the same method to the same address; attempts back to 0', async () => {
+    const res = await service.resend(userId, challengeId);
+
+    expect(challenges.findOwnWithLock).toHaveBeenCalledWith(challengeId, userId);
+    expect(challenges.replaceSecret).toHaveBeenCalledWith(
+      challengeId,
+      expect.stringMatching(/^hash\([A-Za-z0-9_-]{43}\)$/),
+      now,
+    );
+    const [letter] = mail.send.mock.calls[0] as [{ to: string; text: string }];
+    expect(letter.to).toBe('new@example.com');
+    expect(letter.text).toContain(`#token=${challengeId}.`);
+    expect(res).toMatchObject({ challengeId, method: ConfirmationMethod.MagicLink });
+  });
+
+  it.each([
+    ['missing or someone else’s', null, InvalidConfirmationException],
+    [
+      'replaced',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.Replaced }),
+      InvalidConfirmationException,
+    ],
+    [
+      'confirmed',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.Confirmed }),
+      InvalidConfirmationException,
+    ],
+    [
+      'user_inactive',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.UserInactive }),
+      InvalidConfirmationException,
+    ],
+    [
+      'attempts_exhausted',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.AttemptsExhausted }),
+      ConfirmationAttemptsExhaustedException,
+    ],
+    [
+      'admin_override',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.AdminOverride }),
+      EmailChangeClosedException,
+    ],
+    [
+      'email_conflict',
+      open({ consumedAt: now, consumedReason: EmailChangeConsumedReason.EmailConflict }),
+      EmailChangeClosedException,
+    ],
+  ])('%s challenge: its own answer, no letter', async (_case, row, expected) => {
+    challenges.findOwnWithLock.mockResolvedValue(row);
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(expected);
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('within 60 s of the last letter: 429, the secret stays', async () => {
+    challenges.findOwnWithLock.mockResolvedValue(open({ lastSentAt: secondsAgo(10) }));
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
+      ResendCooldownException,
+    );
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+  });
+
+  it('over 5 letters an hour: 429, the old secret stays', async () => {
+    mailLimiter.hit.mockRejectedValue(new EmailChangeMailLimitException(900));
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
+      EmailChangeMailLimitException,
+    );
+    expect(challenges.replaceSecret).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('SMTP fails after COMMIT: 503 with the challenge, the new secret is kept', async () => {
+    mail.send.mockRejectedValue(new Error('down'));
+
+    const error = await service.resend(userId, challengeId).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(EmailChangeNotSentException);
+    expect((error as EmailChangeNotSentException).getResponse()).toMatchObject({
+      challengeId,
+      retryAfterSeconds: 60,
+    });
+    expect(challenges.replaceSecret).toHaveBeenCalled();
+  });
+
+  it('the user is no longer active: the challenge closes as user_inactive, 401', async () => {
+    users.findStatusByIdWithLock.mockResolvedValue({ id: userId, status: UserStatus.Blocked });
+
+    await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
+      InvalidSessionException,
+    );
+    expect(challenges.consume).toHaveBeenCalledWith(
+      challengeId,
+      EmailChangeConsumedReason.UserInactive,
+      now,
+    );
+    expect(mail.send).not.toHaveBeenCalled();
   });
 });

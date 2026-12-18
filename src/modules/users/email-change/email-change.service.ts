@@ -1,8 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
 import { generateSecret } from '@/core/email-challenge/challenge-secrets';
-import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/core/email-challenge/email-challenge.exceptions';
 import { secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
 import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
@@ -13,6 +17,7 @@ import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
+import { consumedRejection } from './challenge/email-change-challenge.policy';
 import { EmailChangeChallengesRepository } from './challenge/email-change-challenges.repository';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { emailChangeConfirmationEmail } from './email-change-mail';
@@ -21,11 +26,31 @@ import { EmailChangeSecretService } from './email-change-secret.service';
 import { EmailChangeSettings } from './email-change-settings';
 import { EmailChangeAudit } from './email-change.audit';
 import {
+  EmailChangeClosedException,
   EmailChangeMailLimitException,
   EmailChangeNotSentException,
   SameEmailException,
 } from './email-change.exceptions';
-import type { EmailChangeLogFields } from './email-change.types';
+import type {
+  EmailChangeLogFields,
+  EmailChangeRefusal,
+  EmailChangeRejection,
+} from './email-change.types';
+
+/** What a rule says about a locked challenge; null = go on. */
+type ChallengeRule = (challenge: EmailChangeChallenge, now: Date) => EmailChangeRejection | null;
+
+interface LockedChallenge {
+  kind: 'locked';
+  challenge: EmailChangeChallenge;
+  now: Date;
+}
+
+interface Resent {
+  kind: 'resent';
+  challenge: EmailChangeChallenge;
+  secret: string;
+}
 
 /**
  * Self email change (course 3.1.5, 1.3.2–1.3.3). Lock order everywhere: user row → challenge row
@@ -94,6 +119,87 @@ export class EmailChangeService {
       await this.challenges.consume(open.id, EmailChangeConsumedReason.Replaced, now);
     }
     return this.challenges.create(userId, newEmail, method, secretHash, now);
+  }
+
+  /** Same challenge, same method and address, new secret (course 1.3.2 resend). */
+  async resend(userId: string, challengeId: string): Promise<EmailChangeAcceptedDto> {
+    const outcome = await this.resendInTransaction(userId, challengeId);
+    if (outcome.kind !== 'resent') {
+      throw this.refused(outcome);
+    }
+    const { challenge, secret } = outcome;
+    this.audit.resent(fieldsOf(challenge));
+
+    // After COMMIT, as in start: the new hash stays even if SMTP fails, the pause is not reset.
+    await this.sendLetter(challenge, secret);
+    return EmailChangeAcceptedDto.of(challenge);
+  }
+
+  @Transactional()
+  private async resendInTransaction(
+    userId: string,
+    challengeId: string,
+  ): Promise<Resent | EmailChangeRefusal> {
+    const locked = await this.lockChallenge(userId, challengeId, consumedRejection);
+    if (locked.kind !== 'locked') {
+      return locked;
+    }
+    const { challenge, now } = locked;
+    // Nothing is written yet: these throws roll nothing back.
+    this.throwIfCoolingDown(challenge, now);
+    await this.hitMailLimit(userId, challenge);
+
+    const secret = generateSecret(challenge.method);
+    const secretHash = this.secrets.hash(secret);
+    // One UPDATE: the old code stops working in the same commit.
+    await this.challenges.replaceSecret(challenge.id, secretHash, now);
+    return {
+      kind: 'resent',
+      challenge: { ...challenge, secretHash, lastSentAt: now, attempts: 0 },
+      secret,
+    };
+  }
+
+  /**
+   * Inside the caller's transaction: locks user → own challenge, applies the rule, and closes the
+   * challenge of a user who is no longer active (course 1.3.3 step 5).
+   */
+  private async lockChallenge(
+    userId: string,
+    challengeId: string,
+    rule: ChallengeRule,
+  ): Promise<LockedChallenge | EmailChangeRefusal> {
+    const user = await this.users.findStatusByIdWithLock(userId);
+    const challenge = await this.challenges.findOwnWithLock(challengeId, userId);
+    // After the locks: a request that waited for them must not use its arrival time.
+    const now = new Date();
+    if (!challenge) {
+      return { kind: 'invalid', reason: 'not_found', fields: { userId, challengeId } };
+    }
+    const rejection = rule(challenge, now);
+    if (rejection) {
+      return { ...rejection, fields: fieldsOf(challenge) };
+    }
+    if (user?.status !== UserStatus.Active) {
+      await this.challenges.consume(challenge.id, EmailChangeConsumedReason.UserInactive, now);
+      return { kind: 'inactive', reason: 'user_inactive', fields: fieldsOf(challenge) };
+    }
+    return { kind: 'locked', challenge, now };
+  }
+
+  /** Logs the refusal and picks its answer: 400, 429, 409, or 401 for a user no longer active. */
+  private refused(refusal: EmailChangeRefusal): HttpException {
+    this.audit.rejected(refusal.reason, refusal.fields);
+    switch (refusal.kind) {
+      case 'invalid':
+        return new InvalidConfirmationException();
+      case 'exhausted':
+        return new ConfirmationAttemptsExhaustedException();
+      case 'conflict':
+        return new EmailChangeClosedException();
+      case 'inactive':
+        return new InvalidSessionException();
+    }
   }
 
   /** Nothing is written before this: a throw rolls nothing back. */

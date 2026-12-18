@@ -31,3 +31,10 @@ export interface EmailChangeLogFields {
   challengeId: string;
   method: string;
 }
+
+/** A refusal decided inside a transaction: returned, not thrown, so its writes (a closed challenge) commit. */
+export interface EmailChangeRefusal {
+  kind: EmailChangeRejectKind | 'inactive';
+  reason: EmailChangeLogReason;
+  fields: Partial<EmailChangeLogFields>;
+}

@@ -11,7 +11,11 @@ import {
 } from '@nestjs/swagger';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/core/email-challenge/email-challenge.exceptions';
 import {
   ErrorResponseDto,
   errorExample,
@@ -26,8 +30,10 @@ import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
 import { EmailTakenException } from '../users.exceptions';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { EmailChangeNotSentResponseDto } from './dto/email-change-not-sent-response.dto';
+import { CHALLENGE_ID_MESSAGE, ResendEmailChangeDto } from './dto/resend-email-change.dto';
 import { StartEmailChangeDto } from './dto/start-email-change.dto';
 import {
+  EmailChangeClosedException,
   EmailChangeMailLimitException,
   EmailChangeNotSentException,
   SameEmailException,
@@ -59,13 +65,19 @@ const SelfOnly = (): MethodDecorator =>
     }),
   );
 
-/** 429 of start and resend: the 60 s pause or 5 letters per hour. */
-const LetterLimits = (): MethodDecorator =>
+type Examples = Record<string, { summary: string; value: unknown }>;
+
+/** 429 and 503 of start and resend: the 60 s pause, 5 letters per hour, a letter that was not sent. */
+const LetterLimits = (
+  extra429: { description: string; examples: Examples } | null = null,
+): MethodDecorator =>
   applyDecorators(
     ApiTooManyRequests(GLOBAL_THROTTLER, {
       description:
-        'Per-IP limit, a letter less than 60 s ago, or 5 letters by this user in an hour',
+        'Per-IP limit, a letter less than 60 s ago, or 5 letters by this user in an hour' +
+        (extra429 ? `; ${extra429.description}` : ''),
       examples: {
+        ...extra429?.examples,
         cooldown: {
           summary: 'Less than 60 s since the last letter',
           value: errorExample(new ResendCooldownException(42)),
@@ -77,7 +89,7 @@ const LetterLimits = (): MethodDecorator =>
       },
       headers: {
         'Retry-After': {
-          description: 'Seconds until the next letter is allowed',
+          description: 'Seconds until the next letter is allowed (pause, letter and per-IP limits)',
           schema: { type: 'integer' },
         },
       },
@@ -136,4 +148,53 @@ export const ApiStartEmailChangeDocs = (): MethodDecorator =>
       },
     }),
     LetterLimits(),
+  );
+
+/** 409 of a challenge that can no longer be used (resend and confirm). */
+const ClosedChallenge = (): MethodDecorator =>
+  ApiConflictResponse({
+    type: ErrorResponseDto,
+    description:
+      'The challenge was closed by an admin’s direct email change, or the address was taken by ' +
+      'someone else: start again with another address',
+    example: errorExample(new EmailChangeClosedException()),
+  });
+
+export const ApiResendEmailChangeDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Send the email change letter again (users@update, only yourself)',
+      description:
+        'Same challenge, method and address; a new code or link, attempts back to 0, the old ' +
+        'secret stops working at once. 60 s pause and 5 letters/hour as for start.',
+    }),
+    SelfOnly(),
+    ApiBody({ type: ResendEmailChangeDto }),
+    ApiAcceptedResponse({ type: EmailChangeAcceptedDto }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed userId, JSON or challengeId; an unknown field; a challenge that does not exist, ' +
+        'is someone else’s, was replaced, confirmed or closed because the user is no longer active',
+      examples: {
+        invalidChallenge: {
+          summary: 'Unknown, replaced or confirmed challenge',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+        challengeId: {
+          summary: 'Malformed challengeId',
+          value: errorExample(new BadRequestException([CHALLENGE_ID_MESSAGE])),
+        },
+      },
+    }),
+    ClosedChallenge(),
+    LetterLimits({
+      description: '5 wrong codes closed the challenge (start again)',
+      examples: {
+        attemptsExhausted: {
+          summary: '5 wrong codes',
+          value: errorExample(new ConfirmationAttemptsExhaustedException()),
+        },
+      },
+    }),
   );

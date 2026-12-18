@@ -435,6 +435,36 @@ describe('OpenAPI (e2e)', () => {
       );
     });
 
+    it('POST /users/{userId}/email-change/resend documents 202, 400, 409 and merged 429/503', () => {
+      const operation = doc.paths['/users/{userId}/email-change/resend'].post as unknown as {
+        security?: unknown;
+        requestBody?: { content: Record<string, { schema: { $ref?: string } }> };
+        responses: Record<string, { content?: Record<string, { examples?: object }> }>;
+      };
+      const examplesOf = (status: string) =>
+        Object.keys(operation.responses[status].content?.['application/json']?.examples ?? {});
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(operation.requestBody?.content['application/json'].schema.$ref).toContain(
+        'ResendEmailChangeDto',
+      );
+      for (const status of ['202', '400', '401', '403', '409', '429', '503']) {
+        expect({ status, documented: status in operation.responses }).toEqual({
+          status,
+          documented: true,
+        });
+      }
+      expect(examplesOf('403')).toEqual(
+        expect.arrayContaining(['permissionDenied', 'ownershipDenied']),
+      );
+      expect(examplesOf('429')).toEqual(
+        expect.arrayContaining(['cooldown', 'mailLimit', 'attemptsExhausted']),
+      );
+      expect(examplesOf('503')).toEqual(
+        expect.arrayContaining(['authorizationUnavailable', 'notSent', 'limits']),
+      );
+    });
+
     it('PATCH /users/{userId} documents the CSRF header, the body and every error with examples', () => {
       const operation = doc.paths['/users/{userId}'].patch as unknown as {
         security?: unknown;

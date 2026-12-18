@@ -8,8 +8,9 @@ import { RequirePermission } from '@/modules/authorization/require-permission.de
 import { UserIdParamDto } from '../common/dto/user-id-param.dto';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { EmailChangeBodyPipe } from './dto/email-change-body.pipe';
+import { RESEND_EMAIL_CHANGE_FIELDS, ResendEmailChangeDto } from './dto/resend-email-change.dto';
 import { START_EMAIL_CHANGE_FIELDS, StartEmailChangeDto } from './dto/start-email-change.dto';
-import { ApiStartEmailChangeDocs } from './email-change.docs';
+import { ApiResendEmailChangeDocs, ApiStartEmailChangeDocs } from './email-change.docs';
 import { EmailChangeService } from './email-change.service';
 
 /** Course 3.1.5, 1.3.2–1.3.3: Self only. `users@update` and CSRF by the guard; the owner check here. */
@@ -33,5 +34,18 @@ export class EmailChangeController {
     // Before any lookup: someone else's id is a 403 whether it exists or not (an admin uses PATCH).
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.start');
     return this.emailChange.start(userId, (body as StartEmailChangeDto).newEmail);
+  }
+
+  @RequirePermission('users', 'update')
+  @Post(':userId/email-change/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiResendEmailChangeDocs()
+  resend(
+    @CurrentUserId() actorUserId: string,
+    @Param() { userId }: UserIdParamDto,
+    @Body(new EmailChangeBodyPipe(ResendEmailChangeDto, RESEND_EMAIL_CHANGE_FIELDS)) body: unknown,
+  ): Promise<EmailChangeAcceptedDto> {
+    this.ownership.assert(userId, actorUserId, 'EmailChangeController.resend');
+    return this.emailChange.resend(userId, (body as ResendEmailChangeDto).challengeId);
   }
 }
