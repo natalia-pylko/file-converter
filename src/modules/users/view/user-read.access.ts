@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { AuthorizationAudit } from '@/modules/authorization/authorization-audit';
-import { PermissionDeniedException } from '@/modules/authorization/authorization.exceptions';
-import { PermissionCheck } from '@/modules/authorization/permission-check';
-
+import { UserPermissionCheck } from '../common/user-permission.check';
 import { UserReadKind, UserReadLimiter } from './user-read.limiter';
 import { UserReadRateLimitedException } from './user-view.exceptions';
 import { UsersAudit } from './users-audit';
@@ -15,9 +12,8 @@ import { UsersAudit } from './users-audit';
 @Injectable()
 export class UserReadAccess {
   constructor(
-    private readonly permissions: PermissionCheck,
+    private readonly permissions: UserPermissionCheck,
     private readonly limiter: UserReadLimiter,
-    private readonly authorizationAudit: AuthorizationAudit,
     private readonly audit: UsersAudit,
   ) {}
 
@@ -28,7 +24,7 @@ export class UserReadAccess {
   ): Promise<UserReadKind> {
     const kind: UserReadKind = actorUserId === targetUserId ? 'own' : 'foreign';
     if (kind === 'foreign') {
-      await this.requireReadAny(actorUserId, operation);
+      await this.permissions.require(actorUserId, operation, 'read_any');
     }
     try {
       await this.limiter.hit(actorUserId, kind);
@@ -39,24 +35,5 @@ export class UserReadAccess {
       throw error;
     }
     return kind;
-  }
-
-  private async requireReadAny(actorUserId: string, operation: string): Promise<void> {
-    const { allowed, policyVersion } = await this.permissions.decide(
-      actorUserId,
-      operation,
-      'users',
-      'read_any',
-    );
-    if (!allowed) {
-      this.authorizationAudit.denied('permission_denied', {
-        actorUserId,
-        operation,
-        permission: 'users',
-        action: 'read_any',
-        policyVersion,
-      });
-      throw new PermissionDeniedException();
-    }
   }
 }
