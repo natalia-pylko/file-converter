@@ -21,6 +21,11 @@ describe('consumedRejection', () => {
       LoginChallengeConsumedReason.UserInactive,
       { kind: 'invalid', reason: 'consumed' },
     ],
+    [
+      'email_changed: 400',
+      LoginChallengeConsumedReason.EmailChanged,
+      { kind: 'invalid', reason: 'consumed' },
+    ],
   ])('%s', (_case, consumedReason, expected) => {
     const consumedAt = consumedReason ? new Date() : null;
 

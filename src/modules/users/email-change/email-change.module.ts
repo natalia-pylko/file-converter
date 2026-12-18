@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { MailModule } from '@/core/mail/mail.module';
+import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 
 import { UsersModule } from '../users.module';
@@ -21,6 +22,8 @@ import { EmailChangeService } from './email-change.service';
     TypeOrmModule.forFeature([EmailChangeChallenge]),
     UsersModule,
     AuthorizationModule,
+    // LoginChallengeRevoker: a confirmed change ends a login code sent to the old address.
+    AuthModule,
     MailModule,
   ],
   controllers: [EmailChangeController],

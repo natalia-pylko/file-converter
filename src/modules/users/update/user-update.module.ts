@@ -5,6 +5,7 @@ import { AuthorizationModule } from '@/modules/authorization/authorization.modul
 import { RbacModule } from '@/modules/rbac/rbac.module';
 
 import { UserPermissionCheck } from '../common/user-permission.check';
+import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
 import { UserUpdateAccess } from './user-update.access';
 import { UserUpdateAudit } from './user-update.audit';
@@ -12,9 +13,9 @@ import { UserUpdateController } from './user-update.controller';
 import { UserUpdateLimiter } from './user-update.limiter';
 import { UserUpdateService } from './user-update.service';
 
-/** On top of `UsersModule`, like `UserViewModule`: needs auth (challenges) and RBAC (block invariant). */
+/** On top of `UsersModule`, like `UserViewModule`: needs auth and email change (challenges) and RBAC (block invariant). */
 @Module({
-  imports: [UsersModule, AuthorizationModule, RbacModule, AuthModule],
+  imports: [UsersModule, AuthorizationModule, RbacModule, AuthModule, EmailChangeModule],
   controllers: [UserUpdateController],
   providers: [
     UserUpdateService,
