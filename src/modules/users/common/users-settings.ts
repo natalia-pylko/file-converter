@@ -12,6 +12,9 @@ export class UsersSettings {
   readonly readWindowMs: number;
   readonly readOwnLimit: number;
   readonly readForeignLimit: number;
+  /** Window of the per-user change limit (PATCH and photo), ms. */
+  readonly updateWindowMs: number;
+  readonly updateLimit: number;
 
   constructor(config: ConfigService) {
     this.publicApiBaseUrl = config.get('PUBLIC_API_BASE_URL');
@@ -19,5 +22,7 @@ export class UsersSettings {
     this.readWindowMs = config.get('THROTTLE_USER_READ_TTL');
     this.readOwnLimit = config.get('THROTTLE_USER_READ_OWN_LIMIT');
     this.readForeignLimit = config.get('THROTTLE_USER_READ_FOREIGN_LIMIT');
+    this.updateWindowMs = config.get('THROTTLE_USER_UPDATE_TTL');
+    this.updateLimit = config.get('THROTTLE_USER_UPDATE_LIMIT');
   }
 }

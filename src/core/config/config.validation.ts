@@ -160,6 +160,9 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_USER_READ_TTL: Joi.number().integer().positive().optional().default(60000),
   THROTTLE_USER_READ_OWN_LIMIT: Joi.number().integer().positive().optional().default(120),
   THROTTLE_USER_READ_FOREIGN_LIMIT: Joi.number().integer().positive().optional().default(60),
+  // Course 3.1.5: at most 30 profile changes (PATCH and photo) per user an hour.
+  THROTTLE_USER_UPDATE_TTL: Joi.number().integer().positive().optional().default(3600000),
+  THROTTLE_USER_UPDATE_LIMIT: Joi.number().integer().positive().optional().default(30),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),

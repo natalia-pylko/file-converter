@@ -9,8 +9,8 @@ export const UPDATE_USER_FIELDS = ['displayName', 'email', 'status'] as const;
 export const UPDATE_USER_EMPTY_MESSAGE = `body must contain 1-${UPDATE_USER_FIELDS.length} of: ${UPDATE_USER_FIELDS.join(', ')}`;
 
 /**
- * The global ValidationPipe drops unknown keys silently (a typo would answer 200). This route
- * declares the body as `unknown`, so the global pipe skips it and this one rejects them.
+ * The global ValidationPipe drops unknown keys silently (a typo would answer 200). The route types
+ * the body as the alias `UpdateUserBody` (metatype `Object`), so the global pipe skips it and this one rejects them.
  */
 export class UpdateUserBodyPipe implements PipeTransform<unknown, Promise<UpdateUserDto>> {
   async transform(value: unknown): Promise<UpdateUserDto> {
