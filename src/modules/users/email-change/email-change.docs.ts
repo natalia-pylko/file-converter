@@ -1,0 +1,139 @@
+import { applyDecorators, BadRequestException } from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiHeader,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+} from '@nestjs/swagger';
+
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  ErrorResponseDto,
+  errorExample,
+  LIMITS_UNAVAILABLE_EXAMPLE,
+} from '@/core/http/errors/error-response.dto';
+import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
+import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
+import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
+import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
+
+import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
+import { EmailTakenException } from '../users.exceptions';
+import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
+import { EmailChangeNotSentResponseDto } from './dto/email-change-not-sent-response.dto';
+import { StartEmailChangeDto } from './dto/start-email-change.dto';
+import {
+  EmailChangeMailLimitException,
+  EmailChangeNotSentException,
+  SameEmailException,
+} from './email-change.exceptions';
+
+const SAMPLE_CHALLENGE = {
+  id: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70',
+  method: ConfirmationMethod.Otp,
+};
+
+/** Shared by the three routes: CSRF header, Self-only 403. */
+const SelfOnly = (): MethodDecorator =>
+  applyDecorators(
+    ApiHeader({
+      name: 'X-CSRF-Protection',
+      required: false,
+      description: 'Must be `1` when the request comes from another trusted origin',
+      schema: { type: 'string', enum: ['1'] },
+    }),
+    ApiForbiddenResponse({
+      type: ErrorResponseDto,
+      description: 'Only for your own userId, checked before any lookup; an admin uses PATCH',
+      examples: {
+        ownershipDenied: {
+          summary: 'Someone else’s userId',
+          value: errorExample(new OwnershipDeniedException()),
+        },
+      },
+    }),
+  );
+
+/** 429 of start and resend: the 60 s pause or 5 letters per hour. */
+const LetterLimits = (): MethodDecorator =>
+  applyDecorators(
+    ApiTooManyRequests(GLOBAL_THROTTLER, {
+      description:
+        'Per-IP limit, a letter less than 60 s ago, or 5 letters by this user in an hour',
+      examples: {
+        cooldown: {
+          summary: 'Less than 60 s since the last letter',
+          value: errorExample(new ResendCooldownException(42)),
+        },
+        mailLimit: {
+          summary: '5 letters in an hour',
+          value: errorExample(new EmailChangeMailLimitException(1800)),
+        },
+      },
+      headers: {
+        'Retry-After': {
+          description: 'Seconds until the next letter is allowed',
+          schema: { type: 'integer' },
+        },
+      },
+    }),
+    ApiServiceUnavailableResponse({
+      type: EmailChangeNotSentResponseDto,
+      description:
+        'The letter was not sent: the challenge is kept, resend after retryAfterSeconds. ' +
+        'Or the rate-limit store is unavailable.',
+      examples: {
+        notSent: {
+          summary: 'SMTP failed after the challenge was saved',
+          value: errorExample(new EmailChangeNotSentException(SAMPLE_CHALLENGE, 60)),
+        },
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
+      },
+    }),
+  );
+
+export const ApiStartEmailChangeDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Start changing your email (users@update, only yourself)',
+      description:
+        'Sends a code or a link (server setting) to the new address; the email changes only on ' +
+        'confirm. A new start replaces the open one. Order: session → CSRF → users@update → own ' +
+        'userId (403) → current or taken address (409) → 60 s pause and 5 letters/hour (429).',
+    }),
+    SelfOnly(),
+    ApiBody({ type: StartEmailChangeDto }),
+    ApiAcceptedResponse({ type: EmailChangeAcceptedDto }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description: 'Malformed userId or JSON; an unknown field (also `method`); invalid newEmail',
+      examples: {
+        email: {
+          summary: 'Invalid newEmail',
+          value: errorExample(new BadRequestException([INVALID_EMAIL_MESSAGE])),
+        },
+        unknownField: {
+          summary: 'The client cannot pick the method',
+          value: errorExample(new BadRequestException(['property method is not allowed'])),
+        },
+        malformedId: {
+          summary: 'Malformed userId',
+          value: errorExample(new BadRequestException([USER_ID_MESSAGE])),
+        },
+      },
+    }),
+    ApiConflictResponse({
+      type: ErrorResponseDto,
+      description: 'The new address is your current one, or belongs to another user',
+      examples: {
+        sameEmail: { summary: 'Current address', value: errorExample(new SameEmailException()) },
+        emailTaken: { summary: 'Address taken', value: errorExample(new EmailTakenException()) },
+      },
+    }),
+    LetterLimits(),
+  );

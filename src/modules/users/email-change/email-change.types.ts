@@ -16,3 +16,18 @@ export interface EmailChangeRejection {
   kind: EmailChangeRejectKind;
   reason: EmailChangeRejectReason;
 }
+
+/** Refusals that happen before a challenge is checked (start and resend). */
+export type EmailChangeLogReason =
+  | EmailChangeRejectReason
+  | 'cooldown'
+  | 'mail_limit'
+  | 'same_email'
+  | 'email_taken'
+  | 'user_inactive';
+
+export interface EmailChangeLogFields {
+  userId: string;
+  challengeId: string;
+  method: string;
+}

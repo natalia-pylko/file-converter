@@ -46,6 +46,11 @@ export class UsersService {
     return this.users.findOneBy({ email });
   }
 
+  /** Early answer of the email change start; UNIQUE still decides at the write. `email` normalized. */
+  isEmailTaken(email: string): Promise<boolean> {
+    return this.users.existsBy({ email });
+  }
+
   /** Login only: the one read that selects the password hash. `email` must be normalized. */
   findForLogin(email: string): Promise<Pick<User, 'id' | 'status' | 'passwordHash'> | null> {
     return this.users.findOne({

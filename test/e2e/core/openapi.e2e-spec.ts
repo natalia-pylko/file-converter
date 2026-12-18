@@ -368,7 +368,9 @@ describe('OpenAPI (e2e)', () => {
     });
 
     it('the two user view routes are documented with cookie security and every error status', () => {
-      const routes = Object.entries(doc.paths).filter(([path]) => path.startsWith('/users/'));
+      const routes = Object.entries(doc.paths).filter(
+        ([path, operations]) => path.startsWith('/users/') && 'get' in operations,
+      );
 
       expect(routes.map(([path]) => path).sort()).toEqual([
         '/users/{userId}',
@@ -398,6 +400,39 @@ describe('OpenAPI (e2e)', () => {
           expect.arrayContaining(['authorizationUnavailable', 'database', 'limits']),
         );
       }
+    });
+
+    it('POST /users/{userId}/email-change documents the body, 202 and every error with examples', () => {
+      const operation = doc.paths['/users/{userId}/email-change'].post as unknown as {
+        security?: unknown;
+        parameters?: { name: string; in: string }[];
+        requestBody?: { content: Record<string, { schema: { $ref?: string } }> };
+        responses: Record<string, { content?: Record<string, { examples?: object }> }>;
+      };
+      const examplesOf = (status: string) =>
+        Object.keys(operation.responses[status].content?.['application/json']?.examples ?? {});
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'X-CSRF-Protection', in: 'header' }),
+      );
+      expect(operation.requestBody?.content['application/json'].schema.$ref).toContain(
+        'StartEmailChangeDto',
+      );
+      for (const status of ['202', '400', '401', '403', '409', '429', '503']) {
+        expect({ status, documented: status in operation.responses }).toEqual({
+          status,
+          documented: true,
+        });
+      }
+      // The route's own examples are merged with the guard's, not instead of them.
+      expect(examplesOf('403')).toEqual(
+        expect.arrayContaining(['permissionDenied', 'csrfRejected', 'ownershipDenied']),
+      );
+      expect(examplesOf('429')).toEqual(expect.arrayContaining(['cooldown', 'mailLimit']));
+      expect(examplesOf('503')).toEqual(
+        expect.arrayContaining(['authorizationUnavailable', 'notSent', 'limits']),
+      );
     });
 
     it('PATCH /users/{userId} documents the CSRF header, the body and every error with examples', () => {

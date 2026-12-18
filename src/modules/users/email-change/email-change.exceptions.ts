@@ -1,5 +1,6 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
 import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
@@ -36,5 +37,23 @@ export class EmailChangeMailLimitException extends RetryAfterException {
       ),
       retryAfterSeconds,
     );
+  }
+}
+
+/** 503 after COMMIT: the challenge stays, the body says how to go on (course 1.3.2), never the secret. */
+export class EmailChangeNotSentException extends ServiceUnavailableException {
+  constructor(challenge: { id: string; method: ConfirmationMethod }, retryAfterSeconds: number) {
+    super({
+      ...codedErrorBody(
+        503,
+        'Service Unavailable',
+        'Confirmation email could not be sent, try again later',
+        'confirmation_email_not_sent',
+      ),
+      confirmationRequired: true,
+      method: challenge.method,
+      challengeId: challenge.id,
+      retryAfterSeconds,
+    });
   }
 }

@@ -19,6 +19,7 @@ describe('UsersService', () => {
     findOne: jest.fn(),
     update: jest.fn(),
     findOneByOrFail: jest.fn(),
+    existsBy: jest.fn(),
   };
 
   const data: CreateUserData = {
@@ -76,6 +77,18 @@ describe('UsersService', () => {
 
       await expect(service.findByEmail('nobody@example.com')).resolves.toBeNull();
     });
+  });
+
+  describe('isEmailTaken', () => {
+    it.each([true, false])(
+      'answers whether a row with the exact email exists: %s',
+      async (taken) => {
+        repository.existsBy.mockResolvedValue(taken);
+
+        await expect(service.isEmailTaken('user@example.com')).resolves.toBe(taken);
+        expect(repository.existsBy).toHaveBeenCalledWith({ email: 'user@example.com' });
+      },
+    );
   });
 
   describe('activate', () => {
