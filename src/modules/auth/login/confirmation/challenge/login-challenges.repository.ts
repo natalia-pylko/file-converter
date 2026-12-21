@@ -66,6 +66,10 @@ export class LoginChallengesRepository {
     return result.affected ?? 0;
   }
 
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.challenges.delete({ userId });
+  }
+
   async incrementAttempts(id: string): Promise<void> {
     await this.challenges.increment({ id }, 'attempts', 1);
   }

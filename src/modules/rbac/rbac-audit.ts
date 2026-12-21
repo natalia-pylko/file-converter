@@ -59,7 +59,7 @@ export class RbacAudit {
   /** Course 1.5: every version change, with what caused it (the reload log shows only the reader's side). */
   versionChanged(
     version: number,
-    cause: 'bootstrap' | 'default_role' | 'admin',
+    cause: 'bootstrap' | 'default_role' | 'admin' | 'user_deletion',
     userId?: string,
   ): void {
     this.logger.log({

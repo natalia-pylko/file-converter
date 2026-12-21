@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
@@ -74,5 +74,13 @@ export class EmailConfirmationsService {
 
   async markUsed(id: string, now: Date): Promise<void> {
     await this.confirmations.update({ id }, { usedAt: now });
+  }
+
+  async markUsedByUserId(userId: string, now: Date): Promise<void> {
+    await this.confirmations.update({ userId, usedAt: IsNull() }, { usedAt: now });
+  }
+
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.confirmations.delete({ userId });
   }
 }

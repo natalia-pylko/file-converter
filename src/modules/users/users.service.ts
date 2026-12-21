@@ -142,6 +142,11 @@ export class UsersService {
     });
   }
 
+  /** Deletion accepted, inside the caller's transaction: login and refresh stop at once. */
+  async markDeleting(id: string): Promise<void> {
+    await this.users.update({ id }, { status: UserStatus.Deleting });
+  }
+
   /** Pending → active. Runs inside the caller's transaction. */
   async activate(id: string): Promise<User> {
     await this.users.update({ id }, { status: UserStatus.Active });
