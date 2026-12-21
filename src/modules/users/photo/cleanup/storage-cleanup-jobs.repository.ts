@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { CleanupJobReason } from './cleanup-job-reason.enum';
 import { CleanupJobStatus } from './cleanup-job-status.enum';
@@ -24,10 +24,15 @@ export class StorageCleanupJobsRepository {
 
   /**
    * In the caller's transaction, next to the `photo_key` change. A queued or failed job of the same
-   * key stays as it is; a `succeeded` one (closed because a profile pointed to the key) is queued
+   * key only gets the owner; a `succeeded` one (closed because a profile pointed to the key) is queued
    * again, or the object would never go. `now` is the app's clock, like in `claimDue`.
    */
-  async enqueue(objectKey: string, reason: CleanupJobReason, now: Date): Promise<void> {
+  async enqueue(
+    objectKey: string,
+    reason: CleanupJobReason,
+    now: Date,
+    userId: string | null,
+  ): Promise<void> {
     await this.jobs.query(
       `INSERT INTO storage_cleanup_jobs (object_key, reason, next_attempt_at) VALUES ($1, $2, $3)
        ON CONFLICT (object_key) DO UPDATE
@@ -36,6 +41,20 @@ export class StorageCleanupJobsRepository {
          WHERE storage_cleanup_jobs.status = $5`,
       [objectKey, reason, now, CleanupJobStatus.Queued, CleanupJobStatus.Succeeded],
     );
+    // Separate from the upsert: an existing queued or failed (ownerless orphan) job gets the owner too.
+    if (userId !== null) {
+      await this.jobs.query('UPDATE storage_cleanup_jobs SET user_id = $2 WHERE object_key = $1', [
+        objectKey,
+        userId,
+      ]);
+    }
+  }
+
+  async findUnfinishedByUserId(userId: string): Promise<{ id: string; objectKey: string }[]> {
+    return this.jobs.find({
+      select: { id: true, objectKey: true },
+      where: { userId, status: In([CleanupJobStatus.Queued, CleanupJobStatus.Failed]) },
+    });
   }
 
   /**

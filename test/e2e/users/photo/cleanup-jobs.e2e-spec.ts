@@ -8,6 +8,9 @@ import { StorageCleanupJobsRepository } from '@/modules/users/photo/cleanup/stor
 
 import { createTestApp } from '../../../support/create-test-app';
 import { truncateTables } from '../../../support/db-utils';
+import { grant } from '../../rbac/rbac-test-kit';
+import { insertTarget, resetWorld, signIn, startViewApp, ViewApp } from '../users-kit';
+import { cleanupJobOwners, filePart, jpeg, photoKeyOf, putPhoto } from './photo-kit';
 
 describe('storage_cleanup_jobs (e2e)', () => {
   let app: NestFastifyApplication;
@@ -34,7 +37,7 @@ describe('storage_cleanup_jobs (e2e)', () => {
 
   describe('enqueue', () => {
     it('creates a queued job due at the given time, with no attempts', async () => {
-      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW, null);
 
       expect(await row('k1')).toMatchObject({
         reason: CleanupJobReason.PhotoReplaced,
@@ -45,8 +48,8 @@ describe('storage_cleanup_jobs (e2e)', () => {
     });
 
     it('the same key twice keeps one row and its first reason', async () => {
-      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW);
-      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW, null);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW, null);
 
       await expect(db.getRepository(StorageCleanupJob).countBy({ objectKey: 'k1' })).resolves.toBe(
         1,
@@ -55,10 +58,10 @@ describe('storage_cleanup_jobs (e2e)', () => {
     });
 
     it('queues a succeeded job of the same key again, from scratch', async () => {
-      await jobs.enqueue('k1', CleanupJobReason.OrphanUpload, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.OrphanUpload, NOW, null);
       await setJob('k1', { status: CleanupJobStatus.Succeeded, attempts: 3 });
 
-      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, RETRY_AT);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, RETRY_AT, null);
 
       expect(await row('k1')).toMatchObject({
         status: CleanupJobStatus.Queued,
@@ -69,16 +72,16 @@ describe('storage_cleanup_jobs (e2e)', () => {
     });
 
     it('leaves a failed job as it is', async () => {
-      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW, null);
       await setJob('k1', { status: CleanupJobStatus.Failed });
 
-      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW, null);
 
       expect((await row('k1')).status).toBe(CleanupJobStatus.Failed);
     });
 
     it('rejects negative attempts (CHECK)', async () => {
-      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW);
+      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW, null);
 
       await expect(setJob('k1', { attempts: -1 })).rejects.toThrow(
         /ck_storage_cleanup_jobs_attempts/,
@@ -86,10 +89,85 @@ describe('storage_cleanup_jobs (e2e)', () => {
     });
   });
 
+  describe('owner of a job', () => {
+    let ownerId: string;
+    let otherId: string;
+
+    beforeEach(async () => {
+      ownerId = await insertTarget(app, 'owner@x.co');
+      otherId = await insertTarget(app, 'other@x.co');
+    });
+
+    it('enqueue writes the owner', async () => {
+      await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, NOW, ownerId);
+
+      expect((await row('k1')).userId).toBe(ownerId);
+    });
+
+    it.each([CleanupJobStatus.Queued, CleanupJobStatus.Failed])(
+      'adds the owner to a %s orphan job and changes nothing else',
+      async (status) => {
+        await jobs.enqueueOrphans(['k1'], NOW);
+        await setJob('k1', { status, attempts: 3 });
+        const before = await row('k1');
+
+        await jobs.enqueue('k1', CleanupJobReason.PhotoReplaced, RETRY_AT, ownerId);
+
+        expect(await row('k1')).toEqual({ ...before, userId: ownerId });
+      },
+    );
+
+    it('a null owner never erases a known one, also when the job is queued again', async () => {
+      await jobs.enqueue('queued', CleanupJobReason.PhotoReplaced, NOW, ownerId);
+      await jobs.enqueue('done', CleanupJobReason.PhotoReplaced, NOW, ownerId);
+      await setJob('done', { status: CleanupJobStatus.Succeeded });
+
+      await jobs.enqueue('queued', CleanupJobReason.PhotoCleared, NOW, null);
+      await jobs.enqueue('done', CleanupJobReason.PhotoCleared, NOW, null);
+
+      expect((await row('queued')).userId).toBe(ownerId);
+      expect(await row('done')).toMatchObject({ status: CleanupJobStatus.Queued, userId: ownerId });
+    });
+
+    it('an orphan job has no owner', async () => {
+      await jobs.enqueueOrphans(['lost'], NOW);
+
+      expect((await row('lost')).userId).toBeNull();
+    });
+
+    it('findUnfinishedByUserId returns only the queued and failed jobs of that user', async () => {
+      for (const key of ['queued', 'failed', 'done']) {
+        await jobs.enqueue(key, CleanupJobReason.PhotoReplaced, NOW, ownerId);
+      }
+      await setJob('failed', { status: CleanupJobStatus.Failed });
+      await setJob('done', { status: CleanupJobStatus.Succeeded });
+      await jobs.enqueue('other', CleanupJobReason.PhotoReplaced, NOW, otherId);
+      await jobs.enqueue('ownerless', CleanupJobReason.PhotoReplaced, NOW, null);
+
+      const found = await jobs.findUnfinishedByUserId(ownerId);
+
+      expect(found).toHaveLength(2);
+      expect(found).toEqual(
+        expect.arrayContaining([
+          { id: (await row('queued')).id, objectKey: 'queued' },
+          { id: (await row('failed')).id, objectKey: 'failed' },
+        ]),
+      );
+    });
+
+    it('a removed user row leaves the job without an owner (ON DELETE SET NULL)', async () => {
+      await jobs.enqueue('k1', CleanupJobReason.PhotoCleared, NOW, ownerId);
+
+      await db.query('DELETE FROM users WHERE id = $1', [ownerId]);
+
+      expect((await row('k1')).userId).toBeNull();
+    });
+  });
+
   describe('claimDue', () => {
     beforeEach(async () => {
       for (const key of ['due', 'later', 'done', 'failed']) {
-        await jobs.enqueue(key, CleanupJobReason.PhotoReplaced, NOW);
+        await jobs.enqueue(key, CleanupJobReason.PhotoReplaced, NOW, null);
         await setJob(key, { nextAttemptAt: new Date('2026-06-01T11:59:00Z') });
       }
       await setJob('later', { nextAttemptAt: new Date('2026-06-01T12:00:01Z') });
@@ -124,7 +202,7 @@ describe('storage_cleanup_jobs (e2e)', () => {
 
     it('two parallel claims never return the same job', async () => {
       for (let i = 0; i < 10; i += 1) {
-        await jobs.enqueue(`p${i}`, CleanupJobReason.OrphanUpload, NOW);
+        await jobs.enqueue(`p${i}`, CleanupJobReason.OrphanUpload, NOW, null);
         await setJob(`p${i}`, { nextAttemptAt: NOW });
       }
 
@@ -144,7 +222,7 @@ describe('storage_cleanup_jobs (e2e)', () => {
       await db.query(
         `INSERT INTO users (email, password_hash, photo_key) VALUES ('u@x.co', 'x', 'live')`,
       );
-      await jobs.enqueue('live', CleanupJobReason.OrphanUpload, NOW);
+      await jobs.enqueue('live', CleanupJobReason.OrphanUpload, NOW, null);
     });
 
     it('is never claimed', async () => {
@@ -153,7 +231,7 @@ describe('storage_cleanup_jobs (e2e)', () => {
     });
 
     it('closeReferenced finishes its job without deleting anything', async () => {
-      await jobs.enqueue('lost', CleanupJobReason.OrphanUpload, NOW);
+      await jobs.enqueue('lost', CleanupJobReason.OrphanUpload, NOW, null);
 
       await expect(jobs.closeReferenced()).resolves.toBe(1);
 
@@ -163,8 +241,8 @@ describe('storage_cleanup_jobs (e2e)', () => {
   });
 
   it('markSucceeded and markFailed set the final status', async () => {
-    await jobs.enqueue('a', CleanupJobReason.PhotoCleared, NOW);
-    await jobs.enqueue('b', CleanupJobReason.PhotoCleared, NOW);
+    await jobs.enqueue('a', CleanupJobReason.PhotoCleared, NOW, null);
+    await jobs.enqueue('b', CleanupJobReason.PhotoCleared, NOW, null);
     const [a, b] = [await row('a'), await row('b')];
 
     await jobs.markSucceeded(a.id);
@@ -179,7 +257,7 @@ describe('storage_cleanup_jobs (e2e)', () => {
       await db.query(
         `INSERT INTO users (email, password_hash, photo_key) VALUES ('u@x.co', 'x', 'live')`,
       );
-      await jobs.enqueue('queued', CleanupJobReason.PhotoReplaced, NOW);
+      await jobs.enqueue('queued', CleanupJobReason.PhotoReplaced, NOW, null);
 
       const added = await jobs.enqueueOrphans(['live', 'queued', 'lost1', 'lost2'], NOW);
 
@@ -194,5 +272,45 @@ describe('storage_cleanup_jobs (e2e)', () => {
     it('an empty list does nothing', async () => {
       await expect(jobs.enqueueOrphans([], NOW)).resolves.toBe(0);
     });
+  });
+});
+
+describe('the owner of a queued photo (e2e)', () => {
+  const ADMIN = 'scn-user-admin';
+  let world: ViewApp;
+
+  beforeEach(async () => {
+    world = await startViewApp();
+    await resetWorld(world.app);
+    await truncateTables(world.app, 'storage_cleanup_jobs');
+    await grant(world.app, ADMIN, 'users', ['read', 'update', 'update_any']);
+  });
+
+  afterEach(async () => {
+    await world?.app.close();
+    await world?.photos.cleanup();
+  });
+
+  it('replace and clear by an admin record the target user, not the actor', async () => {
+    const { app } = world;
+    const admin = await signIn(app, 'admin@example.com', [ADMIN]);
+    const targetId = await insertTarget(app, 'target@example.com');
+    const put = async () => putPhoto(app, targetId, [filePart(await jpeg())], admin);
+    await put();
+    const first = await photoKeyOf(app, targetId);
+
+    await put();
+    const second = await photoKeyOf(app, targetId);
+    const cleared = await app.inject({
+      method: 'DELETE',
+      url: `/users/${targetId}/photo`,
+      cookies: admin.cookies,
+    });
+
+    expect(cleared.statusCode).toBe(204);
+    expect(await cleanupJobOwners(app)).toEqual([
+      { object_key: first, reason: 'photo_replaced', user_id: targetId },
+      { object_key: second, reason: 'photo_cleared', user_id: targetId },
+    ]);
   });
 });
