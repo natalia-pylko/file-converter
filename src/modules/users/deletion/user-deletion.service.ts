@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { Transactional } from 'typeorm-transactional';
 
 import { isUniqueViolation } from '@/core/database/postgres-errors';
@@ -15,6 +16,7 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
 import type { AcceptedDeletion, DeletionAcceptResult } from './deletion.types';
@@ -47,8 +49,13 @@ export class UserDeletionService {
       const failure: unknown = isUniqueViolation(error, DELETION_JOBS_PRIMARY_KEY)
         ? new IdempotencyKeyConflictException()
         : error;
-      this.logFailure(failure);
-      throw failure;
+      if (failure instanceof HttpException) {
+        this.logFailure(failure);
+        throw failure;
+      }
+      // 503: a lost COMMIT leaves the outcome unknown; a retry with the same key is safe either way.
+      this.audit.failed(failure);
+      throw new DeletionUnavailableException(failure);
     }
     // After COMMIT: a rolled back deletion must not be reported as accepted.
     this.audit.accepted(outcome.result);
@@ -61,13 +68,17 @@ export class UserDeletionService {
    */
   @Transactional()
   private async accept(targetUserId: string, jobId: string): Promise<AcceptOutcome> {
-    await this.confirmations.findByUserIdWithLock(targetUserId);
+    // A non-UUID is no user, and Postgres refuses to compare it with a uuid column.
+    const isId = isUUID(targetUserId);
+    if (isId) {
+      await this.confirmations.findByUserIdWithLock(targetUserId);
+    }
     const keyOwner = await this.jobs.findById(jobId);
     if (keyOwner && keyOwner.userId !== targetUserId) {
       throw new IdempotencyKeyConflictException();
     }
     await this.access.lockPolicy();
-    const user = await this.users.findStatusByIdWithLock(targetUserId);
+    const user = isId ? await this.users.findStatusByIdWithLock(targetUserId) : null;
     if (!user) {
       throw new UserNotFoundException();
     }

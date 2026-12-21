@@ -65,3 +65,10 @@ export class DeletionNotFoundException extends NotFoundException {
     super(codedErrorBody(404, 'Not Found', 'Deletion not found', 'deletion_not_found'));
   }
 }
+
+/** 503: the acceptance failed, the outcome may be unknown; a retry with the same key is safe. */
+export class DeletionUnavailableException extends ServiceUnavailableException {
+  constructor(cause?: unknown) {
+    super('Service temporarily unavailable', { cause, description: 'Service Unavailable' });
+  }
+}

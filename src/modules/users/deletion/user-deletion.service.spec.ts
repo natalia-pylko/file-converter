@@ -3,6 +3,7 @@ import { QueryFailedError } from 'typeorm';
 
 import { AccountChallenges } from '@/modules/auth/account-challenges';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
+import { ConfigService } from '@/core/config/config.service';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 
@@ -13,6 +14,7 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
 import { DeletionJobStatus } from './job/deletion-job-status.enum';
@@ -52,7 +54,9 @@ describe('UserDeletionService.acceptByAdmin', () => {
     accountChallenges as unknown as AccountChallenges,
     emailChanges as unknown as EmailChangeChallengeRevoker,
     jobs as unknown as DeletionJobsRepository,
-    new DeletionAudit(),
+    new DeletionAudit({
+      get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
+    } as unknown as ConfigService),
   );
   let logged: unknown[];
 
@@ -207,11 +211,86 @@ describe('UserDeletionService.acceptByAdmin', () => {
     );
   });
 
-  it('another unique violation stays an error', async () => {
+  it('another unique violation is not a key conflict: 503 with the cause', async () => {
     const error = violation('uq_deletion_jobs_tombstone_email');
     jobs.create.mockRejectedValue(error);
 
-    await expect(service.acceptByAdmin(target, jobId)).rejects.toBe(error);
-    expect(events()).toEqual([]);
+    await expect(service.acceptByAdmin(target, jobId)).rejects.toMatchObject({
+      status: 503,
+      cause: error,
+    });
+    expect(events()).toEqual(['users_deletion_failed']);
+  });
+
+  it('an unexpected error → 503 and a log line with the code only, no SQL, ids or message', async () => {
+    const error = new QueryFailedError(
+      `DELETE FROM user_roles WHERE user_id = '${target}'`,
+      [target],
+      Object.assign(new Error(`deadlock on ${target}`), { code: '40P01' }),
+    );
+    access.revokeAll.mockRejectedValue(error);
+
+    const failure = await service.acceptByAdmin(target, jobId).catch((e: unknown) => e);
+
+    expect(failure).toBeInstanceOf(DeletionUnavailableException);
+    expect((failure as DeletionUnavailableException).cause).toBe(error);
+    expect((failure as DeletionUnavailableException).getResponse()).toEqual({
+      statusCode: 503,
+      error: 'Service Unavailable',
+      message: 'Service temporarily unavailable',
+    });
+    expect(logged).toEqual([
+      expect.objectContaining({
+        event: 'users_deletion_failed',
+        errorName: 'QueryFailedError',
+        errorCode: '40P01',
+      }),
+    ]);
+    expect(JSON.stringify(logged)).not.toContain(target);
+    expect(JSON.stringify(logged)).not.toContain('user_roles');
+  });
+
+  it.each<[string, Error]>([
+    ['TypeError', new TypeError(`cannot read ${target}\n    at ${target}`)],
+    [
+      'QueryFailedError',
+      new QueryFailedError(
+        'UPDATE users',
+        [],
+        new Error(`SELECT * FROM users WHERE id = '${target}'`),
+      ),
+    ],
+  ])('%s: the log has the stack frames, no id and no SQL', async (name, error) => {
+    access.revokeAll.mockRejectedValue(error);
+    const written = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(
+      DeletionUnavailableException,
+    );
+
+    const [[event, stack]] = written.mock.calls as unknown as [object, string][];
+    expect(event).toMatchObject({ category: 'unexpected', errorName: name });
+    expect(stack).toMatch(new RegExp(`^${name}\n\\s+at .+:\\d+:\\d+`));
+    const text = JSON.stringify(written.mock.calls);
+    expect(text).not.toContain(target);
+    expect(text).not.toContain('SELECT');
+  });
+
+  it('a lost connection without a code → category database_unavailable', async () => {
+    access.revokeAll.mockRejectedValue(new Error('Connection terminated unexpectedly'));
+
+    await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(
+      DeletionUnavailableException,
+    );
+
+    expect(logged).toEqual([expect.objectContaining({ category: 'database_unavailable' })]);
+  });
+
+  it('a non-UUID id → 404 without asking the database for that user', async () => {
+    await expect(service.acceptByAdmin('abc', jobId)).rejects.toThrow(UserNotFoundException);
+
+    expect(confirmations.findByUserIdWithLock).not.toHaveBeenCalled();
+    expect(users.findStatusByIdWithLock).not.toHaveBeenCalled();
+    nothingWritten();
   });
 });

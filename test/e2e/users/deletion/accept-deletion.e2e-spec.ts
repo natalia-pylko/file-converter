@@ -203,7 +203,10 @@ describe('Accepting a user deletion (e2e, service)', () => {
     const changed = jest.spyOn(app.get(RbacAudit), 'versionChanged');
     jest.spyOn(app.get(DeletionJobsRepository), 'create').mockRejectedValue(new Error('disk full'));
 
-    await expect(deletion.acceptByAdmin(id, newKey())).rejects.toThrow('disk full');
+    await expect(deletion.acceptByAdmin(id, newKey())).rejects.toMatchObject({
+      status: 503,
+      cause: { message: 'disk full' },
+    });
 
     expect(await snapshot(id)).toEqual(before);
     expect(changed).not.toHaveBeenCalled();

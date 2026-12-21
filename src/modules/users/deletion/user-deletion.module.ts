@@ -2,13 +2,17 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthModule } from '@/modules/auth/auth.module';
+import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 
+import { UserPermissionCheck } from '../common/user-permission.check';
 import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
 import { DeletionAudit } from './deletion.audit';
 import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
+import { UserDeletionAccess } from './user-deletion.access';
+import { UserDeletionController } from './user-deletion.controller';
 import { UserDeletionService } from './user-deletion.service';
 
 /** Deletion touches data of every module: roles (RBAC), attempts (auth, email change). */
@@ -16,10 +20,18 @@ import { UserDeletionService } from './user-deletion.service';
   imports: [
     TypeOrmModule.forFeature([DeletionJob]),
     UsersModule,
+    AuthorizationModule,
     RbacModule,
     AuthModule,
     EmailChangeModule,
   ],
-  providers: [UserDeletionService, DeletionJobsRepository, DeletionAudit],
+  controllers: [UserDeletionController],
+  providers: [
+    UserDeletionService,
+    UserDeletionAccess,
+    UserPermissionCheck,
+    DeletionJobsRepository,
+    DeletionAudit,
+  ],
 })
 export class UserDeletionModule {}

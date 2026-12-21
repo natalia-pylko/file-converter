@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { ConfigService } from '@/core/config/config.service';
+import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { errorCodeOf } from '@/core/logging/error-code';
+
 import type { DeletionAcceptResult, DeletionRejection } from './deletion.types';
 
 const OPERATION = 'admin_deletion';
@@ -8,6 +12,11 @@ const OPERATION = 'admin_deletion';
 @Injectable()
 export class DeletionAudit {
   private readonly logger = new Logger('Users');
+  private readonly db: DatabaseEndpoint;
+
+  constructor(config: ConfigService) {
+    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
+  }
 
   accepted(result: DeletionAcceptResult): void {
     this.logger.log({
@@ -27,6 +36,21 @@ export class DeletionAudit {
     });
   }
 
+  /** No message: a driver message may hold SQL values. A lost COMMIT leaves the outcome unknown. */
+  failed(error: unknown): void {
+    const event = {
+      message: 'User deletion failed, the outcome may be unknown',
+      event: 'users_deletion_failed',
+      operation: OPERATION,
+      result: 'failed',
+      category: isDatabaseUnavailable(error, this.db) ? 'database_unavailable' : 'unexpected',
+      errorName: error instanceof Error ? error.constructor.name : typeof error,
+      errorCode: errorCodeOf(error),
+    };
+    const stack = stackFramesOf(error);
+    this.logger.error(event, ...(stack ? [stack] : []));
+  }
+
   inconsistent(): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',
@@ -35,4 +59,16 @@ export class DeletionAudit {
       result: 'inconsistent',
     });
   }
+}
+
+/** Where it failed, without the message lines. The class name first: Nest needs it to see a stack. */
+function stackFramesOf(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !error.stack) {
+    return undefined;
+  }
+  const frames = error.stack
+    .replace(error.message, '')
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line));
+  return [error.constructor.name, ...frames].join('\n');
 }
