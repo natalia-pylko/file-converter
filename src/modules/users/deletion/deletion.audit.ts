@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
-import { errorCodeOf } from '@/core/logging/error-code';
+import { errorFieldsOf } from '@/core/logging/error-fields';
+import { stackFramesOf } from '@/core/logging/stack-frames';
 
 import type { DeletionAcceptResult, DeletionRejection } from './deletion.types';
 
@@ -210,22 +211,9 @@ export class DeletionAudit {
     const event = {
       ...fields,
       category: isDatabaseUnavailable(error, this.db) ? 'database_unavailable' : 'unexpected',
-      errorName: error instanceof Error ? error.constructor.name : typeof error,
-      errorCode: errorCodeOf(error),
+      ...errorFieldsOf(error),
     };
     const stack = stackFramesOf(error);
     this.logger.error(event, ...(stack ? [stack] : []));
   }
-}
-
-/** Where it failed, without the message lines. The class name first: Nest needs it to see a stack. */
-function stackFramesOf(error: unknown): string | undefined {
-  if (!(error instanceof Error) || !error.stack) {
-    return undefined;
-  }
-  const frames = error.stack
-    .replace(error.message, '')
-    .split('\n')
-    .filter((line) => /^\s+at /.test(line));
-  return [error.constructor.name, ...frames].join('\n');
 }
