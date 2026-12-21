@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { UserDataErasers } from '@/core/erasure/user-data-erasers';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
@@ -36,4 +37,17 @@ import { UserDeletionService } from './user-deletion.service';
     DeletionAudit,
   ],
 })
-export class UserDeletionModule {}
+export class UserDeletionModule implements OnModuleInit {
+  constructor(private readonly erasers: UserDataErasers) {}
+
+  // What UserAnonymizer cleans in its transaction needs no eraser.
+  onModuleInit(): void {
+    this.erasers.cover([
+      'user_roles',
+      'email_confirmations',
+      'login_challenges',
+      'email_change_challenges',
+      'deletion_jobs',
+    ]);
+  }
+}

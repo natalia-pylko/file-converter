@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
+import type { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { AccountChallenges } from '@/modules/auth/account-challenges';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 import { ConfigService } from '@/core/config/config.service';
@@ -14,6 +15,7 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
@@ -47,6 +49,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     create: jest.fn(),
     requeueFailed: jest.fn(),
   };
+  const coverage = { problems: jest.fn() };
   const service = new UserDeletionService(
     users as unknown as UsersService,
     confirmations as unknown as EmailConfirmationsService,
@@ -57,6 +60,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     new DeletionAudit({
       get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
     } as unknown as ConfigService),
+    coverage as unknown as UserDataCoverageCheck,
   );
   let logged: unknown[];
 
@@ -94,6 +98,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     jobs.create.mockImplementation(step('createJob'));
     jobs.findById.mockResolvedValue(null);
     jobs.findByUserIdWithLock.mockResolvedValue(null);
+    coverage.problems.mockReturnValue([]);
     userIs(UserStatus.Active);
   });
 
@@ -128,6 +133,18 @@ describe('UserDeletionService.acceptByAdmin', () => {
       expect(JSON.stringify(logged)).not.toContain('@');
     },
   );
+
+  it('user data without an eraser → 503 before any lock or write, no table names in the log', async () => {
+    coverage.problems.mockReturnValue(['secret_table']);
+
+    await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(DeletionNotReadyException);
+
+    expect(calls).toEqual([]);
+    nothingWritten();
+    expect(events()).toEqual(['users_deletion_not_ready']);
+    expect(JSON.stringify(logged)).not.toContain('secret_table');
+    expect(JSON.stringify(logged)).not.toContain(target);
+  });
 
   it('a key of another target → 409 before the policy lock, nothing written', async () => {
     jobs.findById.mockResolvedValue({ id: jobId, userId: 'someone-else' });

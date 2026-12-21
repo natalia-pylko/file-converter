@@ -24,6 +24,7 @@ import { UserNotFoundException } from '../users.exceptions';
 import { deletionKeyMessage } from './deletion-key.pipe';
 import {
   DeletionInconsistentException,
+  DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
   SelfConfirmationRequiredException,
@@ -102,7 +103,8 @@ export const ApiDeleteUserDocs = (): MethodDecorator =>
       type: ErrorResponseDto,
       description:
         'The deletion failed (the outcome may be unknown, a retry with the same key is safe), the ' +
-        'user’s deletion state is inconsistent, or the rate-limit store is unavailable ' +
+        'user’s deletion state is inconsistent, some user data has no eraser (nothing is ' +
+        'written), or the rate-limit store is unavailable ' +
         '(access-check outages: see the guard)',
       examples: {
         failed: {
@@ -112,6 +114,10 @@ export const ApiDeleteUserDocs = (): MethodDecorator =>
         inconsistent: {
           summary: 'Marked for deletion without a job',
           value: errorExample(new DeletionInconsistentException()),
+        },
+        notReady: {
+          summary: 'Some user data has no eraser',
+          value: errorExample(new DeletionNotReadyException()),
         },
         limits: LIMITS_UNAVAILABLE_EXAMPLE,
       },

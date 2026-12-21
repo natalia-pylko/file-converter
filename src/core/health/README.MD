@@ -1,6 +1,6 @@
 # Health Module
 
-The Health module provides `GET /health/live` (process alive, no dependencies) and `GET /health/ready` (database, Redis, route declarations)
+The Health module provides `GET /health/live` (process alive, no dependencies) and `GET /health/ready` (database, Redis, route declarations, user data erasers)
 
 ## Enable / Disable
 
@@ -8,8 +8,8 @@ The health check is controlled by the `HEALTH_CHECK_ENABLED` environment variabl
 
 | Value   | Behavior                                         |
 | ------- | ------------------------------------------------ |
-| `true`  | Ready checks database, Redis and routes          |
-| `false` | Ready checks only routes (default)               |
+| `true`  | Ready checks database, Redis and local checks    |
+| `false` | Ready checks only local checks (default)         |
 
 Add to your `.env` file:
 
@@ -17,11 +17,11 @@ Add to your `.env` file:
 HEALTH_CHECK_ENABLED=true
 ```
 
-**Note:** The flag turns off only the external pings. The `routes` indicator (every route has a valid access declaration) always runs: a misconfigured route makes ready 503 in any environment.
+**Note:** The flag turns off only the external pings. The local checks always run, in any environment: `routes` (every route has a valid access declaration), `rbac` (the policy is loaded) and `userData` (every table linked to `users` has an eraser or is covered by anonymization; see `src/core/erasure`). The body shows only the number of problems, the names are in the startup log.
 
 ## Adding New Health Checks
 
-To add a health indicator, add it to `checkHealth` in `health.service.ts`. Keep the `routes` indicator outside the `dependencies` branch: readiness must fail on a route without an access declaration in every environment.
+To add a health indicator, add it to `checkHealth` in `health.service.ts`. Keep the local indicators outside the `dependencies` branch: readiness must fail on a route without an access declaration in every environment.
 
 ```typescript
 checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckResult> {
@@ -33,7 +33,12 @@ checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckRes
         () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),
       ]
     : [];
-  return this.healthCheckService.check([...external, () => this.routes.check('routes')]);
+  return this.healthCheckService.check([
+    ...external,
+    () => this.routes.check('routes'),
+    () => this.policy.check('rbac'),
+    () => this.userData.check('userData'),
+  ]);
 }
 ```
 

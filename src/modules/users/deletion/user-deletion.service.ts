@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { Transactional } from 'typeorm-transactional';
 
+import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { isUniqueViolation } from '@/core/database/postgres-errors';
 
 import { AccountChallenges } from '@/modules/auth/account-challenges';
@@ -16,6 +17,7 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
@@ -37,10 +39,16 @@ export class UserDeletionService {
     private readonly emailChanges: EmailChangeChallengeRevoker,
     private readonly jobs: DeletionJobsRepository,
     private readonly audit: DeletionAudit,
+    private readonly coverage: UserDataCoverageCheck,
   ) {}
 
   /** Course 3.1.6 DELETE after the access checks; `jobId` is the client's idempotency key. */
   async acceptByAdmin(targetUserId: string, jobId: string): Promise<AcceptedDeletion> {
+    // Before any write: a job that no eraser set can finish must not exist (course §1.4).
+    if (this.coverage.problems().length > 0) {
+      this.audit.notReady();
+      throw new DeletionNotReadyException();
+    }
     let outcome: AcceptOutcome;
     try {
       outcome = await this.accept(targetUserId, jobId);

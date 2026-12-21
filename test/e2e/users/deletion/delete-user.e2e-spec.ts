@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
+import { UserPhotoEraser } from '@/modules/users/photo/user-photo.eraser';
 
 import { tokenOf } from '../../../support/auth-cookies';
 import { grant, roleNamesOf } from '../../rbac/rbac-test-kit';
@@ -98,6 +99,29 @@ describe('DELETE /users/:userId (e2e)', () => {
 
     expect(res.statusCode).toBe(202);
     expect(res.json()).toMatchObject({ statusUrl: `/users/${id}/deletion-status` });
+  });
+
+  it('503 while user data has no eraser: the target stays active with its roles', async () => {
+    await world.app.close();
+    await world.photos.cleanup();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    // A plain object has no lifecycle hooks: the photo eraser is never registered.
+    world = await startViewApp({ overrides: [{ provide: UserPhotoEraser, useValue: {} }] });
+    app = world.app;
+    await resetWorld(app);
+    await grant(app, DELETER, 'users', ['delete']);
+    await grant(app, ADMIN, 'users', ['delete', 'delete_any']);
+    admin = await signIn(app, 'admin@example.com', [ADMIN]);
+    const victim = await signIn(app, 'victim@example.com', [DELETER]);
+
+    const res = await remove(victim.id, admin);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ statusCode: 503, code: 'deletion_not_ready' });
+    expect(res.body).not.toContain('storage_cleanup_jobs');
+    expect(await statusOf(victim.id)).toBe('active');
+    expect(await roleNamesOf(app, victim.id)).toEqual([DELETER]);
+    expect(await jobs()).toEqual([]);
   });
 
   it('401 without a session, before the key is looked at', async () => {

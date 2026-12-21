@@ -10,6 +10,7 @@ import { StorageCleanupSettings } from './cleanup/storage-cleanup.settings';
 import { StorageCleanupWorker } from './cleanup/storage-cleanup.worker';
 import { UserPhotoAudit } from './user-photo.audit';
 import { UserPhotoController } from './user-photo.controller';
+import { UserPhotoEraser } from './user-photo.eraser';
 import { UserPhotoService } from './user-photo.service';
 
 /** On top of `UsersModule` and `UserUpdateModule` (access and change budget), like the other user routes. */
@@ -19,6 +20,7 @@ import { UserPhotoService } from './user-photo.service';
   providers: [
     UserPhotoService,
     UserPhotoAudit,
+    UserPhotoEraser,
     StorageCleanupJobsRepository,
     StorageCleanupWorker,
     StorageCleanupSettings,

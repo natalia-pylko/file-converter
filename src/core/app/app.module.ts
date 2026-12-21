@@ -5,6 +5,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AccessModule } from '@/core/access/access.module';
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
+import { ErasureModule } from '@/core/erasure/erasure.module';
 import { HealthModule } from '@/core/health/health.module';
 import { HttpExceptionFilter } from '@/core/http/errors/http-exception.filter';
 import { RedisModule } from '@/core/redis/redis.module';
@@ -31,6 +32,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     RedisModule,
     HealthModule.register({ imports: [RbacModule] }),
     AccessModule,
+    ErasureModule,
     ThrottlerModule,
     // Application modules
     UsersModule,

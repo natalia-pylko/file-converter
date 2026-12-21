@@ -51,6 +51,15 @@ export class DeletionAudit {
     this.logger.error(event, ...(stack ? [stack] : []));
   }
 
+  notReady(): void {
+    this.logger.error({
+      message: 'User deletion refused: not all user data has an eraser',
+      event: 'users_deletion_not_ready',
+      operation: OPERATION,
+      result: 'not_ready',
+    });
+  }
+
   inconsistent(): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',

@@ -25,6 +25,21 @@ describe('storage_cleanup_jobs (e2e)', () => {
   const setJob = (objectKey: string, columns: Partial<StorageCleanupJob>) =>
     db.getRepository(StorageCleanupJob).update({ objectKey }, columns);
 
+  const lockWaiters = async () => {
+    const [{ count }] = await db.query<{ count: string }[]>(
+      `SELECT count(*) AS count FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    return Number(count);
+  };
+  const until = async (done: () => Promise<boolean>) => {
+    for (let i = 0; i < 500; i += 1) {
+      if (await done()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('never happened');
+  };
+
   beforeAll(async () => {
     app = await createTestApp();
     db = app.get(DataSource);
@@ -238,6 +253,32 @@ describe('storage_cleanup_jobs (e2e)', () => {
       expect((await row('live')).status).toBe(CleanupJobStatus.Succeeded);
       expect((await row('lost')).status).toBe(CleanupJobStatus.Queued);
     });
+
+    it('closeReferenced leaves a job that a running photo replacement is queuing again', async () => {
+      const replacement = db.createQueryRunner();
+      await replacement.connect();
+      await replacement.startTransaction();
+      let closing: Promise<number>;
+      try {
+        // The writes of a replacement, not committed yet: the old snapshot still shows 'live'.
+        await replacement.query(`UPDATE users SET photo_key = 'next' WHERE photo_key = 'live'`);
+        await replacement.query(
+          `UPDATE storage_cleanup_jobs SET reason = 'photo_replaced' WHERE object_key = 'live'`,
+        );
+        let settled = false;
+        closing = jobs.closeReferenced().finally(() => (settled = true));
+        // Either it is done already, or it waits for the replacement.
+        await until(async () => settled || (await lockWaiters()) > 0);
+        await replacement.commitTransaction();
+      } finally {
+        // A failed wait must not leave the row locks behind.
+        if (replacement.isTransactionActive) await replacement.rollbackTransaction();
+        await replacement.release();
+      }
+
+      await expect(closing).resolves.toBe(0);
+      expect((await row('live')).status).toBe(CleanupJobStatus.Queued);
+    });
   });
 
   it('markSucceeded and markFailed set the final status', async () => {
@@ -250,6 +291,16 @@ describe('storage_cleanup_jobs (e2e)', () => {
 
     expect((await row('a')).status).toBe(CleanupJobStatus.Succeeded);
     expect((await row('b')).status).toBe(CleanupJobStatus.Failed);
+  });
+
+  it('markFailed leaves a job that is already succeeded', async () => {
+    await jobs.enqueue('a', CleanupJobReason.PhotoCleared, NOW, null);
+    const { id } = await row('a');
+    await jobs.markSucceeded(id);
+
+    await jobs.markFailed(id);
+
+    expect((await row('a')).status).toBe(CleanupJobStatus.Succeeded);
   });
 
   describe('enqueueOrphans', () => {

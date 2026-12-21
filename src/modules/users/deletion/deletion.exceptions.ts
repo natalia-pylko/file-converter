@@ -66,6 +66,20 @@ export class DeletionNotFoundException extends NotFoundException {
   }
 }
 
+/** 503: some user data has no eraser, so a deletion could not be completed. */
+export class DeletionNotReadyException extends ServiceUnavailableException {
+  constructor() {
+    super(
+      codedErrorBody(
+        503,
+        'Service Unavailable',
+        'Service temporarily unavailable',
+        'deletion_not_ready',
+      ),
+    );
+  }
+}
+
 /** 503: the acceptance failed, the outcome may be unknown; a retry with the same key is safe. */
 export class DeletionUnavailableException extends ServiceUnavailableException {
   constructor(cause?: unknown) {
