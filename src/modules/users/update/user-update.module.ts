@@ -4,6 +4,7 @@ import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 
+import { TargetAccessCheck } from '../common/target-access.check';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
@@ -23,6 +24,7 @@ import { UserUpdateService } from './user-update.service';
     UserUpdateLimiter,
     UserUpdateAudit,
     UserPermissionCheck,
+    TargetAccessCheck,
   ],
   // The photo routes share PATCH's access order and change budget.
   exports: [UserUpdateAccess],
