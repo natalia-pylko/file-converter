@@ -63,6 +63,28 @@ describe('UserAccessRevoker', () => {
     expect(runOnTransactionCommit).not.toHaveBeenCalled();
   });
 
+  it('removeLeftovers: rows deleted → one bump, reported on commit without ids', async () => {
+    userRoles.delete.mockResolvedValue({ affected: 2 });
+
+    await revoker.removeLeftovers(userId);
+
+    expect(userRoles.delete).toHaveBeenCalledWith({ userId });
+    expect(repository.bumpVersion).toHaveBeenCalledTimes(1);
+    expect(audit.versionChanged).not.toHaveBeenCalled();
+    commit();
+    expect(audit.versionChanged.mock.calls).toEqual([[7, 'user_deletion']]);
+  });
+
+  it('removeLeftovers: no rows → no bump, no event', async () => {
+    userRoles.delete.mockResolvedValue({ affected: 0 });
+
+    await revoker.removeLeftovers(userId);
+
+    expect(userRoles.delete).toHaveBeenCalledWith({ userId });
+    expect(repository.bumpVersion).not.toHaveBeenCalled();
+    expect(runOnTransactionCommit).not.toHaveBeenCalled();
+  });
+
   it('allows the change when there was no manager before it', async () => {
     repository.hasActiveRbacManager.mockResolvedValue(false);
 

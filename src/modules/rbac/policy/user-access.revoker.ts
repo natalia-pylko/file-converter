@@ -24,6 +24,15 @@ export class UserAccessRevoker {
     await this.repository.lockState();
   }
 
+  /** For anonymization: roles that outlived the acceptance. No manager check: the user is not active. */
+  @Transactional({ propagation: Propagation.MANDATORY })
+  async removeLeftovers(userId: string): Promise<void> {
+    const { affected } = await this.userRoles.delete({ userId });
+    if (affected) {
+      await this.publishNewVersion();
+    }
+  }
+
   /** Call while the user is still `active`: the "was there a manager" check counts them only then. */
   @Transactional({ propagation: Propagation.MANDATORY })
   async revokeAll(userId: string): Promise<void> {
@@ -32,6 +41,10 @@ export class UserAccessRevoker {
     if (hadManager && !(await this.repository.hasActiveRbacManager())) {
       throw new LastRbacManagerException();
     }
+    await this.publishNewVersion();
+  }
+
+  private async publishNewVersion(): Promise<void> {
     const version = await this.repository.bumpVersion();
     runOnTransactionCommit(() => {
       requestContext.setPolicyVersion(version);

@@ -20,6 +20,23 @@ export class DeletionJobsRepository {
     return this.jobs.findOne({ where: { userId }, lock: WITH_ROW_LOCK });
   }
 
+  findByIdWithLock(id: string): Promise<DeletionJob | null> {
+    return this.jobs.findOne({ where: { id }, lock: WITH_ROW_LOCK });
+  }
+
+  /** One UPDATE: the CHECKs tie lease_until and finished_at to the status. */
+  async markSucceeded(id: string, now: Date): Promise<void> {
+    await this.jobs.update(
+      { id, status: DeletionJobStatus.Running },
+      {
+        status: DeletionJobStatus.Succeeded,
+        finishedAt: now,
+        leaseUntil: null,
+        nextAttemptAt: null,
+      },
+    );
+  }
+
   /** insert, not save: save would UPDATE the job of another user that has the same key. */
   async create(id: string, userId: string, tombstoneEmail: string, now: Date): Promise<void> {
     await this.jobs.insert({

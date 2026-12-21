@@ -11,6 +11,7 @@ import { UsersModule } from '../users.module';
 import { DeletionAudit } from './deletion.audit';
 import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
+import { UserAnonymizer } from './user-anonymizer';
 import { UserDeletionAccess } from './user-deletion.access';
 import { UserDeletionController } from './user-deletion.controller';
 import { UserDeletionService } from './user-deletion.service';
@@ -28,6 +29,7 @@ import { UserDeletionService } from './user-deletion.service';
   controllers: [UserDeletionController],
   providers: [
     UserDeletionService,
+    UserAnonymizer,
     UserDeletionAccess,
     UserPermissionCheck,
     DeletionJobsRepository,

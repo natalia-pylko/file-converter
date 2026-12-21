@@ -147,6 +147,20 @@ export class UsersService {
     await this.users.update({ id }, { status: UserStatus.Deleting });
   }
 
+  /** One UPDATE: ck_users_deleted_anonymized rejects a half-anonymized row. */
+  async anonymize(id: string, tombstoneEmail: string): Promise<void> {
+    await this.users.update(
+      { id },
+      {
+        email: tombstoneEmail,
+        displayName: null,
+        photoKey: null,
+        passwordHash: null,
+        status: UserStatus.Deleted,
+      },
+    );
+  }
+
   /** Pending → active. Runs inside the caller's transaction. */
   async activate(id: string): Promise<User> {
     await this.users.update({ id }, { status: UserStatus.Active });

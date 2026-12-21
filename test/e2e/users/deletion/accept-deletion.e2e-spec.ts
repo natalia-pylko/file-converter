@@ -1,8 +1,5 @@
-import { randomBytes } from 'node:crypto';
-
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { DataSource } from 'typeorm';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { AccountChallenges } from '@/modules/auth/account-challenges';
@@ -34,6 +31,7 @@ import {
   roleNamesOf,
 } from '../../rbac/rbac-test-kit';
 import { signIn } from '../users-kit';
+import { newKey, overlapped } from './deletion-kit';
 
 interface JobRow {
   id: string;
@@ -44,8 +42,6 @@ interface JobRow {
   next_attempt_at: Date | null;
   last_error_code: string | null;
 }
-
-const newKey = (): string => randomBytes(16).toString('hex');
 
 describe('Accepting a user deletion (e2e, service)', () => {
   let app: NestFastifyApplication;
@@ -235,50 +231,6 @@ describe('Accepting a user deletion (e2e, service)', () => {
   });
 
   describe('races', () => {
-    const lockWaiters = async () => {
-      const [row] = await query<{ count: string }>(
-        app,
-        `SELECT count(*) AS count FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-      );
-      return Number(row.count);
-    };
-
-    /** Resolves when `count` transactions wait for a lock; fails instead of hanging. */
-    const untilWaiting = async (count: number) => {
-      for (let i = 0; i < 500; i += 1) {
-        if ((await lockWaiters()) >= count) return;
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      throw new Error(`never saw ${count} lock waiters`);
-    };
-
-    /**
-     * Holds the policy row, starts the calls one by one (each is queued on a lock before the next
-     * starts), then lets them go: they overlap for sure and get the lock in that order.
-     */
-    const overlapped = async (...calls: (() => Promise<unknown>)[]) => {
-      const holder = app.get(DataSource).createQueryRunner();
-      await holder.connect();
-      await holder.startTransaction();
-      let results: Promise<PromiseSettledResult<unknown>[]>;
-      try {
-        await holder.query('SELECT 1 FROM rbac_policy_state WHERE id = 1 FOR UPDATE');
-        const started: Promise<unknown>[] = [];
-        for (const call of calls) {
-          const running = call();
-          running.catch(() => undefined);
-          started.push(running);
-          await untilWaiting(started.length);
-        }
-        results = Promise.allSettled(started);
-      } finally {
-        await holder.commitTransaction();
-        await holder.release();
-      }
-      return results;
-    };
-
     const codeOf = (result: PromiseSettledResult<unknown>) =>
       result.status === 'rejected'
         ? (result.reason as { response?: { code?: string } }).response?.code
@@ -290,6 +242,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
       const key = newKey();
 
       const results = await overlapped(
+        app,
         () => deletion.acceptByAdmin(id, key),
         () => deletion.acceptByAdmin(id, newKey()),
       );
@@ -306,6 +259,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
       const key = newKey();
 
       const results = await overlapped(
+        app,
         () => deletion.acceptByAdmin(first, key),
         () => deletion.acceptByAdmin(second, key),
       );
@@ -321,6 +275,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
       await assignRole(app, otherId, 'admin');
 
       const results = await overlapped(
+        app,
         () => deletion.acceptByAdmin(otherId, newKey()),
         () => deletion.acceptByAdmin(adminId, newKey()),
       );
@@ -349,6 +304,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
           const errors = jest.spyOn(Logger.prototype, 'error');
 
           const results = await overlapped(
+            app,
             ...(first === 'confirmation' ? [send, remove] : [remove, send]),
           );
 
@@ -387,6 +343,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
         const remove = () => deletion.acceptByAdmin(id, newKey());
 
         const results = await overlapped(
+          app,
           ...(first === 'PUT roles' ? [put, remove] : [remove, put]),
         );
 
