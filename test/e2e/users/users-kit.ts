@@ -43,6 +43,7 @@ export async function startViewApp(
   const settings = {
     publicApiBaseUrl: PUBLIC_BASE_URL,
     photoDir: photos.dir,
+    nodeEnv: 'test',
     readWindowMs: 60_000,
     readOwnLimit: options.ownLimit ?? 120,
     readForeignLimit: options.foreignLimit ?? 60,

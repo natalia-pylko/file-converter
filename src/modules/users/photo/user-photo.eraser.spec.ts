@@ -1,7 +1,15 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Logger } from '@nestjs/common';
+
 import { UserDataErasers } from '@/core/erasure/user-data-erasers';
 
+import { LocalPhotoStorage } from '../common/local-photo-storage';
 import type { PhotoStorage } from '../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
+import type { UsersSettings } from '../common/users-settings';
 import { UserStatus } from '../user-status.enum';
 import type { UsersService } from '../users.service';
 import type { StorageCleanupJobsRepository } from './cleanup/storage-cleanup-jobs.repository';
@@ -146,6 +154,42 @@ describe('UserPhotoEraser', () => {
       expect(unfinished.size).toBe(2);
     },
   );
+
+  it('keeps the link when the photo folder is missing in production', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const root = await mkdtemp(join(tmpdir(), 'photos-'));
+    try {
+      const storage = new LocalPhotoStorage({
+        photoDir: join(root, 'not-mounted'),
+        nodeEnv: 'production',
+      } as UsersSettings);
+      await storage.onModuleInit();
+      const onDisk = new UserPhotoEraser(
+        erasers,
+        {
+          findPhotoRefById: () => Promise.resolve(user && { id: USER, ...user }),
+          setPhotoKey: (_id: string, photoKey: string | null) => {
+            user!.photoKey = photoKey;
+            return Promise.resolve();
+          },
+        } as unknown as UsersService,
+        storage,
+        {
+          findUnfinishedByUserId: () => Promise.resolve([]),
+        } as unknown as StorageCleanupJobsRepository,
+      );
+
+      await expect(onDisk.eraseUserData(USER, 'deletion-job')).resolves.toEqual({
+        status: 'retryable_failure',
+        code: 'photo_storage_unavailable',
+      });
+      expect(user?.photoKey).toBe('current');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+      jest.restoreAllMocks();
+    }
+  });
 
   it('touches nothing without a user row', async () => {
     user = null;

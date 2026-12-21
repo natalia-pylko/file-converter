@@ -25,7 +25,7 @@ const errorCode = (error: unknown): string =>
     ? String((error as { code: unknown }).code)
     : 'unknown';
 
-/** Development storage: files of one folder on this machine (single instance only). */
+/** Local storage: files of one folder on this machine (single instance only). */
 @Injectable()
 export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
   private readonly logger = new Logger(LocalPhotoStorage.name);
@@ -36,7 +36,18 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
 
   /** A fresh clone has no folder yet; a folder that disappears later is still `unavailable`. */
   async onModuleInit(): Promise<void> {
-    await mkdir(resolve(this.settings.photoDir), { recursive: true });
+    const dir = resolve(this.settings.photoDir);
+    if (this.settings.nodeEnv !== 'production') {
+      await mkdir(dir, { recursive: true });
+      return;
+    }
+    // Never created in production: an empty folder in place of a lost volume reads as "no photos".
+    if (!(await this.dirExists(dir))) {
+      this.logger.error({
+        message: 'Photo storage folder is missing',
+        event: 'users_photo_storage_missing',
+      });
+    }
   }
 
   async read(key: string): Promise<PhotoReadResult> {
