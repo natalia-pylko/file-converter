@@ -6,6 +6,7 @@ import {
   ApiForbiddenResponse,
   ApiHeader,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
@@ -16,7 +17,7 @@ import {
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
-import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
+import { GLOBAL_THROTTLER, ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
 import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
@@ -24,12 +25,15 @@ import { UserNotFoundException } from '../users.exceptions';
 import { deletionKeyMessage } from './deletion-key.pipe';
 import {
   DeletionInconsistentException,
+  DeletionNotFoundException,
   DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
   SelfConfirmationRequiredException,
+  SelfReceiptRequiredException,
 } from './deletion.exceptions';
 import { DeletionAcceptedDto } from './dto/deletion-accepted.dto';
+import { DeletionStatusDto } from './dto/deletion-status.dto';
 
 export const ApiDeleteUserDocs = (): MethodDecorator =>
   applyDecorators(
@@ -118,6 +122,64 @@ export const ApiDeleteUserDocs = (): MethodDecorator =>
         notReady: {
           summary: 'Some user data has no eraser',
           value: errorExample(new DeletionNotReadyException()),
+        },
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
+      },
+    }),
+  );
+
+export const ApiDeletionStatusDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'State of an account deletion (Deletion-Receipt, or an admin session)',
+      description:
+        'With `Deletion-Receipt` the header replaces the session: cookies are not read, there is ' +
+        'no fallback to them, and a wrong or foreign receipt is a 404. Without it: valid session ' +
+        '→ `users@delete` → userId format (400) → own id (403) → `users@delete_any` (403) → ' +
+        'job (404).',
+    }),
+    ApiOkResponse({ type: DeletionStatusDto }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description: 'Malformed userId; repeated or malformed Deletion-Receipt',
+      examples: {
+        deletionReceipt: {
+          summary: 'Bad Deletion-Receipt',
+          value: errorExample(new BadRequestException([deletionKeyMessage('Deletion-Receipt')])),
+        },
+        malformedId: {
+          summary: 'Malformed userId',
+          value: errorExample(new BadRequestException([USER_ID_MESSAGE])),
+        },
+      },
+    }),
+    ApiForbiddenResponse({
+      examples: {
+        selfReceipt: {
+          summary: 'Own account needs the receipt',
+          value: errorExample(new SelfReceiptRequiredException()),
+        },
+      },
+    }),
+    ApiNotFoundResponse({
+      type: ErrorResponseDto,
+      description: 'No such job; an unknown and a foreign receipt answer the same',
+      example: errorExample(new DeletionNotFoundException()),
+    }),
+    ApiTooManyRequests(ThrottlerName.DeletionStatus),
+    ApiServiceUnavailableResponse({
+      type: ErrorResponseDto,
+      description:
+        'The lookup failed, the user’s deletion state is inconsistent (admin only), or the ' +
+        'rate-limit store is unavailable (access-check outages: see the guard)',
+      examples: {
+        failed: {
+          summary: 'Lookup failed, retry later',
+          value: errorExample(new DeletionUnavailableException()),
+        },
+        inconsistent: {
+          summary: 'Marked for deletion without a job',
+          value: errorExample(new DeletionInconsistentException()),
         },
         limits: LIMITS_UNAVAILABLE_EXAMPLE,
       },

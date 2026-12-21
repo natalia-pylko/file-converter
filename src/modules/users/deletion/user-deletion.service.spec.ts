@@ -15,6 +15,7 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionNotFoundException,
   DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
@@ -38,13 +39,19 @@ describe('UserDeletionService.acceptByAdmin', () => {
   const calls: string[] = [];
   const step = (name: string) => jest.fn(() => Promise.resolve(void calls.push(name)));
 
-  const users = { findStatusByIdWithLock: jest.fn(), markDeleting: jest.fn() };
+  const users = {
+    findStatusById: jest.fn(),
+    findStatusByIdWithLock: jest.fn(),
+    markDeleting: jest.fn(),
+  };
   const confirmations = { findByUserIdWithLock: jest.fn() };
   const access = { lockPolicy: jest.fn(), revokeAll: jest.fn() };
   const accountChallenges = { revokeAll: jest.fn() };
   const emailChanges = { revokeForInactiveUser: jest.fn() };
   const jobs = {
     findById: jest.fn(),
+    findByUserId: jest.fn(),
+    findByIdAndUserId: jest.fn(),
     findByUserIdWithLock: jest.fn(),
     create: jest.fn(),
     requeueFailed: jest.fn(),
@@ -309,5 +316,112 @@ describe('UserDeletionService.acceptByAdmin', () => {
     expect(confirmations.findByUserIdWithLock).not.toHaveBeenCalled();
     expect(users.findStatusByIdWithLock).not.toHaveBeenCalled();
     nothingWritten();
+  });
+
+  describe('deletion status', () => {
+    const createdAt = new Date('2026-01-01T10:00:00Z');
+    const updatedAt = new Date('2026-01-01T10:05:00Z');
+    const row = {
+      id: jobId,
+      userId: target,
+      status: DeletionJobStatus.Failed,
+      createdAt,
+      updatedAt,
+      finishedAt: null,
+      attempts: 5,
+      lastErrorCode: 'storage_down',
+      tombstoneEmail: 'deleted.x@example.invalid',
+      leaseUntil: null,
+      nextAttemptAt: null,
+    };
+    const view = { jobId, status: 'failed', createdAt, updatedAt, finishedAt: null };
+
+    it('by receipt: looks up id AND user id, answers with exactly the five fields', async () => {
+      jobs.findByIdAndUserId.mockResolvedValue(row);
+
+      expect(await service.statusByReceipt(target, jobId)).toStrictEqual(view);
+      expect(jobs.findByIdAndUserId).toHaveBeenCalledWith(jobId, target);
+    });
+
+    it('by receipt: no such pair → 404 without looking at the user', async () => {
+      jobs.findByIdAndUserId.mockResolvedValue(null);
+
+      await expect(service.statusByReceipt(target, jobId)).rejects.toThrow(
+        DeletionNotFoundException,
+      );
+      expect(users.findStatusById).not.toHaveBeenCalled();
+    });
+
+    it('by receipt: a non-UUID user id → 404 without a query', async () => {
+      await expect(service.statusByReceipt('abc', jobId)).rejects.toThrow(
+        DeletionNotFoundException,
+      );
+      expect(jobs.findByIdAndUserId).not.toHaveBeenCalled();
+    });
+
+    it('by user: the job of that user, the same five fields', async () => {
+      jobs.findByUserId.mockResolvedValue(row);
+
+      expect(await service.statusByUser(target)).toStrictEqual(view);
+      expect(jobs.findByUserId).toHaveBeenCalledWith(target);
+    });
+
+    it.each([UserStatus.Pending, UserStatus.Active, UserStatus.Blocked])(
+      'by user: %s without a job → 404',
+      async (status) => {
+        users.findStatusById.mockResolvedValue({ id: target, status });
+        jobs.findByUserId.mockResolvedValue(null);
+
+        await expect(service.statusByUser(target)).rejects.toThrow(DeletionNotFoundException);
+      },
+    );
+
+    it('by user: a missing user → 404, a non-UUID without a query', async () => {
+      users.findStatusById.mockResolvedValue(null);
+      jobs.findByUserId.mockResolvedValue(null);
+
+      await expect(service.statusByUser(target)).rejects.toThrow(DeletionNotFoundException);
+      users.findStatusById.mockClear();
+      await expect(service.statusByUser('abc')).rejects.toThrow(DeletionNotFoundException);
+      expect(users.findStatusById).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => jest.Mock, () => Promise<unknown>]>([
+      ['by receipt', () => jobs.findByIdAndUserId, () => service.statusByReceipt(target, jobId)],
+      ['by user', () => users.findStatusById, () => service.statusByUser(target)],
+    ])('%s: an unexpected error → 503 and a safe log line', async (_name, lookup, read) => {
+      const error = new QueryFailedError(
+        'SELECT',
+        [jobId, target],
+        Object.assign(new Error(`permission denied for ${target}`), { code: '42501' }),
+      );
+      lookup().mockRejectedValue(error);
+
+      const failure = await read().catch((e: unknown) => e);
+
+      expect(failure).toBeInstanceOf(DeletionUnavailableException);
+      expect((failure as DeletionUnavailableException).cause).toBe(error);
+      expect(logged).toEqual([
+        expect.objectContaining({
+          event: 'users_deletion_status_failed',
+          message: 'User deletion status lookup failed',
+          errorName: 'QueryFailedError',
+          errorCode: '42501',
+        }),
+      ]);
+      expect(JSON.stringify(logged)).not.toContain(target);
+      expect(JSON.stringify(logged)).not.toContain(jobId);
+    });
+
+    it.each([UserStatus.Deleting, UserStatus.Deleted])(
+      'by user: %s without a job → 503 and the inconsistency event',
+      async (status) => {
+        users.findStatusById.mockResolvedValue({ id: target, status });
+        jobs.findByUserId.mockResolvedValue(null);
+
+        await expect(service.statusByUser(target)).rejects.toThrow(DeletionInconsistentException);
+        expect(events()).toEqual(['users_deletion_inconsistent']);
+      },
+    );
   });
 });

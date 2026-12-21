@@ -17,17 +17,27 @@ import { UsersService } from '../users.service';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
+  DeletionNotFoundException,
   DeletionNotReadyException,
   DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
-import type { AcceptedDeletion, DeletionAcceptResult } from './deletion.types';
+import type { AcceptedDeletion, DeletionAcceptResult, DeletionStatusView } from './deletion.types';
 import { generateTombstoneEmail } from './generate-tombstone-email';
 import { DeletionJobStatus } from './job/deletion-job-status.enum';
-import { DELETION_JOBS_PRIMARY_KEY } from './job/deletion-job.entity';
+import { DeletionJob, DELETION_JOBS_PRIMARY_KEY } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
 
 type AcceptOutcome = AcceptedDeletion & { result: DeletionAcceptResult };
+
+// Field by field: attempts, error codes, tombstone and lease never leave the service.
+const toStatusView = (job: DeletionJob): DeletionStatusView => ({
+  jobId: job.id,
+  status: job.status,
+  createdAt: job.createdAt,
+  updatedAt: job.updatedAt,
+  finishedAt: job.finishedAt,
+});
 
 @Injectable()
 export class UserDeletionService {
@@ -59,15 +69,49 @@ export class UserDeletionService {
         : error;
       if (failure instanceof HttpException) {
         this.logFailure(failure);
-        throw failure;
       }
       // 503: a lost COMMIT leaves the outcome unknown; a retry with the same key is safe either way.
-      this.audit.failed(failure);
-      throw new DeletionUnavailableException(failure);
+      throw this.toSafeFailure(failure, (cause) => this.audit.failed(cause));
     }
     // After COMMIT: a rolled back deletion must not be reported as accepted.
     this.audit.accepted(outcome.result);
     return { jobId: outcome.jobId, status: outcome.status };
+  }
+
+  /** The receipt opens this user's job only; every miss looks the same. */
+  statusByReceipt(targetUserId: string, receipt: string): Promise<DeletionStatusView> {
+    return this.readSafely(() => this.findByReceipt(targetUserId, receipt));
+  }
+
+  statusByUser(targetUserId: string): Promise<DeletionStatusView> {
+    return this.readSafely(() => this.findByUser(targetUserId));
+  }
+
+  private async findByReceipt(targetUserId: string, receipt: string): Promise<DeletionStatusView> {
+    const job = isUUID(targetUserId)
+      ? await this.jobs.findByIdAndUserId(receipt, targetUserId)
+      : null;
+    if (!job) {
+      throw new DeletionNotFoundException();
+    }
+    return toStatusView(job);
+  }
+
+  private async findByUser(targetUserId: string): Promise<DeletionStatusView> {
+    if (!isUUID(targetUserId)) {
+      throw new DeletionNotFoundException();
+    }
+    // The user first: the job commits together with `deleting`, so a parallel DELETE is no false 503.
+    const user = await this.users.findStatusById(targetUserId);
+    const job = await this.jobs.findByUserId(targetUserId);
+    if (job) {
+      return toStatusView(job);
+    }
+    if (user?.status === UserStatus.Deleting || user?.status === UserStatus.Deleted) {
+      this.audit.inconsistent();
+      throw new DeletionInconsistentException();
+    }
+    throw new DeletionNotFoundException();
   }
 
   /**
@@ -111,6 +155,23 @@ export class UserDeletionService {
     await this.emailChanges.revokeForInactiveUser(targetUserId);
     await this.jobs.create(jobId, targetUserId, generateTombstoneEmail(), now);
     return { jobId, status: DeletionJobStatus.Queued, result: 'accepted' };
+  }
+
+  private async readSafely<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      throw this.toSafeFailure(error, (cause) => this.audit.statusFailed(cause));
+    }
+  }
+
+  // A raw error must not reach the global filter: Nest prints it with the SQL parameters.
+  private toSafeFailure(error: unknown, report: (error: unknown) => void): HttpException {
+    if (error instanceof HttpException) {
+      return error;
+    }
+    report(error);
+    return new DeletionUnavailableException(error);
   }
 
   private logFailure(error: unknown): void {

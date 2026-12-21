@@ -55,6 +55,30 @@ describe('CORS (e2e)', () => {
     expect(res.headers['access-control-allow-headers']).toContain('x-csrf-protection');
   });
 
+  it.each([
+    ['DELETE', 'idempotency-key'],
+    ['GET', 'deletion-receipt'],
+  ])('lets a trusted origin send the %s header %s', async (method, header) => {
+    const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
+    const ask = (origin: string) =>
+      app.inject({
+        method: 'OPTIONS',
+        url: '/users/0b7c5d1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e',
+        headers: {
+          origin,
+          'access-control-request-method': method,
+          'access-control-request-headers': header,
+        },
+      });
+
+    const res = await ask(trusted);
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-headers']).toContain(header);
+    const foreign = await ask('https://evil.example.com');
+    expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('does not allow an unknown origin', async () => {
     const res = await preflight('https://evil.example.com');
 

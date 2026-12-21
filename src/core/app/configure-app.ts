@@ -43,7 +43,13 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
     origin: parseCorsOrigins(configService.get('CORS_ORIGINS')),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
-    allowedHeaders: ['content-type', CSRF_HEADER, REQUEST_ID_HEADER],
+    allowedHeaders: [
+      'content-type',
+      CSRF_HEADER,
+      REQUEST_ID_HEADER,
+      'idempotency-key',
+      'deletion-receipt',
+    ],
     // Lets browser code read the id to report it with a bug.
     exposedHeaders: [REQUEST_ID_HEADER],
     preflightContinue: false,

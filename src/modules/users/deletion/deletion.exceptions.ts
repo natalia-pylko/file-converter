@@ -80,7 +80,7 @@ export class DeletionNotReadyException extends ServiceUnavailableException {
   }
 }
 
-/** 503: the acceptance failed, the outcome may be unknown; a retry with the same key is safe. */
+/** 503: an unexpected failure. After DELETE the outcome may be unknown; a retry with the same key is safe. */
 export class DeletionUnavailableException extends ServiceUnavailableException {
   constructor(cause?: unknown) {
     super('Service temporarily unavailable', { cause, description: 'Service Unavailable' });

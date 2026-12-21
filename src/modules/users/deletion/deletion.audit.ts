@@ -8,6 +8,7 @@ import type { DeletionAcceptResult, DeletionRejection } from './deletion.types';
 
 const OPERATION = 'admin_deletion';
 const JOB_OPERATION = 'deletion_job';
+const STATUS_OPERATION = 'deletion_status';
 
 /** Course 3.1.6: no user id, job id or email — the operation and the result only. */
 @Injectable()
@@ -44,6 +45,18 @@ export class DeletionAudit {
         message: 'User deletion failed, the outcome may be unknown',
         event: 'users_deletion_failed',
         operation: OPERATION,
+        result: 'failed',
+      },
+      error,
+    );
+  }
+
+  statusFailed(error: unknown): void {
+    this.logError(
+      {
+        message: 'User deletion status lookup failed',
+        event: 'users_deletion_status_failed',
+        operation: STATUS_OPERATION,
         result: 'failed',
       },
       error,

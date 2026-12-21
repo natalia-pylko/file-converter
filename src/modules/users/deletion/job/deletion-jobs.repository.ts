@@ -25,6 +25,14 @@ export class DeletionJobsRepository {
     return this.jobs.findOneBy({ id });
   }
 
+  findByUserId(userId: string): Promise<DeletionJob | null> {
+    return this.jobs.findOneBy({ userId });
+  }
+
+  findByIdAndUserId(id: string, userId: string): Promise<DeletionJob | null> {
+    return this.jobs.findOneBy({ id, userId });
+  }
+
   findByUserIdWithLock(userId: string): Promise<DeletionJob | null> {
     return this.jobs.findOne({ where: { userId }, lock: WITH_ROW_LOCK });
   }

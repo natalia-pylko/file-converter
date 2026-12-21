@@ -25,6 +25,8 @@ export interface Config {
   THROTTLE_LOGIN_LIMIT: number;
   THROTTLE_REFRESH_TTL: number;
   THROTTLE_REFRESH_LIMIT: number;
+  THROTTLE_DELETION_STATUS_TTL: number;
+  THROTTLE_DELETION_STATUS_LIMIT: number;
 
   // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY: string;

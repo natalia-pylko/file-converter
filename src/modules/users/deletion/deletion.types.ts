@@ -9,6 +9,15 @@ export type DeletionAcceptResult = 'accepted' | 'already_accepted' | 'requeued';
 
 export type DeletionRejection = 'key_conflict' | 'not_found' | 'last_manager';
 
+/** What the status endpoint tells about a job: never attempts, error codes, tombstone or lease. */
+export interface DeletionStatusView {
+  jobId: string;
+  status: DeletionJobStatus;
+  createdAt: Date;
+  updatedAt: Date;
+  finishedAt: Date | null;
+}
+
 /** A job the worker holds: `leaseUntil` proves it still owns it. */
 export interface ClaimedDeletionJob {
   id: string;

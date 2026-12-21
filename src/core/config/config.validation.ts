@@ -66,6 +66,8 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_LOGIN_LIMIT: Joi.number().optional().default(30),
   THROTTLE_REFRESH_TTL: Joi.number().optional().default(60000),
   THROTTLE_REFRESH_LIMIT: Joi.number().optional().default(30),
+  THROTTLE_DELETION_STATUS_TTL: Joi.number().optional().default(60000),
+  THROTTLE_DELETION_STATUS_LIMIT: Joi.number().optional().default(60),
 
   // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
