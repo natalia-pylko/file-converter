@@ -103,6 +103,31 @@ describe('DeletionWorker', () => {
     expect(events()).toContain('users_deletion_job_succeeded');
   });
 
+  it('logs a claim with the attempt number and no ids, before the job runs', async () => {
+    queue(claimed(3));
+
+    await workerWith([]).runDue(NOW);
+
+    expect(logged[0]).toEqual([
+      {
+        message: 'User deletion job claimed (attempt 3)',
+        event: 'users_deletion_job_claimed',
+        operation: 'deletion_job',
+        result: 'claimed',
+        attempt: 3,
+      },
+    ]);
+    expect(events().match(/users_deletion_job_claimed/g)).toHaveLength(1);
+    expect(events()).not.toContain(USER_ID);
+    expect(events()).not.toContain(JOB_ID);
+  });
+
+  it('nothing to claim: no claim is logged', async () => {
+    await workerWith([]).runDue(NOW);
+
+    expect(events()).not.toContain('users_deletion_job_claimed');
+  });
+
   it('closes exhausted jobs before claiming', async () => {
     jobs.failExhausted.mockResolvedValue(1);
 

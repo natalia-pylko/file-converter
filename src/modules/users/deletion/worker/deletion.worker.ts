@@ -82,6 +82,7 @@ export class DeletionWorker implements OnApplicationBootstrap, BeforeApplication
       const job = await this.jobs.claimNext(at, new Date(at.getTime() + this.settings.leaseMs));
       if (!job) break;
       taken += 1;
+      this.audit.jobClaimed(job.attempts);
       await this.process(job, clock);
     }
     return taken;

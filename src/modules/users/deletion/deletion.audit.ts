@@ -72,6 +72,16 @@ export class DeletionAudit {
     });
   }
 
+  jobClaimed(attempt: number): void {
+    this.logger.log({
+      message: `User deletion job claimed (attempt ${attempt})`,
+      event: 'users_deletion_job_claimed',
+      operation: JOB_OPERATION,
+      result: 'claimed',
+      attempt,
+    });
+  }
+
   jobSucceeded(result: 'done' | 'already_done'): void {
     this.logger.log({
       message: `User deletion job ${result}`,
