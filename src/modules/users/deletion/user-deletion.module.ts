@@ -16,6 +16,8 @@ import { UserAnonymizer } from './user-anonymizer';
 import { UserDeletionAccess } from './user-deletion.access';
 import { UserDeletionController } from './user-deletion.controller';
 import { UserDeletionService } from './user-deletion.service';
+import { DeletionWorkerSettings } from './worker/deletion-worker.settings';
+import { DeletionWorker } from './worker/deletion.worker';
 
 /** Deletion touches data of every module: roles (RBAC), attempts (auth, email change). */
 @Module({
@@ -35,6 +37,8 @@ import { UserDeletionService } from './user-deletion.service';
     UserPermissionCheck,
     DeletionJobsRepository,
     DeletionAudit,
+    DeletionWorkerSettings,
+    DeletionWorker,
   ],
 })
 export class UserDeletionModule implements OnModuleInit {

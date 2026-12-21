@@ -7,6 +7,7 @@ import { errorCodeOf } from '@/core/logging/error-code';
 import type { DeletionAcceptResult, DeletionRejection } from './deletion.types';
 
 const OPERATION = 'admin_deletion';
+const JOB_OPERATION = 'deletion_job';
 
 /** Course 3.1.6: no user id, job id or email — the operation and the result only. */
 @Injectable()
@@ -36,19 +37,17 @@ export class DeletionAudit {
     });
   }
 
-  /** No message: a driver message may hold SQL values. A lost COMMIT leaves the outcome unknown. */
+  /** A lost COMMIT leaves the outcome unknown. */
   failed(error: unknown): void {
-    const event = {
-      message: 'User deletion failed, the outcome may be unknown',
-      event: 'users_deletion_failed',
-      operation: OPERATION,
-      result: 'failed',
-      category: isDatabaseUnavailable(error, this.db) ? 'database_unavailable' : 'unexpected',
-      errorName: error instanceof Error ? error.constructor.name : typeof error,
-      errorCode: errorCodeOf(error),
-    };
-    const stack = stackFramesOf(error);
-    this.logger.error(event, ...(stack ? [stack] : []));
+    this.logError(
+      {
+        message: 'User deletion failed, the outcome may be unknown',
+        event: 'users_deletion_failed',
+        operation: OPERATION,
+        result: 'failed',
+      },
+      error,
+    );
   }
 
   notReady(): void {
@@ -60,6 +59,120 @@ export class DeletionAudit {
     });
   }
 
+  jobSucceeded(result: 'done' | 'already_done'): void {
+    this.logger.log({
+      message: `User deletion job ${result}`,
+      event: 'users_deletion_job_succeeded',
+      operation: JOB_OPERATION,
+      result,
+    });
+  }
+
+  jobRetryScheduled(errorCode: string, attempt: number): void {
+    this.logger.warn({
+      message: `User deletion job failed, retry scheduled (attempt ${attempt})`,
+      event: 'users_deletion_job_retry',
+      operation: JOB_OPERATION,
+      result: 'retry',
+      errorCode,
+      attempt,
+    });
+  }
+
+  jobFailed(errorCode: string, attempt: number): void {
+    this.logger.error({
+      message: `User deletion job failed for good on attempt ${attempt}`,
+      event: 'users_deletion_job_failed',
+      operation: JOB_OPERATION,
+      result: 'failed',
+      errorCode,
+      attempt,
+    });
+  }
+
+  jobsExhausted(count: number): void {
+    this.logger.error({
+      message: `User deletion jobs failed: lease expired on the last attempt (${count})`,
+      event: 'users_deletion_job_exhausted',
+      operation: JOB_OPERATION,
+      result: 'failed',
+      count,
+    });
+  }
+
+  jobLeaseLost(): void {
+    this.logger.warn({
+      message: 'User deletion job is no longer owned by this worker',
+      event: 'users_deletion_job_lease_lost',
+      operation: JOB_OPERATION,
+      result: 'lease_lost',
+    });
+  }
+
+  jobError(error: unknown): void {
+    this.logError(
+      {
+        message: 'User deletion job attempt threw',
+        event: 'users_deletion_job_error',
+        operation: JOB_OPERATION,
+        result: 'error',
+      },
+      error,
+    );
+  }
+
+  /** The job stays running: it is taken again when the lease expires. */
+  jobStatusNotSaved(error: unknown): void {
+    this.logError(
+      {
+        message: 'User deletion job status not saved',
+        event: 'users_deletion_job_status_not_saved',
+        operation: JOB_OPERATION,
+        result: 'error',
+      },
+      error,
+    );
+  }
+
+  tickFailed(error: unknown): void {
+    this.logError(
+      {
+        message: 'User deletion tick failed',
+        event: 'users_deletion_tick_failed',
+        operation: JOB_OPERATION,
+        result: 'error',
+      },
+      error,
+    );
+  }
+
+  workerNotReady(): void {
+    this.logger.error({
+      message: 'User deletion worker is idle: not all user data has an eraser',
+      event: 'users_deletion_worker_not_ready',
+      operation: JOB_OPERATION,
+      result: 'not_ready',
+    });
+  }
+
+  tickHung(): void {
+    this.logger.error({
+      message: 'User deletion tick runs longer than the lease, later ticks are skipped',
+      event: 'users_deletion_tick_hung',
+      operation: JOB_OPERATION,
+      result: 'hung',
+    });
+  }
+
+  shutdownTimedOut(): void {
+    this.logger.warn({
+      message: 'Shutdown does not wait for the deletion tick any longer',
+      event: 'users_deletion_shutdown_timeout',
+      operation: JOB_OPERATION,
+      result: 'timeout',
+    });
+  }
+
   inconsistent(): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',
@@ -67,6 +180,18 @@ export class DeletionAudit {
       operation: OPERATION,
       result: 'inconsistent',
     });
+  }
+
+  /** No message: a driver message may hold SQL values. */
+  private logError(fields: Record<string, string>, error: unknown): void {
+    const event = {
+      ...fields,
+      category: isDatabaseUnavailable(error, this.db) ? 'database_unavailable' : 'unexpected',
+      errorName: error instanceof Error ? error.constructor.name : typeof error,
+      errorCode: errorCodeOf(error),
+    };
+    const stack = stackFramesOf(error);
+    this.logger.error(event, ...(stack ? [stack] : []));
   }
 }
 

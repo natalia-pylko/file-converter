@@ -32,6 +32,9 @@ process.env.REDIS_URL = 'redis://localhost:6380/1';
 process.env.THROTTLE_GLOBAL_LIMIT = '60';
 // No timers in e2e: cleanup tests call the worker by hand with their own clock.
 process.env.STORAGE_CLEANUP_ENABLED = 'false';
+process.env.DELETION_WORKER_ENABLED = 'false';
+process.env.DELETION_WORKER_INTERVAL_MS = '10000';
+process.env.DELETION_WORKER_LEASE_SECONDS = '300';
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
