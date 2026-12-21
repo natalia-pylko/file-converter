@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+import { UserStatus } from '@/modules/users/user-status.enum';
+
 // Raw SQL on purpose: the admin API comes in 05b. Every change bumps the version, as the course requires.
 
 const RBAC_TABLES = [
@@ -129,7 +131,7 @@ export async function unassignRole(
 export async function insertUser(
   app: INestApplication,
   email: string,
-  status: 'active' | 'pending',
+  status: `${UserStatus}`,
 ): Promise<string> {
   return upsertId(
     app,

@@ -28,6 +28,19 @@ export class RbacUserNotFoundException extends NotFoundException {
   }
 }
 
+export class RbacUserBeingDeletedException extends ConflictException {
+  constructor() {
+    super(
+      codedErrorBody(
+        409,
+        'Conflict',
+        'The user is being deleted or is already deleted',
+        'rbac_user_deleted',
+      ),
+    );
+  }
+}
+
 export class RbacNameTakenException extends ConflictException {
   constructor() {
     super(codedErrorBody(409, 'Conflict', 'The name is already taken', 'rbac_name_taken'));

@@ -1,6 +1,8 @@
+import { DataSource } from 'typeorm';
+
 import { AuthorizationPolicy } from '@/core/access/authorization-policy';
 
-import { insertUser } from '../rbac-test-kit';
+import { insertUser, roleNamesOf } from '../rbac-test-kit';
 import { AdminKit, startAdminApp } from './rbac-admin-test-kit';
 
 const MISSING = '0b6f3a52-6a0e-4a43-9d36-2a3c8f1d7e11';
@@ -85,6 +87,46 @@ describe('Admin RBAC user roles (e2e)', () => {
     const res = await kit.asAdmin('PUT', url(pendingId), { roleIds: [userRoleId] });
 
     expect(res.json()).toEqual({ userId: pendingId, roleIds: [userRoleId] });
+    expect(await kit.version()).toBe(before + 1);
+  });
+
+  it.each(['deleting', 'deleted'] as const)(
+    'a %s user gets no roles, also with [] → 409 rbac_user_deleted, version unchanged',
+    async (status) => {
+      const id = await insertUser(kit.app, `rbac-${status}@example.com`, status);
+      const before = await kit.version();
+
+      for (const roleIds of [[userRoleId], []]) {
+        const res = await kit.asAdmin('PUT', url(id), { roleIds });
+        expect(res.json()).toMatchObject({ statusCode: 409, code: 'rbac_user_deleted' });
+      }
+
+      expect(await kit.version()).toBe(before);
+      const read = await kit.asAdmin('GET', url(id));
+      expect(read.statusCode).toBe(200);
+      expect(read.json()).toEqual({ userId: id, roleIds: [] });
+    },
+  );
+
+  it('a rejected [] keeps the roles a deleting user already has', async () => {
+    const id = await insertUser(kit.app, 'rbac-linked@example.com', 'deleting');
+    await kit.app
+      .get(DataSource)
+      .query(`INSERT INTO "user_roles" ("user_id", "role_id") VALUES ($1, $2)`, [id, userRoleId]);
+
+    const res = await kit.asAdmin('PUT', url(id), { roleIds: [] });
+
+    expect(res.statusCode).toBe(409);
+    expect(await roleNamesOf(kit.app, id)).toEqual(['user']);
+  });
+
+  it('a blocked user may be given roles', async () => {
+    const id = await insertUser(kit.app, 'rbac-blocked@example.com', 'blocked');
+    const before = await kit.version();
+
+    const res = await kit.asAdmin('PUT', url(id), { roleIds: [userRoleId] });
+
+    expect(res.statusCode).toBe(200);
     expect(await kit.version()).toBe(before + 1);
   });
 
