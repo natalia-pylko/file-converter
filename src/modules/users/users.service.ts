@@ -22,7 +22,7 @@ const PROFILE_COLUMNS = {
   updatedAt: true,
 } as const;
 
-export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
+export type CreateUserData = Pick<User, 'email' | 'status'> & { passwordHash: string };
 
 /** The only place that writes to the `users` table. */
 @Injectable()

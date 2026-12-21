@@ -49,6 +49,13 @@ describe('PasswordService.verifyOrDummy', () => {
     expect(verify).toHaveBeenCalledWith(expect.stringMatching(/^\$argon2id\$/), 'Secret123');
   });
 
+  it('a null hash (anonymized user) is checked like a missing one', async () => {
+    const verify = jest.spyOn(service, 'verify');
+
+    await expect(service.verifyOrDummy(null, 'Secret123')).resolves.toBe(false);
+    expect(verify).toHaveBeenCalledWith(expect.stringMatching(/^\$argon2id\$/), 'Secret123');
+  });
+
   it('refuses to skip the dummy check if the hash was not prepared', async () => {
     await expect(new PasswordService().verifyOrDummy(undefined, 'x')).rejects.toThrow(
       'not initialized',

@@ -1,10 +1,24 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
+import { DeletionJobStatus } from '@/modules/users/deletion/job/deletion-job-status.enum';
+import {
+  DELETION_JOBS_ATTEMPTS_CHECK,
+  DELETION_JOBS_FINISHED_CHECK,
+  DELETION_JOBS_ID_CHECK,
+  DELETION_JOBS_LEASE_CHECK,
+  DELETION_JOBS_TOMBSTONE_EMAIL_UNIQUE,
+  DELETION_JOBS_USER_ID_FK,
+  DELETION_JOBS_USER_ID_UNIQUE,
+} from '@/modules/users/deletion/job/deletion-job.entity';
 import { EMAIL_CHANGE_CHALLENGES_OPEN_UNIQUE } from '@/modules/users/email-change/challenge/email-change-challenge.entity';
 import { EmailChangeConsumedReason } from '@/modules/users/email-change/challenge/email-change-consumed-reason.enum';
 import { UserStatus } from '@/modules/users/user-status.enum';
-import { USERS_DISPLAY_NAME_CHECK, USERS_PHOTO_KEY_UNIQUE } from '@/modules/users/user.entity';
+import {
+  USERS_DELETED_ANONYMIZED_CHECK,
+  USERS_DISPLAY_NAME_CHECK,
+  USERS_PHOTO_KEY_UNIQUE,
+} from '@/modules/users/user.entity';
 
 import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
@@ -48,7 +62,8 @@ describe('users table: profile columns and statuses (e2e)', () => {
   });
 
   it.each(Object.values(UserStatus))('accepts status %s', async (status) => {
-    await insert(`${status}@example.com`, { status });
+    const anonymized = status === UserStatus.Deleted ? { password_hash: null } : {};
+    await insert(`${status}@example.com`, { status, ...anonymized });
     const [row] = await db.query<{ status: string }[]>(
       'SELECT status FROM users WHERE email = $1',
       [`${status}@example.com`],
@@ -91,6 +106,177 @@ describe('users table: profile columns and statuses (e2e)', () => {
     await expect(insert('d@example.com', { photo_key: 'k1' })).rejects.toMatchObject({
       driverError: { code: '23505', constraint: USERS_PHOTO_KEY_UNIQUE },
     });
+  });
+
+  const anonymizedCheck = {
+    driverError: { code: '23514', constraint: USERS_DELETED_ANONYMIZED_CHECK },
+  };
+
+  it('a user that is not deleted must have a password hash', async () => {
+    await expect(insert('a@example.com', { password_hash: null })).rejects.toMatchObject(
+      anonymizedCheck,
+    );
+  });
+
+  it.each([
+    ['a password hash', { password_hash: 'x' }],
+    ['a display_name', { password_hash: null, display_name: 'Ana' }],
+    ['a photo_key', { password_hash: null, photo_key: 'k1' }],
+  ])('a deleted user cannot keep %s', async (_label, columns) => {
+    await expect(insert('a@example.com', { status: 'deleted', ...columns })).rejects.toMatchObject(
+      anonymizedCheck,
+    );
+  });
+
+  it('accepts a fully anonymized deleted row', async () => {
+    await insert('a@example.com', {
+      status: 'deleted',
+      password_hash: null,
+      display_name: null,
+      photo_key: null,
+    });
+    const rows = await db.query<unknown[]>('SELECT status, password_hash FROM users');
+    expect(rows).toEqual([{ status: 'deleted', password_hash: null }]);
+  });
+});
+
+describe('deletion_jobs table (e2e)', () => {
+  let app: NestFastifyApplication;
+  let db: DataSource;
+  let userId: string;
+  let otherUserId: string;
+
+  const jobId = 'a'.repeat(32);
+  const later = new Date('2026-12-21T10:00:00Z');
+
+  const insertJob = (columns: Record<string, unknown> = {}) => {
+    const all = {
+      id: jobId,
+      user_id: userId,
+      tombstone_email: 'gone@example.com',
+      ...columns,
+    };
+    const keys = Object.keys(all);
+    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
+    return db.query(
+      `INSERT INTO deletion_jobs (${keys.join(', ')}) VALUES (${placeholders})`,
+      Object.values(all),
+    );
+  };
+  const insertUser = async (email: string): Promise<string> => {
+    const [row] = await db.query<{ id: string }[]>(
+      `INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`,
+      [email],
+    );
+    return row.id;
+  };
+  const violation = (code: string, constraint: string) => ({
+    driverError: { code, constraint },
+  });
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    db = app.get(DataSource);
+  });
+
+  beforeEach(async () => {
+    await truncateTables(app, 'deletion_jobs', 'users');
+    userId = await insertUser('a@example.com');
+    otherUserId = await insertUser('b@example.com');
+  });
+
+  afterAll(async () => {
+    await truncateTables(app, 'deletion_jobs', 'users');
+    await app.close();
+  });
+
+  it('a new job is queued with no attempts', async () => {
+    await insertJob();
+    const rows = await db.query<unknown[]>('SELECT status, attempts FROM deletion_jobs');
+    expect(rows).toEqual([{ status: DeletionJobStatus.Queued, attempts: 0 }]);
+  });
+
+  it('accepts every planned transition of a job', async () => {
+    await insertJob();
+    const move = (set: string, params: unknown[] = []) =>
+      db.query(`UPDATE deletion_jobs SET ${set} WHERE id = $1`, [jobId, ...params]);
+    const claim = () =>
+      move(`status = 'running', lease_until = $2, next_attempt_at = NULL`, [later]);
+    const requeue = () =>
+      move(`status = 'queued', lease_until = NULL, next_attempt_at = $2`, [later]);
+
+    await claim();
+    await requeue();
+    await claim();
+    await move(`status = 'failed', lease_until = NULL`);
+    await requeue();
+    await claim();
+    await move(
+      `status = 'succeeded', lease_until = NULL, next_attempt_at = NULL, finished_at = $2`,
+      [later],
+    );
+
+    const rows = await db.query<unknown[]>(
+      'SELECT status, lease_until, next_attempt_at, finished_at FROM deletion_jobs',
+    );
+    expect(rows).toEqual([
+      { status: 'succeeded', lease_until: null, next_attempt_at: null, finished_at: later },
+    ]);
+  });
+
+  it('allows one job per user', async () => {
+    await insertJob();
+    await expect(
+      insertJob({ id: 'b'.repeat(32), tombstone_email: 'other@example.com' }),
+    ).rejects.toMatchObject(violation('23505', DELETION_JOBS_USER_ID_UNIQUE));
+  });
+
+  it('does not reuse a tombstone email', async () => {
+    await insertJob();
+    await expect(insertJob({ id: 'b'.repeat(32), user_id: otherUserId })).rejects.toMatchObject(
+      violation('23505', DELETION_JOBS_TOMBSTONE_EMAIL_UNIQUE),
+    );
+  });
+
+  it.each([
+    ['upper case', 'A'.repeat(32)],
+    ['31 characters', 'a'.repeat(31)],
+  ])('rejects an id with %s', async (_label, id) => {
+    await expect(insertJob({ id })).rejects.toMatchObject(
+      violation('23514', DELETION_JOBS_ID_CHECK),
+    );
+  });
+
+  it('rejects negative attempts', async () => {
+    await expect(insertJob({ attempts: -1 })).rejects.toMatchObject(
+      violation('23514', DELETION_JOBS_ATTEMPTS_CHECK),
+    );
+  });
+
+  it.each([
+    ['running without a lease', { status: 'running' }],
+    ['queued with a lease', { status: 'queued', lease_until: later }],
+  ])('rejects %s', async (_label, columns) => {
+    await expect(insertJob(columns)).rejects.toMatchObject(
+      violation('23514', DELETION_JOBS_LEASE_CHECK),
+    );
+  });
+
+  it.each([
+    ['succeeded without finished_at', { status: 'succeeded' }],
+    ['failed with finished_at', { status: 'failed', finished_at: later }],
+  ])('rejects %s', async (_label, columns) => {
+    await expect(insertJob(columns)).rejects.toMatchObject(
+      violation('23514', DELETION_JOBS_FINISHED_CHECK),
+    );
+  });
+
+  // 23001 restrict_violation, not 23503: PostgreSQL 18 reports RESTRICT separately.
+  it('a user with a job cannot be deleted (ON DELETE RESTRICT)', async () => {
+    await insertJob();
+    await expect(db.query('DELETE FROM users WHERE id = $1', [userId])).rejects.toMatchObject(
+      violation('23001', DELETION_JOBS_USER_ID_FK),
+    );
   });
 });
 

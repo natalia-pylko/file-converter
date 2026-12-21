@@ -17,11 +17,17 @@ export const USERS_EMAIL_UNIQUE = 'uq_users_email';
 export const USERS_DISPLAY_NAME_CHECK = 'ck_users_display_name_length';
 /** NULLs never conflict: many users without a photo. */
 export const USERS_PHOTO_KEY_UNIQUE = 'uq_users_photo_key';
+export const USERS_DELETED_ANONYMIZED_CHECK = 'ck_users_deleted_anonymized';
 
 @Entity('users')
 @Unique(USERS_EMAIL_UNIQUE, ['email'])
 @Unique(USERS_PHOTO_KEY_UNIQUE, ['photoKey'])
 @Check(USERS_DISPLAY_NAME_CHECK, 'char_length("display_name") BETWEEN 1 AND 80')
+// ::text: migrations share one transaction, where a new enum value may not be usable yet.
+@Check(
+  USERS_DELETED_ANONYMIZED_CHECK,
+  `("password_hash" IS NULL) = ("status"::text = 'deleted') AND ("status"::text <> 'deleted' OR ("display_name" IS NULL AND "photo_key" IS NULL))`,
+)
 export class User {
   @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'pk_users' })
   id: string;
@@ -30,9 +36,9 @@ export class User {
   @Column({ type: 'varchar', length: 254 })
   email: string;
 
-  /** Argon2id hash string (algorithm, params and salt are inside). Never selected by default. */
-  @Column({ name: 'password_hash', type: 'varchar', length: 255, select: false })
-  passwordHash: string;
+  /** Argon2id hash string (algorithm, params and salt are inside). Never selected by default; null only once anonymized. */
+  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true, select: false })
+  passwordHash: string | null;
 
   @Column({
     type: 'enum',

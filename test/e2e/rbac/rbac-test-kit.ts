@@ -127,7 +127,7 @@ export async function unassignRole(
   await bumpVersion(app);
 }
 
-/** Inserts a user straight into the table; the password hash is a placeholder (no login). */
+/** Inserts a user straight into the table; the password hash is a placeholder (no login), none if deleted. */
 export async function insertUser(
   app: INestApplication,
   email: string,
@@ -135,8 +135,8 @@ export async function insertUser(
 ): Promise<string> {
   return upsertId(
     app,
-    `INSERT INTO "users" ("email", "password_hash", "status") VALUES ($1, 'not-a-hash', $2) RETURNING "id"`,
-    [email, status],
+    `INSERT INTO "users" ("email", "password_hash", "status") VALUES ($1, $3, $2) RETURNING "id"`,
+    [email, status, status === 'deleted' ? null : 'not-a-hash'],
   );
 }
 
