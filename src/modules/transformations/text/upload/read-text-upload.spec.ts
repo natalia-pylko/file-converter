@@ -222,6 +222,7 @@ describe('readTextUpload', () => {
     ['a field from Object.prototype', [file(), target(), field('__proto__', 'x')]],
     ['many fields', [file(), target(), ...Array.from({ length: 50 }, () => field('n', 'x'))]],
     ['a very long value', [file(), target(), field('save', 'true'.repeat(1000))]],
+    ['a targetFormat over the field limit', [file(), target('j'.repeat(1000))]],
     ['a JSON field', [file(), { ...target('"json"'), type: 'application/json' }, target()]],
   ])('400 for %s', async (_case, parts) => {
     expect(await send(formBody(parts))).toEqual(rejected(400, 'convert_invalid_request'));
