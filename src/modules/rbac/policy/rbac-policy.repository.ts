@@ -24,7 +24,8 @@ import {
   ROLE_USER_DESCRIPTION,
   USER_ROLE_ACTIONS,
 } from '../rbac.constants';
-import type { ModulePermission, PolicyRows } from '../rbac.types';
+import type { ModulePermission } from '../module-permission.types';
+import type { PolicyRows } from '../rbac.types';
 
 @Injectable()
 export class RbacPolicyRepository {

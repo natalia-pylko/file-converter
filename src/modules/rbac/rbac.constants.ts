@@ -1,4 +1,4 @@
-import type { ModulePermission } from './rbac.types';
+import type { ModulePermission } from './module-permission.types';
 
 export const POLICY_STATE_ID = 1;
 
