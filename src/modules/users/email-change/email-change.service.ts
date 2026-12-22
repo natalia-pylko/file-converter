@@ -15,27 +15,28 @@ import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { LoginChallengeRevoker } from '@/modules/auth/login/confirmation/challenge/login-challenge.revoker';
 
+import { ChallengeNotSentException } from '../common/challenge/challenge-not-sent.exception';
+import { ChallengeAcceptedDto } from '../common/challenge/dto/challenge-accepted.dto';
+import type { ConfirmChallengeBody } from '../common/challenge/dto/confirm-challenge-body';
+import { LetterLimiter } from '../common/challenge/letter-limiter';
 import { projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UsersSettings } from '../common/users-settings';
+import { DeletionChallengeRevoker } from '../deletion/challenge/deletion-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
-import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
 import { consumedRejection, rejectionOf } from './challenge/email-change-challenge.policy';
 import { EmailChangeChallengesRepository } from './challenge/email-change-challenges.repository';
-import type { ConfirmEmailChangeBody } from './dto/confirm-email-change-body';
-import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
+import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
 import { emailChangeConfirmationEmail } from './email-change-mail';
-import { EmailChangeMailLimiter } from './email-change-mail.limiter';
 import { EmailChangeSecretService } from './email-change-secret.service';
 import { EmailChangeSettings } from './email-change-settings';
 import { EmailChangeAudit } from './email-change.audit';
 import {
   EmailChangeClosedException,
   EmailChangeMailLimitException,
-  EmailChangeNotSentException,
   SameEmailException,
 } from './email-change.exceptions';
 import type {
@@ -82,15 +83,16 @@ export class EmailChangeService {
     private readonly users: UsersService,
     private readonly secrets: EmailChangeSecretService,
     private readonly settings: EmailChangeSettings,
-    private readonly mailLimiter: EmailChangeMailLimiter,
+    private readonly mailLimiter: LetterLimiter,
     private readonly mail: MailService,
     private readonly audit: EmailChangeAudit,
     private readonly usersSettings: UsersSettings,
     private readonly loginChallenges: LoginChallengeRevoker,
+    private readonly deletionChallenges: DeletionChallengeRevoker,
   ) {}
 
   /** `newEmail` is already normalized by the DTO. The caller checked that userId is the actor. */
-  async start(userId: string, newEmail: string): Promise<EmailChangeAcceptedDto> {
+  async start(userId: string, newEmail: string): Promise<ChallengeAcceptedDto> {
     const method = this.settings.method;
     const secret = generateSecret(method);
     const challenge = await this.replaceOpenChallenge(
@@ -103,7 +105,7 @@ export class EmailChangeService {
 
     // After COMMIT: a rollback cannot recall a letter that already went out.
     await this.sendLetter(challenge, secret);
-    return EmailChangeAcceptedDto.of(challenge);
+    return ChallengeAcceptedDto.of(challenge);
   }
 
   @Transactional()
@@ -143,7 +145,7 @@ export class EmailChangeService {
   }
 
   /** Same challenge, same method and address, new secret (course 1.3.2 resend). */
-  async resend(userId: string, challengeId: string): Promise<EmailChangeAcceptedDto> {
+  async resend(userId: string, challengeId: string): Promise<ChallengeAcceptedDto> {
     const outcome = await this.resendInTransaction(userId, challengeId);
     if (outcome.kind !== 'resent') {
       throw this.refused(outcome);
@@ -153,7 +155,7 @@ export class EmailChangeService {
 
     // After COMMIT, as in start: the new hash stays even if SMTP fails, the pause is not reset.
     await this.sendLetter(challenge, secret);
-    return EmailChangeAcceptedDto.of(challenge);
+    return ChallengeAcceptedDto.of(challenge);
   }
 
   @Transactional()
@@ -187,7 +189,7 @@ export class EmailChangeService {
   }
 
   /** Code or link with the same session (course 1.3.3): the email changes in this transaction. */
-  async confirm(userId: string, body: ConfirmEmailChangeBody): Promise<SafeProfileDto> {
+  async confirm(userId: string, body: ConfirmChallengeBody): Promise<SafeProfileDto> {
     const outcome = await this.confirmInTransaction(userId, inputOf(body));
     if (outcome.kind !== 'confirmed') {
       throw this.refused(outcome);
@@ -225,8 +227,9 @@ export class EmailChangeService {
       return { kind: 'conflict', reason: 'email_conflict', fields };
     }
     await this.challenges.consume(challenge.id, EmailChangeConsumedReason.Confirmed, now);
-    // A login code sent to the old address must not finish a login after the change.
+    // A login or deletion code sent to the old address must not work after the change.
     await this.loginChallenges.revokeForEmailChange(userId);
+    await this.deletionChallenges.revokeForEmailChange(userId);
     // Same transaction, row still locked: reads the new `updated_at` set by the database.
     const row = await this.users.findProfileByIdWithLock(userId);
     if (!row) {
@@ -306,14 +309,11 @@ export class EmailChangeService {
   }
 
   private async hitMailLimit(userId: string, open: EmailChangeChallenge | null): Promise<void> {
-    try {
-      await this.mailLimiter.hit(userId);
-    } catch (error) {
-      // Redis down is a 503 logged by the filter, not a refusal of this user.
-      if (error instanceof EmailChangeMailLimitException) {
-        this.audit.rejected('mail_limit', open ? fieldsOf(open) : { userId });
-      }
-      throw error;
+    // Redis down throws a 503 logged by the filter, not a refusal of this user.
+    const hit = await this.mailLimiter.hit('email-change', userId);
+    if (!hit.allowed) {
+      this.audit.rejected('mail_limit', open ? fieldsOf(open) : { userId });
+      throw new EmailChangeMailLimitException(hit.retryAfterSeconds);
     }
   }
 
@@ -330,7 +330,7 @@ export class EmailChangeService {
       await this.mail.send(letter);
     } catch (error) {
       this.audit.emailFailed(fieldsOf(challenge), errorCodeOf(error));
-      throw new EmailChangeNotSentException(
+      throw new ChallengeNotSentException(
         challenge,
         secondsUntilResend(challenge.lastSentAt, new Date()),
       );
@@ -342,7 +342,7 @@ function fieldsOf(challenge: EmailChangeChallenge): EmailChangeLogFields {
   return { userId: challenge.userId, challengeId: challenge.id, method: challenge.method };
 }
 
-function inputOf(body: ConfirmEmailChangeBody): ConfirmInput {
+function inputOf(body: ConfirmChallengeBody): ConfirmInput {
   if ('token' in body) {
     return { ...parseLinkToken(body.token), method: ConfirmationMethod.MagicLink };
   }

@@ -19,4 +19,9 @@ describe('Route access declarations (e2e)', () => {
   it('every route of the app has exactly one valid declaration', () => {
     expect(app.get(RouteAccessCheck).problems()).toEqual([]);
   });
+
+  // Add a route here only if its handler checks the header value itself and a test proves 401.
+  it('only the listed routes can be entered without a session by a replay header', () => {
+    expect(app.get(RouteAccessCheck).replayRoutes()).toEqual(['SelfDeletionController.confirm']);
+  });
 });

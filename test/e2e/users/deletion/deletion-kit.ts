@@ -51,3 +51,29 @@ export async function overlapped(
   }
   return results;
 }
+
+/**
+ * Runs `request` while a raw, uncommitted block holds the user row, then commits the block. Raw SQL:
+ * PATCH would close the user's codes itself.
+ */
+export async function duringRawBlock<T>(
+  app: NestFastifyApplication,
+  userId: string,
+  request: () => Promise<T>,
+): Promise<T> {
+  const holder = app.get(DataSource).createQueryRunner();
+  await holder.connect();
+  await holder.startTransaction();
+  let running: Promise<T>;
+  try {
+    await holder.query(`UPDATE users SET status = 'blocked' WHERE id = $1`, [userId]);
+    running = request();
+    running.catch(() => undefined);
+    await untilWaiting(app, 1);
+  } finally {
+    // Also after a failure: a held row would hang the request and the cleanup.
+    await holder.commitTransaction();
+    await holder.release();
+  }
+  return running;
+}

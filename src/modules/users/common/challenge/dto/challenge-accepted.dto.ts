@@ -6,8 +6,8 @@ import {
   RESEND_COOLDOWN_SECONDS,
 } from '@/core/email-challenge/email-challenge.policy';
 
-/** 202: the letter went to the new address. No code, token or email here (course 1.3.2). */
-export class EmailChangeAcceptedDto {
+/** 202: the letter went out. No code, token or email here. */
+export class ChallengeAcceptedDto {
   @ApiProperty({ enum: [true], example: true })
   confirmationRequired: true;
 
@@ -23,8 +23,8 @@ export class EmailChangeAcceptedDto {
   @ApiProperty({ example: RESEND_COOLDOWN_SECONDS })
   resendAfterSeconds: number;
 
-  static of(challenge: { id: string; method: ConfirmationMethod }): EmailChangeAcceptedDto {
-    const dto = new EmailChangeAcceptedDto();
+  static of(challenge: { id: string; method: ConfirmationMethod }): ChallengeAcceptedDto {
+    const dto = new ChallengeAcceptedDto();
     dto.confirmationRequired = true;
     dto.method = challenge.method;
     dto.challengeId = challenge.id;

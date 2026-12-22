@@ -18,6 +18,8 @@ const baseEnv = {
   LOGIN_CHALLENGE_HMAC_KEY: 'l'.repeat(32),
   LOGIN_CONFIRM_URL: 'http://localhost:5174/confirm-login',
   EMAIL_CHANGE_HMAC_KEY: 'e'.repeat(32),
+  DELETION_CHALLENGE_HMAC_KEY: 'd'.repeat(32),
+  DELETION_CONFIRM_URL: 'http://localhost:5174/confirm-deletion',
   EMAIL_CHANGE_CONFIRM_URL: 'http://localhost:5174/confirm-email-change',
   JWT_ISSUER: 'file-converter-api',
   JWT_AUDIENCE: 'file-converter-web',
@@ -63,6 +65,7 @@ describe('configValidationSchema', () => {
       LOGIN_EMAIL_CONFIRMATION_ENABLED: false,
       LOGIN_EMAIL_CONFIRMATION_METHOD: 'otp',
       EMAIL_CHANGE_METHOD: 'otp',
+      DELETION_CONFIRMATION_METHOD: 'otp',
       PUBLIC_API_BASE_URL: 'http://localhost:3007',
       USERS_PHOTO_DIR: './storage/photos',
       THROTTLE_USER_READ_TTL: 60000,
@@ -150,6 +153,8 @@ describe('configValidationSchema', () => {
     'JWT_AUDIENCE',
     'EMAIL_CHANGE_HMAC_KEY',
     'EMAIL_CHANGE_CONFIRM_URL',
+    'DELETION_CHALLENGE_HMAC_KEY',
+    'DELETION_CONFIRM_URL',
   ] as const)('rejects a missing required variable %s', (key) => {
     expect(errorFor(without(key))).toContain(key);
   });
@@ -170,6 +175,7 @@ describe('configValidationSchema', () => {
     'AUDIT_HMAC_KEY',
     'LOGIN_CHALLENGE_HMAC_KEY',
     'EMAIL_CHANGE_HMAC_KEY',
+    'DELETION_CHALLENGE_HMAC_KEY',
   ] as const)('rejects %s shorter than 32 bytes or empty', (key) => {
     expect(errorFor({ ...baseEnv, [key]: 'k'.repeat(31) })).toContain(
       `"${key}" must be at least 32 bytes`,
@@ -195,6 +201,13 @@ describe('configValidationSchema', () => {
     ['EMAIL_CHANGE_HMAC_KEY', 'COOKIE_SECRET'],
     ['EMAIL_CHANGE_HMAC_KEY', 'JWT_ACCESS_SECRET'],
     ['EMAIL_CHANGE_HMAC_KEY', 'AUDIT_HMAC_KEY'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'JWT_ACCESS_SECRET'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'JWT_REFRESH_SECRET'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'AUDIT_HMAC_KEY'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'CONFIRMATION_HMAC_SECRET'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'LOGIN_CHALLENGE_HMAC_KEY'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'EMAIL_CHANGE_HMAC_KEY'],
+    ['DELETION_CHALLENGE_HMAC_KEY', 'COOKIE_SECRET'],
   ] as const)('rejects %s equal to %s (one shared key is forbidden)', (key, other) => {
     expect(errorFor({ ...baseEnv, [key]: baseEnv[other] })).toContain(`"${key}" must differ from`);
   });
@@ -214,6 +227,9 @@ describe('configValidationSchema', () => {
       'REGISTRATION_CONFIRMATION_METHOD',
     );
     expect(errorFor({ ...baseEnv, EMAIL_CHANGE_METHOD: 'sms' })).toContain('EMAIL_CHANGE_METHOD');
+    expect(errorFor({ ...baseEnv, DELETION_CONFIRMATION_METHOD: 'sms' })).toContain(
+      'DELETION_CONFIRMATION_METHOD',
+    );
   });
 
   it.each([

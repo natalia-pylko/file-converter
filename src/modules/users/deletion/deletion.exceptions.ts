@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
 export class SelfConfirmationRequiredException extends ForbiddenException {
   constructor() {
@@ -42,6 +43,35 @@ export class IdempotencyKeyConflictException extends ConflictException {
         'The idempotency key is already used',
         'idempotency_key_conflict',
       ),
+    );
+  }
+}
+
+/** 409: no letter is needed, the account is already being deleted. */
+export class DeletionAlreadyStartedException extends ConflictException {
+  constructor() {
+    super(
+      codedErrorBody(
+        409,
+        'Conflict',
+        'The deletion has already started',
+        'deletion_already_started',
+      ),
+    );
+  }
+}
+
+/** 429: 5 letters per user per hour; `Retry-After` is set by HttpExceptionFilter. */
+export class DeletionMailLimitException extends RetryAfterException {
+  constructor(retryAfterSeconds: number) {
+    super(
+      codedErrorBody(
+        429,
+        'Too Many Requests',
+        'Too many deletion letters, try again later',
+        'too_many_deletion_letters',
+      ),
+      retryAfterSeconds,
     );
   }
 }

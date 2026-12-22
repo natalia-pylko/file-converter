@@ -5,6 +5,7 @@ import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-change-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import { UsersService } from '../users.service';
+import { DeletionChallengeRevoker } from './challenge/deletion-challenge.revoker';
 import { DeletionJobStatus } from './job/deletion-job-status.enum';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
 import { UserAnonymizer } from './user-anonymizer';
@@ -36,6 +37,7 @@ describe('UserAnonymizer', () => {
   const access = { lockPolicy: jest.fn(), removeLeftovers: jest.fn() };
   const accountChallenges = { deleteAll: jest.fn() };
   const emailChanges = { deleteAll: jest.fn() };
+  const deletionChallenges = { deleteAll: jest.fn() };
   const jobs = { findById: jest.fn(), findByIdWithLock: jest.fn(), markSucceeded: jest.fn() };
   const anonymizer = new UserAnonymizer(
     users as unknown as UsersService,
@@ -43,6 +45,7 @@ describe('UserAnonymizer', () => {
     access as unknown as UserAccessRevoker,
     accountChallenges as unknown as AccountChallenges,
     emailChanges as unknown as EmailChangeChallengeRevoker,
+    deletionChallenges as unknown as DeletionChallengeRevoker,
     jobs as unknown as DeletionJobsRepository,
   );
 
@@ -79,6 +82,7 @@ describe('UserAnonymizer', () => {
     access.removeLeftovers.mockImplementation(record('roles'));
     accountChallenges.deleteAll.mockImplementation(record('account-challenges'));
     emailChanges.deleteAll.mockImplementation(record('email-changes'));
+    deletionChallenges.deleteAll.mockImplementation(record('deletion-challenges'));
     users.anonymize.mockImplementation(record('anonymize'));
     jobs.markSucceeded.mockImplementation(record('succeeded'));
   });
@@ -96,6 +100,7 @@ describe('UserAnonymizer', () => {
       'lock:job',
       'account-challenges',
       'email-changes',
+      'deletion-challenges',
       'roles',
       'anonymize',
       'succeeded',

@@ -29,19 +29,22 @@ import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
 import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
 
+import { ChallengeNotSentException } from '../common/challenge/challenge-not-sent.exception';
+import { ChallengeAcceptedDto } from '../common/challenge/dto/challenge-accepted.dto';
+import { ChallengeNotSentResponseDto } from '../common/challenge/dto/challenge-not-sent-response.dto';
+import { ConfirmChallengeLinkDto } from '../common/challenge/dto/confirm-challenge-link.dto';
+import { ConfirmChallengeOtpDto } from '../common/challenge/dto/confirm-challenge-otp.dto';
+import {
+  CHALLENGE_ID_MESSAGE,
+  ResendChallengeDto,
+} from '../common/challenge/dto/resend-challenge.dto';
 import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
-import { ConfirmEmailChangeLinkDto } from './dto/confirm-email-change-link.dto';
-import { ConfirmEmailChangeOtpDto } from './dto/confirm-email-change-otp.dto';
 import { EmailTakenException } from '../users.exceptions';
-import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
-import { EmailChangeNotSentResponseDto } from './dto/email-change-not-sent-response.dto';
-import { CHALLENGE_ID_MESSAGE, ResendEmailChangeDto } from './dto/resend-email-change.dto';
 import { StartEmailChangeDto } from './dto/start-email-change.dto';
 import {
   EmailChangeClosedException,
   EmailChangeMailLimitException,
-  EmailChangeNotSentException,
   SameEmailException,
 } from './email-change.exceptions';
 
@@ -101,14 +104,14 @@ const LetterLimits = (
       },
     }),
     ApiServiceUnavailableResponse({
-      type: EmailChangeNotSentResponseDto,
+      type: ChallengeNotSentResponseDto,
       description:
         'The letter was not sent: the challenge is kept, resend after retryAfterSeconds. ' +
         'Or the rate-limit store is unavailable.',
       examples: {
         notSent: {
           summary: 'SMTP failed after the challenge was saved',
-          value: errorExample(new EmailChangeNotSentException(SAMPLE_CHALLENGE, 60)),
+          value: errorExample(new ChallengeNotSentException(SAMPLE_CHALLENGE, 60)),
         },
         limits: LIMITS_UNAVAILABLE_EXAMPLE,
       },
@@ -126,7 +129,7 @@ export const ApiStartEmailChangeDocs = (): MethodDecorator =>
     }),
     SelfOnly(),
     ApiBody({ type: StartEmailChangeDto }),
-    ApiAcceptedResponse({ type: EmailChangeAcceptedDto }),
+    ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
       description: 'Malformed userId or JSON; an unknown field (also `method`); invalid newEmail',
@@ -175,8 +178,8 @@ export const ApiResendEmailChangeDocs = (): MethodDecorator =>
         'secret stops working at once. 60 s pause and 5 letters/hour as for start.',
     }),
     SelfOnly(),
-    ApiBody({ type: ResendEmailChangeDto }),
-    ApiAcceptedResponse({ type: EmailChangeAcceptedDto }),
+    ApiBody({ type: ResendChallengeDto }),
+    ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
       description:
@@ -216,12 +219,12 @@ export const ApiConfirmEmailChangeDocs = (): MethodDecorator =>
         'the email and updatedAt change and the safe profile is returned.',
     }),
     SelfOnly(),
-    ApiExtraModels(ConfirmEmailChangeOtpDto, ConfirmEmailChangeLinkDto),
+    ApiExtraModels(ConfirmChallengeOtpDto, ConfirmChallengeLinkDto),
     ApiBody({
       schema: {
         oneOf: [
-          { $ref: getSchemaPath(ConfirmEmailChangeOtpDto) },
-          { $ref: getSchemaPath(ConfirmEmailChangeLinkDto) },
+          { $ref: getSchemaPath(ConfirmChallengeOtpDto) },
+          { $ref: getSchemaPath(ConfirmChallengeLinkDto) },
         ],
       },
     }),
