@@ -17,6 +17,7 @@ import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
+import { TextTransformationsModule } from '@/modules/transformations/text/text-transformations.module';
 import { TransformationsModule } from '@/modules/transformations/transformations.module';
 import { UsersModule } from '@/modules/users/users.module';
 import { UserDeletionModule } from '@/modules/users/deletion/user-deletion.module';
@@ -45,6 +46,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     EmailChangeModule,
     UserDeletionModule,
     TransformationsModule,
+    TextTransformationsModule,
     AuthModule,
     AuthorizationModule,
     RbacModule,
