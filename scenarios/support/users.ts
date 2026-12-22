@@ -30,7 +30,10 @@ export async function registerAndActivate(
     // confirmation is off: the user is active at once
     return { id: ((await registered.json()) as { id: string }).id, usedLetter: false };
   }
-  expect(registered.status(), 'register').toBe(202);
+  expect(
+    registered.status(),
+    'register (429: the per-IP register limit, THROTTLE_REGISTER_LIMIT, is 5 a minute: wait a minute or raise it in .env)',
+  ).toBe(202);
   const { method, attemptId } = (await registered.json()) as { method: string; attemptId: string };
 
   const letter = await waitForLetterText(user.email);

@@ -12,15 +12,11 @@ import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
 import { AuthorizationAudit } from './authorization-audit';
 import {
-  AuthorizationDecision,
-  AuthorizationPolicy,
-  PolicyUnavailableError,
-} from '../../core/access/authorization-policy';
-import {
   AuthorizationUnavailableException,
   PermissionDeniedException,
   ReceiptRequiredException,
 } from './authorization.exceptions';
+import { PermissionCheck } from './permission-check';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -39,7 +35,7 @@ export class AuthorizationGuard implements CanActivate {
     private readonly sessions: SessionService,
     private readonly cookies: AuthCookies,
     private readonly csrf: CsrfCheck,
-    private readonly policy: AuthorizationPolicy,
+    private readonly permissions: PermissionCheck,
     private readonly audit: AuthorizationAudit,
     config: ConfigService,
   ) {
@@ -84,7 +80,7 @@ export class AuthorizationGuard implements CanActivate {
     // After the identity: a cross-origin call without a session is 401, not 403.
     this.csrf.assert(request, actorUserId);
 
-    const { allowed, policyVersion } = await this.decide(
+    const { allowed, policyVersion } = await this.permissions.decide(
       actorUserId,
       operation,
       permission,
@@ -108,26 +104,6 @@ export class AuthorizationGuard implements CanActivate {
         this.audit.unavailable('users', operation);
       }
       throw error;
-    }
-  }
-
-  private async decide(
-    actorUserId: string,
-    operation: string,
-    permission: string,
-    action: string,
-  ): Promise<AuthorizationDecision> {
-    try {
-      return await this.policy.authorize(actorUserId, permission, action);
-    } catch (error) {
-      // Course 1.3.6: whatever the policy failure, the answer is 503 with a category, never allow.
-      if (error instanceof PolicyUnavailableError) {
-        this.audit.unavailable(error.dependency, operation, actorUserId);
-      } else {
-        const bug = error instanceof Error ? error : new Error(String(error));
-        this.audit.unavailable('policy', operation, actorUserId, bug);
-      }
-      throw new AuthorizationUnavailableException({ cause: error });
     }
   }
 }

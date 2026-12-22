@@ -142,6 +142,25 @@ export const configValidationSchema = Joi.object<Config>({
     .uri({ scheme: ['redis', 'rediss'] })
     .required(),
 
+  // Users. Public address of this API: the origin of photoUrl; production must be https.
+  PUBLIC_API_BASE_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .pattern(/^[^?#]*[^/?#]$/, 'no trailing slash, query or fragment')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string()
+        .pattern(/^https:\/\//, 'https')
+        .required(),
+      otherwise: Joi.optional().default(
+        (parent: { PORT: number }) => `http://localhost:${parent.PORT}`,
+      ),
+    }),
+  USERS_PHOTO_DIR: Joi.string().optional().default('./storage/photos'),
+  // Per-user read limits (own profile and photo / someone else's) in one TTL window.
+  THROTTLE_USER_READ_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_USER_READ_OWN_LIMIT: Joi.number().integer().positive().optional().default(120),
+  THROTTLE_USER_READ_FOREIGN_LIMIT: Joi.number().integer().positive().optional().default(60),
+
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
 });

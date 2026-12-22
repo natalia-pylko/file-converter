@@ -367,9 +367,43 @@ describe('OpenAPI (e2e)', () => {
       }
     });
 
+    it('the two user view routes are documented with cookie security and every error status', () => {
+      const routes = Object.entries(doc.paths).filter(([path]) => path.startsWith('/users/'));
+
+      expect(routes.map(([path]) => path).sort()).toEqual([
+        '/users/{userId}',
+        '/users/{userId}/photo',
+      ]);
+      for (const [path, operations] of routes) {
+        const operation = operations.get as {
+          security?: unknown;
+          responses: Record<string, { content?: Record<string, { examples?: object }> }>;
+        };
+        expect({ path, security: operation.security }).toEqual({
+          path,
+          security: [{ access_token: [] }],
+        });
+        for (const status of ['400', '401', '403', '404', '429', '503']) {
+          expect({ path, status, documented: status in operation.responses }).toEqual({
+            path,
+            status,
+            documented: true,
+          });
+        }
+        // 503 merges the guard's example with the route's own: database, limits (+ photo storage).
+        const examples503 = Object.keys(
+          operation.responses['503'].content?.['application/json']?.examples ?? {},
+        );
+        expect(examples503).toEqual(
+          expect.arrayContaining(['authorizationUnavailable', 'database', 'limits']),
+        );
+      }
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||
+        path.startsWith('/users/') ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
         Object.entries(operations)

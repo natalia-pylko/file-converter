@@ -21,6 +21,7 @@ import {
   ReceiptRequiredException,
 } from './authorization.exceptions';
 import { AuthorizationGuard } from './authorization.guard';
+import { PermissionCheck } from './permission-check';
 import { ReceiptAccess, RequirePermission } from './require-permission.decorator';
 
 const USER_ID = '6f1c2a4e-9a57-4c39-8a43-0b7f3e1d2c55';
@@ -53,7 +54,10 @@ describe('AuthorizationGuard', () => {
     sessions as unknown as SessionService,
     { read: () => 'jwt' } as unknown as AuthCookies,
     csrf as unknown as CsrfCheck,
-    policy as unknown as AuthorizationPolicy,
+    new PermissionCheck(
+      policy as unknown as AuthorizationPolicy,
+      audit as unknown as AuthorizationAudit,
+    ),
     audit as unknown as AuthorizationAudit,
     { get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432) } as ConfigService,
   );

@@ -5,6 +5,9 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { isValidTrustProxy, parseTrustProxy } from '@/core/config/trust-proxy';
 import { REQUEST_ID_HEADER, resolveRequestId } from '@/core/http/request/request-id';
 
+/** Above every id format of the API, so a too long id is a validation error, not an unknown route. */
+const MAX_PARAM_LENGTH = 256;
+
 export interface FastifyAdapterOptions {
   /** `TRUST_PROXY` format; defaults to the env value. */
   trustProxy?: string;
@@ -21,5 +24,7 @@ export function createFastifyAdapter(options: FastifyAdapterOptions = {}): Fasti
     requestIdHeader: false,
     genReqId: (req: IncomingMessage) => resolveRequestId(req.headers[REQUEST_ID_HEADER]),
     trustProxy: parseTrustProxy(trustProxy),
+    // Default 100 answers 404 for a longer path param; the DTO of the route owns the id format (400 above 128).
+    routerOptions: { maxParamLength: MAX_PARAM_LENGTH },
   });
 }
