@@ -4,6 +4,7 @@ import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.e
 import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 import { RbacAudit } from '@/modules/rbac/rbac-audit';
+import { DeletionChallengesRepository } from '@/modules/users/deletion/challenge/deletion-challenges.repository';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
 import { UserAnonymizer } from '@/modules/users/deletion/user-anonymizer';
 import { UserDeletionService } from '@/modules/users/deletion/user-deletion.service';
@@ -53,6 +54,7 @@ describe('Anonymizing a deleted user (e2e, service)', () => {
     await app
       .get(EmailChangeChallengesRepository)
       .create(id, `${newKey()}@example.com`, ConfirmationMethod.Otp, hash, now);
+    await app.get(DeletionChallengesRepository).create(id, ConfirmationMethod.Otp, hash, now);
   };
 
   /** What the worker of step 8 does when it takes the job. */
@@ -84,10 +86,11 @@ describe('Anonymizing a deleted user (e2e, service)', () => {
       `SELECT
          (SELECT count(*) FROM email_confirmations WHERE user_id = $1) AS registration,
          (SELECT count(*) FROM login_challenges WHERE user_id = $1) AS login,
-         (SELECT count(*) FROM email_change_challenges WHERE user_id = $1) AS email`,
+         (SELECT count(*) FROM email_change_challenges WHERE user_id = $1) AS email,
+         (SELECT count(*) FROM deletion_challenges WHERE user_id = $1) AS deletion`,
       [id],
     );
-    return [Number(row.registration), Number(row.login), Number(row.email)];
+    return [row.registration, row.login, row.email, row.deletion].map(Number);
   };
 
   /** What any outcome but `done` must leave as it was. */
@@ -118,7 +121,7 @@ describe('Anonymizing a deleted user (e2e, service)', () => {
       photo_key: null,
       created_at: before.created_at,
     });
-    expect(await attemptRows()).toEqual([0, 0, 0]);
+    expect(await attemptRows()).toEqual([0, 0, 0, 0]);
     const job = await jobRow();
     expect(job).toMatchObject({ status: 'succeeded', lease_until: null, next_attempt_at: null });
     expect(job.finished_at).not.toBeNull();

@@ -9,6 +9,7 @@ import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
+import { DeletionChallengeModule } from './challenge/deletion-challenge.module';
 import { DeletionAudit } from './deletion.audit';
 import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
@@ -28,6 +29,7 @@ import { DeletionWorker } from './worker/deletion.worker';
     RbacModule,
     AuthModule,
     EmailChangeModule,
+    DeletionChallengeModule,
   ],
   controllers: [UserDeletionController],
   providers: [
@@ -51,6 +53,7 @@ export class UserDeletionModule implements OnModuleInit {
       'email_confirmations',
       'login_challenges',
       'email_change_challenges',
+      'deletion_challenges',
       'deletion_jobs',
     ]);
   }
