@@ -5,6 +5,8 @@ import { validate } from 'class-validator';
 export interface StrictBodyOptions {
   /** Set → an empty object is a 400 with this message (PATCH must change something). */
   emptyMessage?: string;
+  /** Set → the answer to unknown keys instead of naming them: a query key may hold an email, and 400 messages are logged. */
+  unknownMessage?: string;
 }
 
 /**
@@ -29,7 +31,12 @@ export class StrictBodyPipe<T extends object> implements PipeTransform<unknown, 
     const unknown = keys.filter((key) => !this.fields.includes(key));
     if (unknown.length > 0) {
       // Key names only, never their values.
-      throw new BadRequestException(unknown.map((key) => `property ${key} is not allowed`));
+      const { unknownMessage } = this.options;
+      throw new BadRequestException(
+        unknownMessage === undefined
+          ? unknown.map((key) => `property ${key} is not allowed`)
+          : [unknownMessage],
+      );
     }
     const dto = plainToInstance(this.dto, value);
     const errors = await validate(dto);

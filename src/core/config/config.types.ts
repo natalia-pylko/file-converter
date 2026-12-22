@@ -90,6 +90,15 @@ export interface Config {
   THROTTLE_USER_READ_FOREIGN_LIMIT: number;
   THROTTLE_USER_UPDATE_TTL: number;
   THROTTLE_USER_UPDATE_LIMIT: number;
+
+  // User list for administrators: cursor signing keys, limits per user and per IP
+  USER_LIST_CURSOR_ACTIVE_KEY_ID: string;
+  USER_LIST_CURSOR_HMAC_KEYS: string;
+  THROTTLE_USER_LIST_TTL: number;
+  THROTTLE_USER_LIST_LIMIT: number;
+  THROTTLE_USER_LIST_IP_LIMIT: number;
+
+  // Background workers
   STORAGE_CLEANUP_ENABLED: boolean;
   STORAGE_CLEANUP_INTERVAL_MS: number;
   STORAGE_ORPHAN_SCAN_INTERVAL_MS: number;

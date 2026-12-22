@@ -66,6 +66,12 @@ const namedLimit = (
             'THROTTLE_DELETION_STATUS_TTL',
             'THROTTLE_DELETION_STATUS_LIMIT',
           ),
+          namedLimit(
+            config,
+            ThrottlerName.UserList,
+            'THROTTLE_USER_LIST_TTL',
+            'THROTTLE_USER_LIST_IP_LIMIT',
+          ),
         ],
       }),
     }),

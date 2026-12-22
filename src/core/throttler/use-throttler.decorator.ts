@@ -21,6 +21,8 @@ export enum ThrottlerName {
   Refresh = 'refresh',
   /** GET /users/:userId/deletion-status: THROTTLE_DELETION_STATUS_TTL / THROTTLE_DELETION_STATUS_LIMIT. */
   DeletionStatus = 'deletionStatus',
+  /** GET /admin/users: THROTTLE_USER_LIST_TTL / THROTTLE_USER_LIST_IP_LIMIT; the per-user limit is UserListLimiter. */
+  UserList = 'userList',
 }
 
 /** Opt-in named limits on top of the global one; without this decorator they are skipped. */

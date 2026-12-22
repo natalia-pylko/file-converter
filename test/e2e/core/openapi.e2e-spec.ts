@@ -403,6 +403,49 @@ describe('OpenAPI (e2e)', () => {
       }
     });
 
+    it('GET /admin/users documents the seven parameters, the page and every error status', () => {
+      const operation = doc.paths['/admin/users'].get as unknown as {
+        security?: unknown;
+        parameters: { name: string; in: string; required: boolean; schema: object }[];
+        responses: Record<
+          string,
+          { content?: Record<string, { schema?: { $ref?: string }; examples?: object }> }
+        >;
+      };
+      const contentOf = (status: string) =>
+        operation.responses[status].content?.['application/json'];
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(
+        operation.parameters.map(({ name, in: place, required }) => [name, place, required]),
+      ).toEqual(
+        ['cursor', 'limit', 'searchBy', 'q', 'status', 'sort', 'order'].map((name) => [
+          name,
+          'query',
+          false,
+        ]),
+      );
+      expect(operation.parameters.find(({ name }) => name === 'limit')?.schema).toMatchObject({
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        default: 20,
+      });
+      expect(contentOf('200')?.schema?.$ref).toContain('UserListResponseDto');
+      expect(Object.keys(operation.responses).sort()).toEqual([
+        '200',
+        '400',
+        '401',
+        '403',
+        '429',
+        '503',
+      ]);
+      expect(Object.keys(contentOf('400')?.examples ?? {})).toEqual(['query', 'cursor']);
+      expect(Object.keys(contentOf('503')?.examples ?? {})).toEqual(
+        expect.arrayContaining(['authorizationUnavailable', 'database', 'limits']),
+      );
+    });
+
     it('POST /users/{userId}/email-change documents the body, 202 and every error with examples', () => {
       const operation = doc.paths['/users/{userId}/email-change'].post as unknown as {
         security?: unknown;
@@ -612,6 +655,7 @@ describe('OpenAPI (e2e)', () => {
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||
+        path === '/admin/users' ||
         path.startsWith('/users/') ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
