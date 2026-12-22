@@ -3,6 +3,11 @@ export interface PermissionRequirement {
   action: string;
   /** A granted request is logged at `log` level, not `debug`. */
   critical?: boolean;
+  /**
+   * Lowercased header. Without a session, a non-empty one lets the request in with no user: the
+   * handler may only return an already accepted result found by it, else 401.
+   */
+  replayHeader?: string;
 }
 
 export interface ReceiptDeclaration {
@@ -20,7 +25,8 @@ export type RouteAccessProblem =
   | 'missing'
   | 'public_with_other'
   | 'bad_permission_name'
-  | 'bad_receipt_header';
+  | 'bad_receipt_header'
+  | 'bad_replay_header';
 
 export interface RouteAccessIssue {
   operation: string;

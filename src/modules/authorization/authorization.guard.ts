@@ -7,6 +7,7 @@ import type { PermissionRequirement, RouteHandler } from '@/core/access/route-ac
 import { ConfigService } from '@/core/config/config.service';
 import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
 import { CsrfCheck } from '@/core/http/csrf/csrf-check';
+import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { SessionService } from '@/modules/auth/session/session.service';
 import { AuthCookies } from '@/modules/auth/tokens/auth-cookies';
 
@@ -73,9 +74,19 @@ export class AuthorizationGuard implements CanActivate {
   private async authorize(
     request: FastifyRequest,
     operation: string,
-    { permission, action, critical = false }: PermissionRequirement,
+    { permission, action, critical = false, replayHeader }: PermissionRequirement,
   ): Promise<true> {
-    const actorUserId = await this.authenticate(request, operation);
+    let actorUserId: string;
+    try {
+      actorUserId = await this.authenticate(request, operation);
+    } catch (error) {
+      if (!(error instanceof InvalidSessionException) || !carries(request, replayHeader)) {
+        throw error;
+      }
+      // The accepted request itself ended the session. No user id: @CurrentUserId() would throw.
+      this.csrf.assert(request);
+      return true;
+    }
     request.userId = actorUserId;
     // After the identity: a cross-origin call without a session is 401, not 403.
     this.csrf.assert(request, actorUserId);
@@ -108,6 +119,9 @@ export class AuthorizationGuard implements CanActivate {
   }
 }
 
-// An empty header is no receipt: it must not skip the session and the policy.
+const carries = (request: FastifyRequest, header: string | undefined): boolean =>
+  header !== undefined && hasValue(request.headers[header]);
+
+// An empty header is no receipt or key: it must not skip the session and the policy.
 const hasValue = (value: string | string[] | undefined): boolean =>
   Array.isArray(value) ? value.some((v) => v.trim() !== '') : (value ?? '').trim() !== '';

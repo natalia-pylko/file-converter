@@ -75,6 +75,29 @@ describe('resolveRouteAccess', () => {
     });
   });
 
+  it('a replay header stays in the requirement of a protected route', () => {
+    const requirement = { ...read, replayHeader: 'idempotency-key' };
+    expect(resolveRouteAccess({ requirement })).toEqual({ kind: 'protected', requirement });
+  });
+
+  it.each([
+    ['empty', ''],
+    ['uppercase', 'Idempotency-Key'],
+    ['a space', 'idempotency key'],
+    ['65 characters', 'r'.repeat(65)],
+  ])('a replay header name with %s is invalid', (_, replayHeader) => {
+    expect(resolveRouteAccess({ requirement: { ...read, replayHeader } })).toEqual({
+      kind: 'invalid',
+      problem: 'bad_replay_header',
+    });
+  });
+
+  it('a replay header next to a receipt is invalid: one way in without a session per route', () => {
+    expect(
+      resolveRouteAccess({ receipt, requirement: { ...read, replayHeader: 'idempotency-key' } }),
+    ).toEqual({ kind: 'invalid', problem: 'bad_replay_header' });
+  });
+
   it('a bad pair next to a receipt is invalid too', () => {
     expect(
       resolveRouteAccess({ receipt, requirement: { permission: 'Users', action: 'read' } }),
