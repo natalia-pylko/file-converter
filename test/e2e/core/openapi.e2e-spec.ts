@@ -447,7 +447,7 @@ describe('OpenAPI (e2e)', () => {
 
       expect(operation.security).toEqual([{ access_token: [] }]);
       expect(operation.requestBody?.content['application/json'].schema.$ref).toContain(
-        'ResendEmailChangeDto',
+        'ResendChallengeDto',
       );
       for (const status of ['202', '400', '401', '403', '409', '429', '503']) {
         expect({ status, documented: status in operation.responses }).toEqual({
@@ -479,8 +479,8 @@ describe('OpenAPI (e2e)', () => {
       expect(
         operation.requestBody?.content['application/json'].schema.oneOf?.map((s) => s.$ref),
       ).toEqual([
-        expect.stringContaining('ConfirmEmailChangeOtpDto'),
-        expect.stringContaining('ConfirmEmailChangeLinkDto'),
+        expect.stringContaining('ConfirmChallengeOtpDto'),
+        expect.stringContaining('ConfirmChallengeLinkDto'),
       ]);
       for (const status of ['200', '400', '401', '403', '409', '429', '503']) {
         expect({ status, documented: status in operation.responses }).toEqual({
