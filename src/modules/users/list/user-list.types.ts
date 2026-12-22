@@ -1,4 +1,5 @@
 import type { UserStatus } from '../user-status.enum';
+import type { ProfileRow } from '../users.types';
 import type {
   USER_LIST_ORDERS,
   USER_LIST_SEARCH_FIELDS,
@@ -33,4 +34,21 @@ export interface UserListInput {
 export interface UserListPosition {
   createdAt: string;
   id: string;
+}
+
+/** Where the next page starts; both come from a verified cursor. */
+export interface UserListStart {
+  snapshotAt: string;
+  after: UserListPosition;
+}
+
+export interface UserListRow {
+  profile: ProfileRow;
+  position: UserListPosition;
+}
+
+export interface UserListPage {
+  snapshotAt: string;
+  /** Up to `limit + 1`: the extra one only says that there is a next page. */
+  rows: UserListRow[];
 }

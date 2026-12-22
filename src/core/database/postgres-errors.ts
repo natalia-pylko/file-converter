@@ -4,6 +4,8 @@ import { QueryFailedError } from 'typeorm';
 export const PG_UNIQUE_VIOLATION = '23505';
 /** ON DELETE RESTRICT; NO ACTION would raise 23503 instead. */
 export const PG_RESTRICT_VIOLATION = '23001';
+/** query_canceled: `statement_timeout`, or an operator who cancelled the query by hand. */
+export const PG_QUERY_CANCELED = '57014';
 
 interface PgDriverError {
   code?: string;
@@ -19,8 +21,8 @@ export interface DatabaseEndpoint {
   port: number;
 }
 
-/** The server refuses: SQLSTATE 57P01-03 (shutting down / starting), 53300 (too many connections); class 08 below. */
-const SERVER_UNAVAILABLE_CODES = new Set(['57P01', '57P02', '57P03', '53300']);
+/** The server refuses: SQLSTATE 57P01-03 (shutting down / starting), 53300 (too many connections), a timed out query; class 08 below. */
+const SERVER_UNAVAILABLE_CODES = new Set(['57P01', '57P02', '57P03', '53300', PG_QUERY_CANCELED]);
 /** Node socket codes: any connection may raise them, not only the DB one. */
 const NETWORK_CODES = new Set([
   'ECONNREFUSED',
@@ -49,6 +51,14 @@ export function isDatabaseUnavailable(error: unknown, db: DatabaseEndpoint): boo
     return fromQuery || port === db.port || hostname === db.host;
   }
   return UNAVAILABLE_MESSAGES.some((pattern) => pattern.test(cause.message));
+}
+
+/** The query ran longer than `statement_timeout`: the same 503 for the client, its own category in the log. */
+export function isStatementTimeout(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as PgDriverError).code === PG_QUERY_CANCELED
+  );
 }
 
 /** Uniqueness is guaranteed by the DB (safe under concurrent requests); the code maps it to 409. */
