@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 
 import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
@@ -13,6 +13,7 @@ import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
 import { TempFiles } from './temp/temp-files';
 import { TransformationType } from './transformation-type.enum';
 import { TransformationRunner } from './transformation.runner';
+import { TransformationsAudit } from './transformations.audit';
 import type { TransformationsRepository } from './transformations.repository';
 import type { TransformationsSettings } from './transformations.settings';
 import type { NewTransformation, ReceivedInput } from './transformations.types';
@@ -48,6 +49,10 @@ describe('TransformationRunner', () => {
 
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), 'runner-'));
+    // The audit has its own spec.
+    for (const level of ['log', 'warn', 'error'] as const) {
+      jest.spyOn(Logger.prototype, level).mockImplementation();
+    }
     rows = [];
     jest.mocked(open).mockClear();
     record = jest.fn((row) => {
@@ -71,6 +76,7 @@ describe('TransformationRunner', () => {
       new TempFiles(settings),
       { record } as unknown as TransformationsRepository,
       settings,
+      new TransformationsAudit(),
     );
   });
 

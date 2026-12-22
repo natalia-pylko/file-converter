@@ -31,3 +31,17 @@ export interface FinishedTransformation {
   /** The whole result; the temporary files are removed when it closes. */
   stream: Readable;
 }
+
+/** Log fields of one attempt; what is not known yet is absent. */
+export interface AttemptFields {
+  transformationId: string;
+  userId: string;
+  type: TransformationType;
+  sourceFormat?: string;
+  targetFormat?: string;
+  inputSize?: number;
+  outputSize?: number;
+  durationMs?: number;
+  /** System code of an outage behind the error, e.g. ENOSPC. */
+  causeCode?: string;
+}

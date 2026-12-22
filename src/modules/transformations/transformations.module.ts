@@ -7,6 +7,7 @@ import { ConverterRegistry } from './converter.registry';
 import { TempFiles } from './temp/temp-files';
 import { Transformation } from './transformation.entity';
 import { TransformationRunner } from './transformation.runner';
+import { TransformationsAudit } from './transformations.audit';
 import { TransformationsEraser } from './transformations.eraser';
 import { TransformationsRepository } from './transformations.repository';
 import { TransformationsSettings } from './transformations.settings';
@@ -20,6 +21,7 @@ import { TransformationsSettings } from './transformations.settings';
     TransformationsSettings,
     ConverterRegistry,
     TempFiles,
+    TransformationsAudit,
     TransformationRunner,
   ],
   exports: [TransformationsSettings, ConverterRegistry, TransformationRunner],
