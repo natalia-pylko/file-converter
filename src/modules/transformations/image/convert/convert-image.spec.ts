@@ -56,6 +56,21 @@ const withHeaderSize = (png: Buffer, width: number, height: number): Buffer => {
   return copy;
 };
 
+/** A deflated grey ICC profile with gamma 1.8: grey 120 in it is 139 in sRGB. */
+const GREY_PROFILE = Buffer.from(
+  'eNpjYGB0YQACJgEGhty8kiL3IMfIiMgoBQYkkJhcXMCAF3y7xsAIoi/rMpAOWFJSi5OB9BYgji8vKShhYGAUAbJFsk' +
+    'OCnIFsDSBbILmgCCRuAWTzQNWDAGt6UWolA5UBwv8IfyWXFpVBpRkZzzIwlKRWlIDDJimZAQA4XB3x',
+  'base64',
+);
+const withGreyProfile = (png: Buffer): Buffer => {
+  const data = Buffer.concat([Buffer.from('iCCPgrey\0\0', 'latin1'), GREY_PROFILE]);
+  const [length, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+  length.writeUInt32BE(data.length - 4);
+  crc.writeUInt32BE(crc32(data));
+  // Right after the header chunk.
+  return Buffer.concat([png.subarray(0, 33), length, data, crc, png.subarray(33)]);
+};
+
 describe('convertImage', () => {
   it.each<[ImageSource, ImageTarget]>([
     ['png', 'jpeg'],
@@ -101,6 +116,30 @@ describe('convertImage', () => {
       expect(red).toBeLessThanOrEqual(5);
       expect(green).toBeLessThanOrEqual(5);
       expect(blue).toBeGreaterThanOrEqual(250);
+    });
+
+    it.each([
+      ['opaque', 1, [139, 139, 139]],
+      ['transparent', 0, [0, 0, 255]],
+    ])('a grey %s PNG with a color profile', async (_case, alpha, expected) => {
+      const grey = sharp({
+        create: {
+          width: 16,
+          height: 16,
+          channels: 4,
+          background: { r: 120, g: 120, b: 120, alpha },
+        },
+      });
+      const png = withGreyProfile(await grey.toColourspace('b-w').png().toBuffer());
+      expect(await sharp(png).metadata()).toMatchObject({
+        space: 'b-w',
+        icc: expect.any(Buffer) as Buffer,
+      });
+
+      const { bytes } = await converted(convert('png', png, { background: '#0000ff' }));
+
+      const pixel = await firstPixel(bytes);
+      pixel.forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(5));
     });
 
     it('quality changes the size of the result', async () => {

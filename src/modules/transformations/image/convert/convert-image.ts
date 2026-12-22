@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 
 // Relative on purpose: this code also runs in a child process, which does not know the `@/` alias.
 import { detectImageFormat } from '../../../../core/image/detect-image-format';
@@ -42,8 +42,7 @@ export async function convertImage(
   const encoded =
     target === 'jpeg'
       ? upright
-          // Otherwise a grey image has one channel and takes only the red part of the background.
-          .pipelineColourspace('srgb')
+          .pipelineColourspace(workingSpace(header))
           .flatten({ background: encoding.background })
           .jpeg({ quality: encoding.quality })
       : upright.png();
@@ -53,5 +52,12 @@ export async function convertImage(
     ? { ok: true, bytes: result.data, width: result.info.width, height: result.info.height }
     : refused('corrupted_image');
 }
+
+/**
+ * One grey channel would take only the red part of the background, so RGB comes first. An 8-bit grey
+ * image with a profile gets RGB from that profile; converted earlier, it would lose its brightness.
+ */
+const workingSpace = ({ space, icc }: Metadata): string =>
+  space === 'b-w' && icc ? 'b-w' : 'srgb';
 
 const refused = (code: ImageErrorCode): ConvertedImage => ({ ok: false, code });
