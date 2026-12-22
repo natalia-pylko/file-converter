@@ -56,6 +56,49 @@ export class UnsupportedStructureException extends BadRequestException {
   }
 }
 
+/** 400: `options` is not JSON of the known fields, or a field does not fit the target format. */
+export class InvalidOptionsException extends BadRequestException {
+  constructor() {
+    super(
+      codedErrorBody(
+        400,
+        'Bad Request',
+        'The field "options" has an unknown, repeated or invalid parameter',
+        'invalid_options',
+      ),
+    );
+  }
+}
+
+export class CorruptedImageException extends BadRequestException {
+  constructor() {
+    super(
+      codedErrorBody(400, 'Bad Request', 'The image is damaged or incomplete', 'corrupted_image'),
+    );
+  }
+}
+
+export class AnimatedImageException extends BadRequestException {
+  constructor() {
+    super(
+      codedErrorBody(400, 'Bad Request', 'Animated images are not supported', 'animated_image'),
+    );
+  }
+}
+
+export class UnsupportedDimensionsException extends BadRequestException {
+  constructor() {
+    super(
+      codedErrorBody(
+        400,
+        'Bad Request',
+        'Each side of the image must be from 1 to 4096 pixels',
+        'unsupported_dimensions',
+      ),
+    );
+  }
+}
+
 /** 413: reading stopped at the limit of the source format. */
 export class SourceFileTooLargeException extends PayloadTooLargeException {
   constructor() {
@@ -118,6 +161,20 @@ export class BinaryContentException extends UnsupportedMediaTypeException {
   }
 }
 
+/** 415: the content is of another format than the extension says. */
+export class ContentMismatchException extends UnsupportedMediaTypeException {
+  constructor() {
+    super(
+      codedErrorBody(
+        415,
+        'Unsupported Media Type',
+        'The content does not match the file extension',
+        'content_mismatch',
+      ),
+    );
+  }
+}
+
 /** 503: every thread is busy and the queue is full. */
 export class ConversionBusyException extends ServiceUnavailableException {
   constructor() {
@@ -141,6 +198,20 @@ export class TempAreaUnavailableException extends ServiceUnavailableException {
         'Service Unavailable',
         'Files cannot be processed right now, try again later',
         'temp_area_unavailable',
+      ),
+    );
+  }
+}
+
+/** 503: the converting process does not start. */
+export class ConverterUnavailableException extends ServiceUnavailableException {
+  constructor() {
+    super(
+      codedErrorBody(
+        503,
+        'Service Unavailable',
+        'Files cannot be converted right now, try again later',
+        'converter_unavailable',
       ),
     );
   }
