@@ -2,6 +2,7 @@ import { applyDecorators, BadRequestException } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiHeader,
@@ -10,7 +11,11 @@ import {
 } from '@nestjs/swagger';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  ConfirmationAttemptsExhaustedException,
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/core/email-challenge/email-challenge.exceptions';
 import {
   ErrorResponseDto,
   errorExample,
@@ -23,6 +28,10 @@ import { OwnershipDeniedException } from '@/modules/authorization/authorization.
 import { ChallengeNotSentException } from '../../common/challenge/challenge-not-sent.exception';
 import { ChallengeAcceptedDto } from '../../common/challenge/dto/challenge-accepted.dto';
 import { ChallengeNotSentResponseDto } from '../../common/challenge/dto/challenge-not-sent-response.dto';
+import {
+  CHALLENGE_ID_MESSAGE,
+  ResendChallengeDto,
+} from '../../common/challenge/dto/resend-challenge.dto';
 import { USER_ID_MESSAGE } from '../../common/dto/user-id-param.dto';
 import {
   DeletionAlreadyStartedException,
@@ -62,6 +71,11 @@ const SelfOnly = (): MethodDecorator =>
       },
     }),
   );
+
+const ATTEMPTS_EXHAUSTED = {
+  summary: '5 wrong codes closed the challenge, start again',
+  value: errorExample(new ConfirmationAttemptsExhaustedException()),
+};
 
 type Examples = Record<string, { summary: string; value: unknown }>;
 
@@ -142,4 +156,34 @@ export const ApiStartSelfDeletionDocs = (): MethodDecorator =>
       },
     }),
     LetterErrors(),
+  );
+
+export const ApiResendSelfDeletionDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Send the deletion letter again (users@delete, only yourself)',
+      description:
+        'Same challenge and method, a new code or link to your current email; attempts back to 0, ' +
+        'the old secret stops working at once. 60 s pause and 5 letters/hour as for start.',
+    }),
+    SelfOnly(),
+    ApiBody({ type: ResendChallengeDto }),
+    ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed userId, JSON or challengeId; an unknown field; a challenge that does not exist, ' +
+        'is someone else’s, or was replaced, confirmed or closed (email changed, user blocked)',
+      examples: {
+        invalidChallenge: {
+          summary: 'Unknown, replaced or confirmed challenge',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+        challengeId: {
+          summary: 'Malformed challengeId',
+          value: errorExample(new BadRequestException([CHALLENGE_ID_MESSAGE])),
+        },
+      },
+    }),
+    LetterErrors({ attemptsExhausted: ATTEMPTS_EXHAUSTED }),
   );

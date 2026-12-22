@@ -562,6 +562,24 @@ describe('OpenAPI (e2e)', () => {
       );
     });
 
+    it('POST /users/{userId}/deletion-challenge/resend documents the body and every answer', () => {
+      const path = '/users/{userId}/deletion-challenge/resend';
+      const operation = doc.paths[path].post as unknown as {
+        requestBody?: { content: Record<string, { schema: { $ref?: string } }> };
+        responses: Record<string, unknown>;
+      };
+
+      expect(operation.requestBody?.content['application/json'].schema.$ref).toContain(
+        'ResendChallengeDto',
+      );
+      expect(Object.keys(operation.responses)).toEqual(
+        expect.arrayContaining(['202', '400', '401', '403', '409', '429', '503']),
+      );
+      expect(Object.keys(responseOf('post', path, '429').examples ?? {})).toEqual(
+        expect.arrayContaining(['cooldown', 'mailLimit', 'attemptsExhausted']),
+      );
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||

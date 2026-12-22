@@ -23,6 +23,16 @@ export class SelfDeletionAudit {
     });
   }
 
+  resent(method: ConfirmationMethod): void {
+    this.logger.log({
+      message: 'Self deletion letter resent',
+      event: 'users_self_deletion_challenge_resent',
+      operation: OPERATION,
+      result: 'resent',
+      method,
+    });
+  }
+
   rejected(reason: SelfDeletionLogReason): void {
     this.logger.warn({
       message: `Self deletion rejected: ${reason}`,

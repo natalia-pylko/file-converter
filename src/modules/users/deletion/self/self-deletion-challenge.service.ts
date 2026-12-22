@@ -16,6 +16,7 @@ import { LetterLimiter } from '../../common/challenge/letter-limiter';
 import { UserStatus } from '../../user-status.enum';
 import { UsersService } from '../../users.service';
 import { DeletionChallenge } from '../challenge/deletion-challenge.entity';
+import { consumedRejection } from '../challenge/deletion-challenge.policy';
 import { DeletionChallengesRepository } from '../challenge/deletion-challenges.repository';
 import { DeletionConsumedReason } from '../challenge/deletion-consumed-reason.enum';
 import { DeletionAudit } from '../deletion.audit';
@@ -30,11 +31,18 @@ import { DeletionSecretService } from './deletion-secret.service';
 import { selfDeletionConfirmationEmail } from './self-deletion-mail';
 import { SelfDeletionSettings } from './self-deletion-settings';
 import { SelfDeletionAudit } from './self-deletion.audit';
+import type { SelfDeletionRefusal } from './self-deletion.types';
+import { toRefusalException } from './to-refusal-exception';
 
 interface ChallengeToSend {
   challenge: DeletionChallenge;
   /** Read under the user lock: the address the user has now. */
   email: string;
+}
+
+interface Resent extends ChallengeToSend {
+  kind: 'resent';
+  secret: string;
 }
 
 /**
@@ -58,11 +66,7 @@ export class SelfDeletionChallengeService {
 
   /** The caller checked that userId is the actor. */
   async start(userId: string): Promise<ChallengeAcceptedDto> {
-    // Before the letter: a deletion that no eraser set can finish must not be offered.
-    if (this.coverage.problems().length > 0) {
-      this.deletionAudit.notReady('self_deletion');
-      throw new DeletionNotReadyException();
-    }
+    this.assertReady();
     const { method } = this.settings;
     const secret = generateSecret(method);
     const created = await this.safely(() =>
@@ -103,6 +107,63 @@ export class SelfDeletionChallengeService {
     }
     const challenge = await this.challenges.create(userId, method, secretHash, now);
     return { challenge, email: user.email };
+  }
+
+  /** Same challenge and method, a new secret to the current address. */
+  async resend(userId: string, challengeId: string): Promise<ChallengeAcceptedDto> {
+    this.assertReady();
+    const outcome = await this.safely(() => this.resendInTransaction(userId, challengeId));
+    if (outcome.kind !== 'resent') {
+      this.audit.rejected(outcome.reason);
+      throw toRefusalException(outcome.kind);
+    }
+    this.audit.resent(outcome.challenge.method);
+
+    // After COMMIT, as in start: the new hash stays even if SMTP fails, the pause is not reset.
+    await this.sendLetter(outcome, outcome.secret);
+    return ChallengeAcceptedDto.of(outcome.challenge);
+  }
+
+  @Transactional()
+  private async resendInTransaction(
+    userId: string,
+    challengeId: string,
+  ): Promise<Resent | SelfDeletionRefusal> {
+    const user = await this.users.findStatusByIdWithLock(userId);
+    const challenge = await this.challenges.findOwnWithLock(challengeId, userId);
+    // After the locks: a request that waited for them must not use its arrival time.
+    const now = new Date();
+    if (!challenge) {
+      return { kind: 'invalid', reason: 'not_found' };
+    }
+    const rejection = consumedRejection(challenge);
+    if (rejection) {
+      return rejection;
+    }
+    if (user?.status !== UserStatus.Active) {
+      await this.challenges.consume(challenge.id, DeletionConsumedReason.UserInactive, now);
+      return { kind: 'inactive', reason: 'user_inactive' };
+    }
+    this.throwIfCoolingDown(challenge, now);
+    await this.hitMailLimit(userId);
+
+    const secret = generateSecret(challenge.method);
+    // One UPDATE: the old code stops working in the same commit.
+    await this.challenges.replaceSecret(challenge.id, this.secrets.hash(secret), now);
+    return {
+      kind: 'resent',
+      challenge: { ...challenge, lastSentAt: now },
+      email: user.email,
+      secret,
+    };
+  }
+
+  /** Before the letter: a deletion that no eraser set can finish must not be offered. */
+  private assertReady(): void {
+    if (this.coverage.problems().length > 0) {
+      this.deletionAudit.notReady('self_deletion');
+      throw new DeletionNotReadyException();
+    }
   }
 
   /** Nothing is written before this: a throw rolls nothing back. */

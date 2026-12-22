@@ -2,7 +2,10 @@ import { Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { ResendCooldownException } from '@/core/email-challenge/email-challenge.exceptions';
+import {
+  InvalidConfirmationException,
+  ResendCooldownException,
+} from '@/core/email-challenge/email-challenge.exceptions';
 import type { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import type { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
@@ -275,6 +278,107 @@ describe('SelfDeletionChallengeService', () => {
         }),
       );
       expect(JSON.stringify(logged)).not.toContain(email);
+    });
+  });
+
+  describe('resend', () => {
+    const own = (fields: Partial<DeletionChallenge> = {}) =>
+      challenges.findOwnWithLock.mockResolvedValue(
+        challenge({ id: 'c1', lastSentAt: secondsAgo(61), attempts: 3, ...fields }),
+      );
+
+    it('replaces the secret of the same challenge and mails the new code to the current address', async () => {
+      own();
+
+      const res = await service.resend(userId, 'c1');
+
+      expect(challenges.findOwnWithLock).toHaveBeenCalledWith('c1', userId);
+      const [letter] = mail.send.mock.calls[0] as [{ to: string; text: string }];
+      const code = /code: (\d{6})/.exec(letter.text)?.[1] as string;
+      expect(letter.to).toBe(email);
+      expect(challenges.replaceSecret).toHaveBeenCalledWith('c1', `hash(${code})`, now);
+      expect(challenges.create).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ challengeId: 'c1', method: 'otp', resendAfterSeconds: 60 });
+      expect(JSON.stringify(logged)).toContain('users_self_deletion_challenge_resent');
+    });
+
+    it('keeps the method of the challenge when the setting is another one', async () => {
+      own({ method: ConfirmationMethod.MagicLink });
+
+      const res = await service.resend(userId, 'c1');
+
+      expect(res.method).toBe(ConfirmationMethod.MagicLink);
+      const [letter] = mail.send.mock.calls[0] as [{ text: string }];
+      expect(letter.text).toContain('#token=c1.');
+    });
+
+    it('user data without an eraser: 503 before any lock', async () => {
+      own();
+      coverage.problems.mockReturnValue(['secret_table']);
+
+      await expect(service.resend(userId, 'c1')).rejects.toBeInstanceOf(DeletionNotReadyException);
+
+      expect(users.findStatusByIdWithLock).not.toHaveBeenCalled();
+      nothingWrittenOrSent();
+    });
+
+    it('unknown or someone else’s challenge: 400', async () => {
+      challenges.findOwnWithLock.mockResolvedValue(null);
+
+      await expect(service.resend(userId, 'c1')).rejects.toBeInstanceOf(
+        InvalidConfirmationException,
+      );
+
+      expect(reasons()).toEqual(['not_found']);
+      nothingWrittenOrSent();
+    });
+
+    it.each([
+      [DeletionConsumedReason.Replaced, 400],
+      [DeletionConsumedReason.Confirmed, 400],
+      [DeletionConsumedReason.UserInactive, 400],
+      [DeletionConsumedReason.EmailChanged, 400],
+      [DeletionConsumedReason.AttemptsExhausted, 429],
+      [DeletionConsumedReason.JobExists, 409],
+    ])('closed as %s: %i, nothing written or sent', async (consumedReason, status) => {
+      own({ consumedAt: now, consumedReason });
+
+      await expect(service.resend(userId, 'c1')).rejects.toMatchObject({ status });
+
+      nothingWrittenOrSent();
+    });
+
+    it('a letter less than 60 s ago: 429, the limit is not spent', async () => {
+      own({ lastSentAt: secondsAgo(20) });
+
+      await expect(service.resend(userId, 'c1')).rejects.toMatchObject({ retryAfterSeconds: 40 });
+
+      expect(letterLimiter.hit).not.toHaveBeenCalled();
+      nothingWrittenOrSent();
+    });
+
+    it('spends the same hourly limit as start', async () => {
+      own();
+      letterLimiter.hit.mockResolvedValue({ allowed: false, retryAfterSeconds: 900 });
+
+      await expect(service.resend(userId, 'c1')).rejects.toBeInstanceOf(DeletionMailLimitException);
+
+      expect(letterLimiter.hit).toHaveBeenCalledWith('deletion', userId);
+      nothingWrittenOrSent();
+    });
+
+    it('a user blocked meanwhile: 401 and the challenge is closed', async () => {
+      own();
+      userIs(UserStatus.Blocked);
+
+      await expect(service.resend(userId, 'c1')).rejects.toBeInstanceOf(InvalidSessionException);
+
+      expect(challenges.consume).toHaveBeenCalledWith(
+        'c1',
+        DeletionConsumedReason.UserInactive,
+        now,
+      );
+      expect(mail.send).not.toHaveBeenCalled();
     });
   });
 });
