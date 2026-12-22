@@ -259,6 +259,11 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_POOL_QUEUE: Joi.number().integer().min(0).optional().default(8),
   // Below 256 MB V8 may abort the whole process instead of the one thread.
   TRANSFORM_WORKER_MEMORY_MB: Joi.number().integer().min(256).optional().default(1024),
+  // Images (4.2.2): each conversion is a process of its own, on top of the text threads.
+  TRANSFORM_PNG_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_JPEG_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_IMAGE_PROCESSES: Joi.number().integer().min(1).max(32).optional().default(2),
+  TRANSFORM_IMAGE_QUEUE: Joi.number().integer().min(0).optional().default(8),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
