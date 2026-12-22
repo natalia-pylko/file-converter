@@ -2,6 +2,7 @@ import Joi from 'joi';
 
 import { Config } from './config.types';
 import { isValidCorsOrigins } from './cors-origins';
+import { hmacKeyRingProblem, parseHmacKeyRing } from './hmac-key-ring';
 import { isValidTrustProxy } from './trust-proxy';
 
 /**
@@ -18,6 +19,25 @@ const secretKey = (...differentFrom: (keyof Config)[]) =>
     .messages({
       'secret.short': '{{#label}} must be at least 32 bytes',
       'any.invalid': `{{#label}} must differ from ${differentFrom.join(', ')}`,
+    });
+
+/** Several keys `kid:secret,…` for rotation; every one is checked, not only the active. */
+const secretKeyRing = (activeKidKey: keyof Config, ...differentFrom: (keyof Config)[]) =>
+  Joi.string()
+    .required()
+    .custom((value: string, helpers) => {
+      const env = (helpers.state.ancestors as Record<string, unknown>[])[0];
+      const ring = parseHmacKeyRing(value);
+      const problem = hmacKeyRingProblem(ring, String(env[activeKidKey]));
+      if (problem) return helpers.error('keyRing.invalid', { problem });
+      const others = differentFrom.map((key) => env[key]);
+      return ring.some(({ secret }) => others.includes(secret))
+        ? helpers.error('keyRing.shared')
+        : value;
+    })
+    .messages({
+      'keyRing.invalid': '{{#label}} {{#problem}}',
+      'keyRing.shared': `{{#label}} must differ from ${differentFrom.join(', ')}`,
     });
 
 /**
@@ -142,6 +162,20 @@ export const configValidationSchema = Joi.object<Config>({
   ),
   DELETION_CONFIRM_URL: confirmUrl(),
 
+  // User list (3.1.7): keys that sign the page cursor; new cursors use the active one, the rest still verify.
+  USER_LIST_CURSOR_ACTIVE_KEY_ID: Joi.string().required(),
+  USER_LIST_CURSOR_HMAC_KEYS: secretKeyRing(
+    'USER_LIST_CURSOR_ACTIVE_KEY_ID',
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'CONFIRMATION_HMAC_SECRET',
+    'LOGIN_CHALLENGE_HMAC_KEY',
+    'EMAIL_CHANGE_HMAC_KEY',
+    'DELETION_CHALLENGE_HMAC_KEY',
+    'COOKIE_SECRET',
+  ),
+
   // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),
   SMTP_PORT: Joi.number().port().required(),
@@ -190,6 +224,10 @@ export const configValidationSchema = Joi.object<Config>({
   // Course 3.1.5: at most 30 profile changes (PATCH and photo) per user an hour.
   THROTTLE_USER_UPDATE_TTL: Joi.number().integer().positive().optional().default(3600000),
   THROTTLE_USER_UPDATE_LIMIT: Joi.number().integer().positive().optional().default(30),
+  // Course 3.1.7: pages of the user list, per administrator and per IP in one TTL window.
+  THROTTLE_USER_LIST_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_USER_LIST_LIMIT: Joi.number().integer().positive().optional().default(60),
+  THROTTLE_USER_LIST_IP_LIMIT: Joi.number().integer().positive().optional().default(120),
   // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
   STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
   STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),

@@ -24,14 +24,18 @@ process.env.EMAIL_CHANGE_HMAC_KEY = 'test-email-change-hmac-key-of-32-bytes';
 process.env.EMAIL_CHANGE_CONFIRM_URL = 'http://localhost:5174/confirm-email-change';
 process.env.DELETION_CHALLENGE_HMAC_KEY = 'test-deletion-challenge-hmac-key-32-bytes';
 process.env.DELETION_CONFIRM_URL = 'http://localhost:5174/confirm-deletion';
+// Two keys: e2e check that a cursor signed before a rotation still works.
+process.env.USER_LIST_CURSOR_ACTIVE_KEY_ID = 'current';
+process.env.USER_LIST_CURSOR_HMAC_KEYS =
+  'old:test-old-user-list-cursor-key-of-32-bytes,current:test-current-user-list-cursor-key-32-bytes';
 process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
 process.env.TRUST_PROXY = '';
 // DB 1 of the docker-compose Redis: flushed before every test (flush-redis.ts), dev data in DB 0 stays.
 process.env.REDIS_URL = 'redis://localhost:6380/1';
-// Above every named limit (deletion status: 60/min), so e2e can reach each of them; default is 10.
-process.env.THROTTLE_GLOBAL_LIMIT = '100';
+// Above every named limit (user list: 120/min per IP), so e2e can reach each of them; default is 10.
+process.env.THROTTLE_GLOBAL_LIMIT = '150';
 // No timers in e2e: cleanup tests call the worker by hand with their own clock.
 process.env.STORAGE_CLEANUP_ENABLED = 'false';
 process.env.DELETION_WORKER_ENABLED = 'false';
