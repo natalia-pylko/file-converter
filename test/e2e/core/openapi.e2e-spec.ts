@@ -537,6 +537,31 @@ describe('OpenAPI (e2e)', () => {
       ]);
     });
 
+    it('POST /users/{userId}/deletion-challenge has no body and documents every answer', () => {
+      const operation = doc.paths['/users/{userId}/deletion-challenge'].post as unknown as {
+        security?: unknown;
+        requestBody?: unknown;
+        responses: Record<string, unknown>;
+      };
+      const examplesOf = (status: string) =>
+        Object.keys(
+          responseOf('post', '/users/{userId}/deletion-challenge', status).examples ?? {},
+        );
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(operation.requestBody).toBeUndefined();
+      expect(Object.keys(operation.responses).sort()).toEqual(
+        expect.arrayContaining(['202', '400', '401', '403', '409', '429', '503']),
+      );
+      expect(examplesOf('403')).toEqual(
+        expect.arrayContaining(['permissionDenied', 'csrfRejected', 'ownershipDenied']),
+      );
+      expect(examplesOf('429')).toEqual(expect.arrayContaining(['cooldown', 'mailLimit']));
+      expect(examplesOf('503')).toEqual(
+        expect.arrayContaining(['authorizationUnavailable', 'notSent', 'notReady', 'limits']),
+      );
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||

@@ -2,6 +2,7 @@ import { Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { UserDataErasers } from '@/core/erasure/user-data-erasers';
+import { MailModule } from '@/core/mail/mail.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
@@ -14,6 +15,11 @@ import { DeletionAcceptance } from './deletion-acceptance';
 import { DeletionAudit } from './deletion.audit';
 import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
+import { DeletionSecretService } from './self/deletion-secret.service';
+import { SelfDeletionChallengeService } from './self/self-deletion-challenge.service';
+import { SelfDeletionSettings } from './self/self-deletion-settings';
+import { SelfDeletionAudit } from './self/self-deletion.audit';
+import { SelfDeletionController } from './self/self-deletion.controller';
 import { UserAnonymizer } from './user-anonymizer';
 import { UserDeletionAccess } from './user-deletion.access';
 import { UserDeletionController } from './user-deletion.controller';
@@ -31,11 +37,16 @@ import { DeletionWorker } from './worker/deletion.worker';
     AuthModule,
     EmailChangeModule,
     DeletionChallengeModule,
+    MailModule,
   ],
-  controllers: [UserDeletionController],
+  controllers: [UserDeletionController, SelfDeletionController],
   providers: [
     UserDeletionService,
     DeletionAcceptance,
+    SelfDeletionChallengeService,
+    SelfDeletionSettings,
+    DeletionSecretService,
+    SelfDeletionAudit,
     UserAnonymizer,
     UserDeletionAccess,
     UserPermissionCheck,

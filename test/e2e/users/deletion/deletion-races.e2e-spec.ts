@@ -40,7 +40,7 @@ describe('User deletion against requests in flight (e2e)', () => {
     await resetWorld(app);
     await truncateTables(app, 'storage_cleanup_jobs');
     await grant(app, ADMIN, 'users', ['delete', 'delete_any', 'update', 'update_any']);
-    await grant(app, SELF_EDITOR, 'users', ['update']);
+    await grant(app, SELF_EDITOR, 'users', ['update', 'delete']);
     await grant(app, 'scn-manager', 'rbac', 'all');
     admin = await signIn(app, 'admin@example.com', [ADMIN, 'scn-manager']);
     victim = await signIn(app, 'victim@example.com', [SELF_EDITOR]);
@@ -124,6 +124,20 @@ describe('User deletion against requests in flight (e2e)', () => {
       email: 'victim@example.com',
       status: 'deleting',
     });
+  });
+
+  it('a self deletion start waiting on the deletion: 409, no challenge', async () => {
+    const res = await duringDeletion(async () =>
+      app.inject({
+        method: 'POST',
+        url: `/users/${victim.id}/deletion-challenge`,
+        cookies: victim.cookies,
+      }),
+    );
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'deletion_already_started' });
+    expect(await query(app, 'SELECT 1 FROM deletion_challenges')).toEqual([]);
   });
 
   it('a login confirm waiting on the deletion issues no cookies', async () => {
