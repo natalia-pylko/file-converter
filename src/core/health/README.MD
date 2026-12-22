@@ -17,7 +17,7 @@ Add to your `.env` file:
 HEALTH_CHECK_ENABLED=true
 ```
 
-**Note:** The flag turns off only the external pings. The local checks always run, in any environment: `routes` (every route has a valid access declaration), `rbac` (the policy is loaded) and `userData` (every table linked to `users` has an eraser or is covered by anonymization; see `src/core/erasure`). The body shows only the number of problems, the names are in the startup log.
+**Note:** The flag turns off only the external pings. The local checks always run, in any environment: `routes` (every route has a valid access declaration), `rbac` (the policy is loaded), `defaultRole` (the `user` role exists) and `userData` (every table linked to `users` has an eraser or is covered by anonymization; see `src/core/erasure`). The body shows only the number of problems, the names are in the startup log.
 
 ## Adding New Health Checks
 
@@ -37,6 +37,7 @@ checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckRes
     ...external,
     () => this.routes.check('routes'),
     () => this.policy.check('rbac'),
+    () => this.defaultRole.check('defaultRole'),
     () => this.userData.check('userData'),
   ]);
 }

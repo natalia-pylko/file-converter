@@ -6,6 +6,7 @@ import {
 } from '@nestjs/terminus';
 
 import { HealthService } from './health.service';
+import { DefaultRoleHealthIndicator } from './checks/default-role.health';
 import { PolicyHealthIndicator } from './checks/policy.health';
 import { RedisHealthIndicator } from './checks/redis.health';
 import { RoutesHealthIndicator } from './checks/routes.health';
@@ -19,6 +20,7 @@ describe('HealthService', () => {
   const redis = { pingCheck: jest.fn() };
   const routes = { check: jest.fn() };
   const policy = { check: jest.fn() };
+  const defaultRole = { check: jest.fn() };
   const userData = { check: jest.fn() };
 
   beforeEach(async () => {
@@ -32,6 +34,7 @@ describe('HealthService', () => {
         { provide: RedisHealthIndicator, useValue: redis },
         { provide: RoutesHealthIndicator, useValue: routes },
         { provide: PolicyHealthIndicator, useValue: policy },
+        { provide: DefaultRoleHealthIndicator, useValue: defaultRole },
         { provide: UserDataHealthIndicator, useValue: userData },
       ],
     }).compile();
@@ -47,7 +50,7 @@ describe('HealthService', () => {
     await expect(service.checkHealth({ dependencies: true })).resolves.toBe(result);
 
     const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
-    expect(indicators).toHaveLength(5);
+    expect(indicators).toHaveLength(6);
     for (const indicator of indicators) {
       await indicator();
     }
@@ -55,6 +58,7 @@ describe('HealthService', () => {
     expect(redis.pingCheck).toHaveBeenCalledWith('redis');
     expect(routes.check).toHaveBeenCalledWith('routes');
     expect(policy.check).toHaveBeenCalledWith('rbac');
+    expect(defaultRole.check).toHaveBeenCalledWith('defaultRole');
     expect(userData.check).toHaveBeenCalledWith('userData');
   });
 
@@ -64,12 +68,13 @@ describe('HealthService', () => {
     await service.checkHealth({ dependencies: false });
 
     const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
-    expect(indicators).toHaveLength(3);
+    expect(indicators).toHaveLength(4);
     for (const indicator of indicators) {
       await indicator();
     }
     expect(routes.check).toHaveBeenCalledWith('routes');
     expect(policy.check).toHaveBeenCalledWith('rbac');
+    expect(defaultRole.check).toHaveBeenCalledWith('defaultRole');
     expect(userData.check).toHaveBeenCalledWith('userData');
     expect(db.pingCheck).not.toHaveBeenCalled();
     expect(redis.pingCheck).not.toHaveBeenCalled();

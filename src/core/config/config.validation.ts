@@ -50,6 +50,16 @@ const confirmUrl = () =>
     .pattern(/^[^#]*$/, 'no fragment')
     .required();
 
+const MIB = 1024 * 1024;
+/** Above 50 MiB even an unchanged document would not fit the course's limit of the result. */
+const maxInputBytes = () =>
+  Joi.number()
+    .integer()
+    .min(1)
+    .max(50 * MIB)
+    .optional()
+    .default(10 * MIB);
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
@@ -237,6 +247,18 @@ export const configValidationSchema = Joi.object<Config>({
   DELETION_WORKER_ENABLED: Joi.boolean().optional().default(true),
   DELETION_WORKER_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(10000),
   DELETION_WORKER_LEASE_SECONDS: Joi.number().integer().min(60).optional().default(300),
+
+  // File conversion (4.2.1): input limit of each format is 10 MiB by default.
+  TRANSFORM_TEMP_DIR: Joi.string().optional().default('./storage/tmp'),
+  TRANSFORM_CSV_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_JSON_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_XML_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_YAML_MAX_BYTES: maxInputBytes(),
+  // Threads × memory is the most the conversions take on top of the API process.
+  TRANSFORM_POOL_THREADS: Joi.number().integer().min(1).max(32).optional().default(2),
+  TRANSFORM_POOL_QUEUE: Joi.number().integer().min(0).optional().default(8),
+  // Below 256 MB V8 may abort the whole process instead of the one thread.
+  TRANSFORM_WORKER_MEMORY_MB: Joi.number().integer().min(256).optional().default(1024),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
