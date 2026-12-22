@@ -85,6 +85,24 @@ describe('convertImage', () => {
       }
     });
 
+    it.each([
+      ['8-bit', 'b-w', 'uchar'],
+      ['16-bit', 'grey16', 'ushort'],
+    ])('a grey %s PNG takes a colored background', async (_case, space, depth) => {
+      const png = await sharp(await transparent())
+        .toColourspace(space)
+        .png()
+        .toBuffer();
+      expect(await sharp(png).metadata()).toMatchObject({ space, depth, channels: 2 });
+
+      const { bytes } = await converted(convert('png', png, { background: '#0000ff' }));
+
+      const [red, green, blue] = await firstPixel(bytes);
+      expect(red).toBeLessThanOrEqual(5);
+      expect(green).toBeLessThanOrEqual(5);
+      expect(blue).toBeGreaterThanOrEqual(250);
+    });
+
     it('quality changes the size of the result', async () => {
       const png = await noise();
 

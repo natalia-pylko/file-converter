@@ -41,7 +41,11 @@ export async function convertImage(
   const upright = sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: 'error' }).autoOrient();
   const encoded =
     target === 'jpeg'
-      ? upright.flatten({ background: encoding.background }).jpeg({ quality: encoding.quality })
+      ? upright
+          // Otherwise a grey image has one channel and takes only the red part of the background.
+          .pipelineColourspace('srgb')
+          .flatten({ background: encoding.background })
+          .jpeg({ quality: encoding.quality })
       : upright.png();
   // Only the decoding is caught: a wrong option above is our bug, not a damaged image.
   const result = await encoded.toBuffer({ resolveWithObject: true }).catch(() => null);
