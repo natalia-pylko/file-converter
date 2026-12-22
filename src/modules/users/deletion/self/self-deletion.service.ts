@@ -81,7 +81,7 @@ export class SelfDeletionService {
       throw new DeletionNotReadyException();
     }
     const outcome = await this.withDeletionErrors(() =>
-      this.confirmInTransaction(userId, jobId, toConfirmInput(body)),
+      this.confirmDeletionInTransaction(userId, jobId, toConfirmInput(body)),
     );
     if (outcome.kind !== 'accepted') {
       this.audit.rejected(outcome.reason);
@@ -94,7 +94,7 @@ export class SelfDeletionService {
 
   /** Refusals are returned, so a counted try or a closed challenge commits; exceptions roll back. */
   @Transactional()
-  private async confirmInTransaction(
+  private async confirmDeletionInTransaction(
     userId: string,
     jobId: string,
     input: ConfirmInput,
