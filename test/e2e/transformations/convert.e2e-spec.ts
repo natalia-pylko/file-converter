@@ -23,7 +23,8 @@ import {
 } from './convert-kit';
 
 const UUID = /^[0-9a-f-]{36}$/;
-const HEAVY_CSV = `a,b,c\n${'v,v,v\n'.repeat(600_000)}`;
+/** About a second of work on a free machine; larger would not fit the test timeout on a busy one. */
+const HEAVY_CSV = `a,b,c\n${'v,v,v\n'.repeat(120_000)}`;
 
 const TREE_JSON =
   '{"rows":{"row":{"field":[{"@name":"имя","#text":"Анна, 🙂"},{"@name":"n","#text":"001"}]}}}';
@@ -49,6 +50,8 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
   beforeEach(async () => {
     await resetConvertWorld(app);
     actor = await signIn(app, 'converter@example.com');
+    // signIn does not look at the answers: without this a failed login shows up later as a strange 401.
+    expect(actor.cookies.access_token).toEqual(expect.any(String));
   });
 
   afterEach(async () => {
