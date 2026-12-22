@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   Unique,
   UpdateDateColumn,
@@ -28,6 +29,13 @@ export const USERS_DELETED_ANONYMIZED_CHECK = 'ck_users_deleted_anonymized';
   USERS_DELETED_ANONYMIZED_CHECK,
   `("password_hash" IS NULL) = ("status"::text = 'deleted') AND ("status"::text <> 'deleted' OR ("display_name" IS NULL AND "photo_key" IS NULL))`,
 )
+// GET /admin/users: one index per sort order and per search field.
+@Index('users_list_created_id_idx', ['createdAt', 'id'])
+@Index('users_list_status_created_id_idx', ['status', 'createdAt', 'id'])
+@Index('users_list_status_id_created_idx', ['status', 'id', 'createdAt'])
+// Expression / text_pattern_ops indexes live only in the migration; declared so that migration:generate does not drop them.
+@Index('users_list_email_prefix_idx', { synchronize: false })
+@Index('users_list_name_prefix_idx', { synchronize: false })
 export class User {
   @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'pk_users' })
   id: string;
