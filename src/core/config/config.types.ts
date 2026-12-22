@@ -76,6 +76,8 @@ export interface Config {
   THROTTLE_USER_READ_TTL: number;
   THROTTLE_USER_READ_OWN_LIMIT: number;
   THROTTLE_USER_READ_FOREIGN_LIMIT: number;
+  THROTTLE_USER_UPDATE_TTL: number;
+  THROTTLE_USER_UPDATE_LIMIT: number;
 
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;

@@ -400,6 +400,46 @@ describe('OpenAPI (e2e)', () => {
       }
     });
 
+    it('PATCH /users/{userId} documents the CSRF header, the body and every error with examples', () => {
+      const operation = doc.paths['/users/{userId}'].patch as unknown as {
+        security?: unknown;
+        parameters?: { name: string; in: string }[];
+        requestBody?: { content: Record<string, { schema: { $ref?: string } }> };
+        responses: Record<string, { content?: Record<string, { examples?: object }> }>;
+      };
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'X-CSRF-Protection', in: 'header' }),
+      );
+      expect(operation.requestBody?.content['application/json'].schema.$ref).toContain(
+        'UpdateUserDto',
+      );
+      for (const status of ['200', '400', '401', '403', '404', '409', '429', '503']) {
+        expect({ status, documented: status in operation.responses }).toEqual({
+          status,
+          documented: true,
+        });
+      }
+      expect(Object.keys(responseOf('patch', '/users/{userId}', '409').examples ?? {})).toEqual([
+        'emailTaken',
+        'notEditable',
+        'lastManager',
+      ]);
+      // The guard's 403 examples survive: CSRF is documented as a header, not a second 403.
+      expect(Object.keys(responseOf('patch', '/users/{userId}', '403').examples ?? {})).toEqual(
+        expect.arrayContaining(['permissionDenied', 'csrfRejected']),
+      );
+      expect(Object.keys(responseOf('patch', '/users/{userId}', '503').examples ?? {})).toEqual(
+        expect.arrayContaining(['authorizationUnavailable', 'database', 'limits']),
+      );
+      expect(Object.keys(doc.components.schemas.UpdateUserDto.properties ?? {}).sort()).toEqual([
+        'displayName',
+        'email',
+        'status',
+      ]);
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||

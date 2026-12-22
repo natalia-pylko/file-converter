@@ -62,7 +62,7 @@ describe('RegistrationService', () => {
     replaceSecret: jest.fn(),
   };
   const secrets = { hash: jest.fn(), matches: jest.fn() };
-  const defaultRole = { assign: jest.fn() };
+  const defaultRole = { assign: jest.fn(), lockPolicy: jest.fn() };
   const mail = { send: jest.fn() };
   const settings = { confirmationEnabled: false, method: ConfirmationMethod.Otp };
   const letter = { to: dto.email, subject: 'Code', text: 'Your code: 123456' };
@@ -289,6 +289,7 @@ describe('RegistrationService', () => {
       expect(confirmationsService.markUsed).not.toHaveBeenCalled();
       expect(usersService.activate).not.toHaveBeenCalled();
       expect(defaultRole.assign).not.toHaveBeenCalled();
+      expect(defaultRole.lockPolicy).not.toHaveBeenCalled();
     };
 
     it('right code: marks the attempt used, activates the user, returns id/email/status', async () => {
@@ -301,6 +302,19 @@ describe('RegistrationService', () => {
       expect(defaultRole.assign).toHaveBeenCalledWith(user.id);
       expect(result).toBeInstanceOf(RegisterResponseDto);
       expect(result).toEqual({ id: user.id, email: dto.email, status: 'active' });
+    });
+
+    it('right code: locks the policy before the user row is touched (no deadlock with blocking)', async () => {
+      const order: string[] = [];
+      defaultRole.lockPolicy.mockImplementation(() => order.push('policy'));
+      usersService.activate.mockImplementation(() => {
+        order.push('user');
+        return Promise.resolve(activeUser);
+      });
+
+      await service.confirm(otpBody);
+
+      expect(order).toEqual(['policy', 'user']);
     });
 
     it('magic link: looks the attempt up by the HMAC of the token', async () => {

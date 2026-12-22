@@ -72,7 +72,10 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Routes** (Swagger tag `users`): `GET /users/:userId` returns the safe profile (`id`, `email`, `displayName`, `photoUrl`, `status`, `createdAt`, `updatedAt`), `GET /users/:userId/photo` the photo (WebP)
 - **Access:** your own id needs `users@read`; someone else's also `users@read_any`, checked before the lookup (a missing id without it is 403, not 404). Reads are limited per user: `THROTTLE_USER_READ_OWN_LIMIT` (120) and `THROTTLE_USER_READ_FOREIGN_LIMIT` (60) per `THROTTLE_USER_READ_TTL`
 - **Photos:** `users.photo_key` holds an opaque storage key, never a path or URL. `PhotoStorage` reads it; the development implementation is a local folder (`USERS_PHOTO_DIR`, default `./storage/photos`, git-ignored). `photoUrl` points at the protected route and is built from `PUBLIC_API_BASE_URL` (https in production)
-- **Layout:** the routes live in `UserViewModule` on top of `UsersModule` (data only): `AuthModule` and `RbacModule` already depend on `UsersModule`, so routes that need the authorization policy cannot sit inside it
+- **Change** (`PATCH /users/:userId`): 1-3 of `displayName` (null clears it), `email`, `status` (`active`/`blocked`). Your own `displayName` needs `users@update`; someone else's profile, or `email`/`status` even for yourself, also `users@update_any`, checked before the lookup. Unknown, repeated or read-only fields are 400; values equal to the current ones change nothing (same `updatedAt`). Per-user limit: `THROTTLE_USER_UPDATE_LIMIT` (30) per `THROTTLE_USER_UPDATE_TTL` (1 hour)
+- **Blocking:** `status: blocked` ends the user's sessions (access and refresh check the status) and consumes an open login code. It is refused (409 `rbac_last_manager`) when no other active user with `rbac@manage` would remain. Lock order everywhere: policy version → user row → the user's challenges
+- **JSON bodies** with a repeated key are 400 on every route (otherwise the last value would silently win)
+- **Layout:** the routes live in `UserViewModule` and `UserUpdateModule` on top of `UsersModule` (data only): `AuthModule` and `RbacModule` already depend on `UsersModule`, so routes that need the authorization policy cannot sit inside it
 
 ## Libraries
 

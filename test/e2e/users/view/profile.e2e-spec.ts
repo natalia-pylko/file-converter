@@ -23,7 +23,7 @@ import {
   unknownId,
   USER_NOT_FOUND,
   ViewApp,
-} from './users-view-kit';
+} from '../users-kit';
 
 // Real session, real RBAC snapshot (reset per test): only the order of the checks decides the status.
 describe('GET /users/:userId (e2e)', () => {
