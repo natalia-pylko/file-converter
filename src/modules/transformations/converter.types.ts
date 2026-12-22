@@ -32,6 +32,7 @@ export interface Converter {
   readonly type: TransformationType;
   readonly source: string;
   readonly target: string;
+  /** Rejects only with ConversionPoolBusyError; any other failure is an outcome. */
   convert(task: ConversionTask): Promise<ConversionOutcome>;
 }
 

@@ -5,8 +5,8 @@ import type { MultipartFile } from '@fastify/multipart';
 import type { FastifyRequest } from 'fastify';
 
 import { MULTIPART_LIMITS } from '@/core/http/request/multipart.constants';
+import { errorCodeOf } from '@/core/logging/error-code';
 
-import { errorCodeOf } from '../../error-code';
 import { TempAreaUnavailableError } from '../../temp/temp-area-unavailable.error';
 import {
   InvalidConversionRequestException,
@@ -141,7 +141,7 @@ async function store(
     try {
       await action();
     } catch (error) {
-      diskError = new TempAreaUnavailableError(errorCodeOf(error));
+      diskError = new TempAreaUnavailableError(errorCodeOf(error) ?? 'unknown');
     }
   };
 

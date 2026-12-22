@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 
 import type { TextTransformationsSettings } from '../text-transformations.settings';
-import { ConversionPoolBusyError } from './conversion-pool-busy.error';
+import { ConversionPoolBusyError } from '../../conversion-pool-busy.error';
 import { TextConversionPool } from './text-conversion.pool';
 import type { TextConversionJob } from './text-conversion.types';
 

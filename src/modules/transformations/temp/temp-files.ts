@@ -4,8 +4,10 @@ import { join } from 'node:path';
 
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
+import { errorCodeOf } from '@/core/logging/error-code';
+
 import { TransformationsSettings } from '../transformations.settings';
-import { errorCodeOf } from '../error-code';
+
 import { TempAreaUnavailableError } from './temp-area-unavailable.error';
 import type { TempPair } from './temp-files.types';
 
@@ -32,7 +34,7 @@ export class TempFiles implements OnModuleInit {
       this.logger.error({
         message: 'Temporary folder is unavailable',
         event: 'transformation_temp_unavailable',
-        errorCode: errorCodeOf(error),
+        errorCode: errorCodeOf(error) ?? 'unknown',
       });
     }
   }
@@ -41,7 +43,7 @@ export class TempFiles implements OnModuleInit {
     try {
       await this.ensureDir();
     } catch (error) {
-      throw new TempAreaUnavailableError(errorCodeOf(error));
+      throw new TempAreaUnavailableError(errorCodeOf(error) ?? 'unknown');
     }
     const base = join(this.settings.tempDir, randomBytes(16).toString('hex'));
     const inputPath = `${base}.input`;
@@ -79,7 +81,7 @@ export class TempFiles implements OnModuleInit {
       this.logger.warn({
         message: 'Temporary file was not removed',
         event: 'transformation_temp_cleanup_failed',
-        errorCode: errorCodeOf(error),
+        errorCode: errorCodeOf(error) ?? 'unknown',
       });
     }
   }

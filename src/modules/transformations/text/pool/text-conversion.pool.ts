@@ -5,7 +5,7 @@ import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Piscina } from 'piscina';
 
 import { TextTransformationsSettings } from '../text-transformations.settings';
-import { ConversionPoolBusyError } from './conversion-pool-busy.error';
+import { ConversionPoolBusyError } from '../../conversion-pool-busy.error';
 import type { TextConversionJob, TextConversionResult } from './text-conversion.types';
 
 // .ts under Jest, .js in the build: the thread starts from the same kind of file as this one.

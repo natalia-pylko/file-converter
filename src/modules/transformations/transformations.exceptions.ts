@@ -133,7 +133,8 @@ export class ConversionBusyException extends ServiceUnavailableException {
 }
 
 export class TempAreaUnavailableException extends ServiceUnavailableException {
-  constructor() {
+  /** `code`: the system code (ENOSPC), read by the error log; the body never carries it. */
+  constructor(readonly code = 'temp_area_unavailable') {
     super(
       codedErrorBody(
         503,
@@ -147,7 +148,8 @@ export class TempAreaUnavailableException extends ServiceUnavailableException {
 
 /** 503: without a history row the result is not given out. */
 export class HistoryUnavailableException extends ServiceUnavailableException {
-  constructor() {
+  /** `code`: the database code, read by the error log; the body never carries it. */
+  constructor(readonly code = 'history_unavailable') {
     super(
       codedErrorBody(
         503,

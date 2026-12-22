@@ -403,6 +403,83 @@ describe('OpenAPI (e2e)', () => {
       }
     });
 
+    it('POST /api/convert documents the form, the file, its headers and every error code', () => {
+      const operation = doc.paths['/api/convert'].post as unknown as {
+        security?: unknown;
+        requestBody: { content: Record<string, { schema: { required: string[] } }> };
+        responses: Record<
+          string,
+          {
+            content?: Record<
+              string,
+              {
+                example?: { code?: string };
+                examples?: Record<string, { value: { code?: string } }>;
+              }
+            >;
+            headers?: object;
+          }
+        >;
+      };
+      const codesOf = (status: string) => {
+        const body = operation.responses[status].content?.['application/json'];
+        const examples = Object.values(body?.examples ?? {}).map(({ value }) => value.code);
+        return body?.example ? [body.example.code] : examples;
+      };
+
+      expect(operation.security).toEqual([{ access_token: [] }]);
+      expect(operation.requestBody.content['multipart/form-data'].schema.required).toEqual([
+        'file',
+        'targetFormat',
+      ]);
+      expect(Object.keys(operation.responses['200'].content ?? {})).toEqual([
+        'text/csv',
+        'application/json',
+        'application/xml',
+        'application/yaml',
+      ]);
+      expect(Object.keys(operation.responses['200'].headers ?? {})).toEqual([
+        'Content-Disposition',
+        'X-Transformation-Id',
+        'X-Save-Status',
+      ]);
+      expect(codesOf('400')).toEqual([
+        'convert_invalid_request',
+        'invalid_encoding',
+        'invalid_syntax',
+        'unsupported_structure',
+      ]);
+      expect(codesOf('413')).toEqual([
+        'file_too_large',
+        'result_too_large',
+        'document_too_complex',
+      ]);
+      expect(codesOf('415')).toEqual(['format_unsupported', 'binary_content']);
+      expect(codesOf('503')).toEqual(
+        expect.arrayContaining([
+          'conversion_busy',
+          'temp_area_unavailable',
+          'history_unavailable',
+          'authorization_unavailable',
+        ]),
+      );
+      expect(codesOf('504')).toEqual(['conversion_timeout']);
+      expect(Object.keys(operation.responses)).toEqual(
+        expect.arrayContaining(['401', '403', '429']),
+      );
+    });
+
+    it('GET /api/convert/formats documents the list and the access errors', () => {
+      const { responses, security } = doc.paths['/api/convert/formats'].get;
+
+      expect(security).toEqual([{ access_token: [] }]);
+      expect(Object.keys(responses).sort()).toEqual(['200', '401', '403', '429', '503']);
+      expect(Object.keys(doc.components.schemas.ConvertDirectionDto.properties ?? {})).toEqual([
+        'source',
+        'target',
+      ]);
+    });
+
     it('GET /admin/users documents the seven parameters, the page and every error status', () => {
       const operation = doc.paths['/admin/users'].get as unknown as {
         security?: unknown;
@@ -657,6 +734,7 @@ describe('OpenAPI (e2e)', () => {
         path.startsWith('/admin/rbac/') ||
         path === '/admin/users' ||
         path.startsWith('/users/') ||
+        path.startsWith('/api/convert') ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
         Object.entries(operations)

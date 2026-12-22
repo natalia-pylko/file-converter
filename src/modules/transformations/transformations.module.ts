@@ -6,6 +6,7 @@ import { UsersModule } from '@/modules/users/users.module';
 import { ConverterRegistry } from './converter.registry';
 import { TempFiles } from './temp/temp-files';
 import { Transformation } from './transformation.entity';
+import { TransformationRunner } from './transformation.runner';
 import { TransformationsEraser } from './transformations.eraser';
 import { TransformationsRepository } from './transformations.repository';
 import { TransformationsSettings } from './transformations.settings';
@@ -19,7 +20,8 @@ import { TransformationsSettings } from './transformations.settings';
     TransformationsSettings,
     ConverterRegistry,
     TempFiles,
+    TransformationRunner,
   ],
-  exports: [TransformationsRepository, TransformationsSettings, ConverterRegistry, TempFiles],
+  exports: [TransformationsSettings, ConverterRegistry, TransformationRunner],
 })
 export class TransformationsModule {}
