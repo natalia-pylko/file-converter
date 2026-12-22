@@ -4,12 +4,14 @@ import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
 import type { Config } from '@/core/config/config.types';
+import { RbacBootstrap } from '@/modules/rbac/bootstrap/rbac-bootstrap';
 import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 import { RbacSnapshotStore } from '@/modules/rbac/policy/rbac-snapshot.store';
 import { UserPhotoEraser } from '@/modules/users/photo/user-photo.eraser';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
+import { resetRbac } from '../rbac/rbac-test-kit';
 import { MisconfiguredTestModule } from '../../support/misconfigured-test.module';
 
 describe('GET /health/live and /health/ready (e2e)', () => {
@@ -17,6 +19,9 @@ describe('GET /health/live and /health/ready (e2e)', () => {
 
   beforeEach(async () => {
     app = await createTestApp();
+    // Other specs may leave roles without `user`: start from the default configuration.
+    await resetRbac(app);
+    await app.get(RbacBootstrap).onApplicationBootstrap();
   });
 
   afterEach(async () => {
@@ -45,6 +50,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
         redis: { status: 'up' },
         routes: { status: 'up' },
         rbac: { status: 'up' },
+        defaultRole: { status: 'up' },
         userData: { status: 'up' },
       },
     });
@@ -143,6 +149,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     expect(res.json<{ details: unknown }>().details).toEqual({
       routes: { status: 'down', problems: 1 },
       rbac: { status: 'up' },
+      defaultRole: { status: 'up' },
       userData: { status: 'up' },
     });
   });

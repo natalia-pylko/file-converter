@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { DefaultRoleReadiness } from '@/core/health/checks/default-role-readiness';
 import { PolicyReadiness } from '@/core/health/checks/policy-readiness';
 // File import only: RbacModule provides the contract, it never imports AuthorizationModule.
 import { AuthorizationPolicy } from '@/core/access/authorization-policy';
@@ -23,6 +24,7 @@ import { RbacUserRolesController } from './admin/user-roles/rbac-user-roles.cont
 import { RbacUserRolesService } from './admin/user-roles/rbac-user-roles.service';
 import { RbacRolesController } from './admin/roles/rbac-roles.controller';
 import { RbacRolesService } from './admin/roles/rbac-roles.service';
+import { DefaultRoleCheck } from './bootstrap/default-role.check';
 import { DefaultRoleAssigner } from './bootstrap/default-role.assigner';
 import { RbacAudit } from './rbac-audit';
 import { RbacAuthorizationPolicy } from './policy/rbac-authorization.policy';
@@ -67,6 +69,7 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
     UserAccessRevoker,
     { provide: AuthorizationPolicy, useClass: RbacAuthorizationPolicy },
     { provide: PolicyReadiness, useExisting: RbacSnapshotStore },
+    { provide: DefaultRoleReadiness, useClass: DefaultRoleCheck },
   ],
   exports: [
     AuthorizationPolicy,
@@ -76,6 +79,7 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
     RbacPolicyRepository,
     DefaultRoleAssigner,
     PolicyReadiness,
+    DefaultRoleReadiness,
     UserAccessRevoker,
   ],
 })

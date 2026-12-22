@@ -24,7 +24,7 @@ import {
   ROLE_USER_DESCRIPTION,
   USER_ROLE_ACTIONS,
 } from '../rbac.constants';
-import type { PolicyRows } from '../rbac.types';
+import type { ModulePermission, PolicyRows } from '../rbac.types';
 
 @Injectable()
 export class RbacPolicyRepository {
@@ -147,6 +147,49 @@ export class RbacPolicyRepository {
     await this.grantActions.insert(
       usersActions.map((a) => ({ grantId: userGrant.id, permissionActionId: a.id })),
     );
+  }
+
+  async roleExists(name: string): Promise<boolean> {
+    return this.roles.existsBy({ name });
+  }
+
+  /** Creates the permission with its default grants; an existing one (even edited) is left alone → false.
+   * Runs in the caller's transaction, under lockState(). */
+  async seedModulePermission(permission: ModulePermission): Promise<boolean> {
+    const inserted = await this.permissions
+      .createQueryBuilder()
+      .insert()
+      .values({ name: permission.name })
+      .orIgnore()
+      .returning(['id'])
+      .execute();
+    const [created] = inserted.raw as { id: string }[];
+    if (!created) {
+      return false;
+    }
+    const actions = await this.permissionActions.save(
+      permission.actions.map((name) => ({ permissionId: created.id, name })),
+    );
+    const roles = await this.roles.find({
+      where: { name: In([ROLE_USER, ROLE_ADMIN]) },
+      select: { id: true, name: true },
+    });
+    const grants = await this.grants.save(
+      roles.map(({ id, name }) => ({
+        roleId: id,
+        permissionId: created.id,
+        allActions: name === ROLE_ADMIN,
+      })),
+    );
+    const userActions = actions.filter(({ name }) => permission.userActions.includes(name));
+    await this.grantActions.insert(
+      grants
+        .filter(({ allActions }) => !allActions)
+        .flatMap((grant) =>
+          userActions.map((action) => ({ grantId: grant.id, permissionActionId: action.id })),
+        ),
+    );
+    return true;
   }
 
   /** Same rule as isAllowed(): a grant on `rbac` with all actions or with `manage`; active users only. */

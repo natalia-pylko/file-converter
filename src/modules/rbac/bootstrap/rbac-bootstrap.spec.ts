@@ -27,6 +27,8 @@ describe('RbacBootstrap', () => {
     | 'findUserStatus'
     | 'assignRole'
     | 'assignRoleToActiveUsersWithoutRoles'
+    | 'roleExists'
+    | 'seedModulePermission'
     | 'bumpVersion',
     jest.Mock
   >;
@@ -71,6 +73,8 @@ describe('RbacBootstrap', () => {
       findUserStatus: jest.fn(),
       assignRole: jest.fn(),
       assignRoleToActiveUsersWithoutRoles: tracked('assignRoleToActiveUsersWithoutRoles', 2),
+      roleExists: tracked('roleExists', true),
+      seedModulePermission: tracked('seedModulePermission', false),
       bumpVersion: tracked('bumpVersion', 4),
     };
     store = { reload: tracked('reload', {}) };
@@ -97,6 +101,8 @@ describe('RbacBootstrap', () => {
       'lockState',
       'isConfigEmpty',
       'seedDefaults',
+      'roleExists',
+      'seedModulePermission',
       'hasActiveRbacManager',
       'findUserStatus',
       'assignRole',
@@ -120,8 +126,51 @@ describe('RbacBootstrap', () => {
 
     await bootstrap.onApplicationBootstrap();
 
-    expect(calls).toEqual(['lockState', 'isConfigEmpty', 'hasActiveRbacManager', 'reload']);
+    expect(calls).toEqual([
+      'lockState',
+      'isConfigEmpty',
+      'roleExists',
+      'seedModulePermission',
+      'hasActiveRbacManager',
+      'reload',
+    ]);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('existing config, new module permission → seeded, one bump', async () => {
+    given({ empty: false, hasManager: true });
+    repository.seedModulePermission = tracked('seedModulePermission', true);
+
+    await bootstrap.onApplicationBootstrap();
+
+    expect(repository.seedModulePermission).toHaveBeenCalledWith({
+      name: 'transformations',
+      actions: ['convert', 'history', 'history_any', 'download', 'download_any'],
+      userActions: ['convert', 'history', 'download'],
+    });
+    expect(repository.bumpVersion).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'rbac_module_permission_seeded',
+        permission: 'transformations',
+      }),
+    );
+  });
+
+  it('no `user` role → the module permission is skipped with a warning, no bump', async () => {
+    given({ empty: false, hasManager: true });
+    repository.roleExists = tracked('roleExists', false);
+
+    await bootstrap.onApplicationBootstrap();
+
+    expect(repository.seedModulePermission).not.toHaveBeenCalled();
+    expect(repository.bumpVersion).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'rbac_module_permission_skipped',
+        permission: 'transformations',
+      }),
+    );
   });
 
   it('safety net: config exists, no manager, env user active → admin + one bump, no user roles', async () => {

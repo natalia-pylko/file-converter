@@ -80,6 +80,24 @@ export class RbacAudit {
     });
   }
 
+  modulePermissionSeeded(permission: string): void {
+    this.logger.log({
+      message: `RBAC bootstrap: permission "${permission}" created`,
+      event: 'rbac_module_permission_seeded',
+      permission,
+    });
+  }
+
+  /** Without the `user` role nobody could get the default grant: the next startup tries again. */
+  modulePermissionSkipped(permission: string): void {
+    this.logger.warn({
+      message: `RBAC bootstrap: role "user" not found, defaults of "${permission}" skipped`,
+      event: 'rbac_module_permission_skipped',
+      permission,
+      reason: 'default_role_missing',
+    });
+  }
+
   bootstrapFailed(error: Error): void {
     this.logger.error(
       {

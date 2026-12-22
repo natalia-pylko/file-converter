@@ -16,6 +16,13 @@ export interface PolicyRows {
   userRoles: Pick<UserRole, 'userId' | 'roleId'>[];
 }
 
+export interface ModulePermission {
+  readonly name: string;
+  readonly actions: readonly string[];
+  /** The part of `actions` granted to the default `user` role. */
+  readonly userActions: readonly string[];
+}
+
 export type GrantRule =
   | { readonly allActions: true }
   | { readonly allActions: false; readonly actions: ReadonlySet<string> };
