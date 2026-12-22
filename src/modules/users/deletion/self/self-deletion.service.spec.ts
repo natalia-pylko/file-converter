@@ -124,9 +124,9 @@ describe('SelfDeletionService', () => {
     jest.restoreAllMocks();
   });
 
-  describe('findReplay', () => {
+  describe('findJobByKey', () => {
     it('an unknown key: null, nothing logged', async () => {
-      await expect(service.findReplay(userId, jobId)).resolves.toBeNull();
+      await expect(service.findJobByKey(userId, jobId)).resolves.toBeNull();
       expect(logged).toEqual([]);
     });
 
@@ -135,7 +135,7 @@ describe('SelfDeletionService', () => {
       async (status) => {
         jobs.findById.mockResolvedValue({ id: jobId, userId, status });
 
-        await expect(service.findReplay(userId, jobId)).resolves.toEqual({ jobId, status });
+        await expect(service.findJobByKey(userId, jobId)).resolves.toEqual({ jobId, status });
 
         expect(calls).toEqual([]);
         expect(logged).toEqual([
@@ -151,7 +151,7 @@ describe('SelfDeletionService', () => {
     it('another user’s job: 409 and the conflict event', async () => {
       jobs.findById.mockResolvedValue({ id: jobId, userId: 'someone', status: 'queued' });
 
-      await expect(service.findReplay(userId, jobId)).rejects.toThrow(
+      await expect(service.findJobByKey(userId, jobId)).rejects.toThrow(
         IdempotencyKeyConflictException,
       );
 
@@ -163,15 +163,17 @@ describe('SelfDeletionService', () => {
     it('the database fails: 503 without SQL or the key in the log', async () => {
       jobs.findById.mockRejectedValue(new QueryFailedError('SELECT', [jobId], new Error(jobId)));
 
-      await expect(service.findReplay(userId, jobId)).rejects.toThrow(DeletionUnavailableException);
+      await expect(service.findJobByKey(userId, jobId)).rejects.toThrow(
+        DeletionUnavailableException,
+      );
 
       expect(JSON.stringify(logged)).not.toContain(jobId);
     });
   });
 
-  describe('confirm', () => {
+  describe('confirmDeletion', () => {
     it('the right code: locks, then closes the challenge and begins the deletion', async () => {
-      await expect(service.confirm(userId, jobId, right)).resolves.toEqual({
+      await expect(service.confirmDeletion(userId, jobId, right)).resolves.toEqual({
         jobId,
         status: 'queued',
       });
@@ -195,7 +197,7 @@ describe('SelfDeletionService', () => {
     it('the right link', async () => {
       challengeIs({ method: ConfirmationMethod.MagicLink, secretHash: `hash(${linkSecret})` });
 
-      await service.confirm(userId, jobId, { token: `${challengeId}.${linkSecret}` });
+      await service.confirmDeletion(userId, jobId, { token: `${challengeId}.${linkSecret}` });
 
       expect(challenges.findOwnWithLock).toHaveBeenCalledWith(challengeId, userId);
       expect(writes()).toEqual(['consume:confirmed', 'begin']);
@@ -204,7 +206,7 @@ describe('SelfDeletionService', () => {
     it('user data without an eraser: 503 before any lock', async () => {
       coverage.problems.mockReturnValue(['secret_table']);
 
-      await expect(service.confirm(userId, jobId, right)).rejects.toThrow(
+      await expect(service.confirmDeletion(userId, jobId, right)).rejects.toThrow(
         DeletionNotReadyException,
       );
 
@@ -214,7 +216,9 @@ describe('SelfDeletionService', () => {
     it('unknown or someone else’s challenge: 400', async () => {
       challenges.findOwnWithLock.mockResolvedValue(null);
 
-      await expect(service.confirm(userId, jobId, right)).rejects.toMatchObject({ status: 400 });
+      await expect(service.confirmDeletion(userId, jobId, right)).rejects.toMatchObject({
+        status: 400,
+      });
 
       expect(writes()).toEqual([]);
     });
@@ -231,7 +235,9 @@ describe('SelfDeletionService', () => {
       async (_n, fields, status) => {
         challengeIs(fields);
 
-        await expect(service.confirm(userId, jobId, wrong)).rejects.toMatchObject({ status });
+        await expect(service.confirmDeletion(userId, jobId, wrong)).rejects.toMatchObject({
+          status,
+        });
 
         expect(writes()).toEqual([]);
       },
@@ -240,7 +246,9 @@ describe('SelfDeletionService', () => {
     it('the user is no longer active: 401, the challenge is closed, the secret is not compared', async () => {
       userIs(UserStatus.Blocked);
 
-      await expect(service.confirm(userId, jobId, right)).rejects.toMatchObject({ status: 401 });
+      await expect(service.confirmDeletion(userId, jobId, right)).rejects.toMatchObject({
+        status: 401,
+      });
 
       expect(writes()).toEqual(['consume:user_inactive']);
       expect(secrets.matches).not.toHaveBeenCalled();
@@ -249,7 +257,9 @@ describe('SelfDeletionService', () => {
     it('a wrong code: 400 and one more attempt', async () => {
       challengeIs({ attempts: 3 });
 
-      await expect(service.confirm(userId, jobId, wrong)).rejects.toMatchObject({ status: 400 });
+      await expect(service.confirmDeletion(userId, jobId, wrong)).rejects.toMatchObject({
+        status: 400,
+      });
 
       expect(writes()).toEqual(['attempts+1']);
       expect(logged).toEqual([expect.objectContaining({ reason: 'wrong_secret' })]);
@@ -258,7 +268,9 @@ describe('SelfDeletionService', () => {
     it('the 5th wrong code: still 400, and the challenge is closed', async () => {
       challengeIs({ attempts: 4 });
 
-      await expect(service.confirm(userId, jobId, wrong)).rejects.toMatchObject({ status: 400 });
+      await expect(service.confirmDeletion(userId, jobId, wrong)).rejects.toMatchObject({
+        status: 400,
+      });
 
       expect(writes()).toEqual(['attempts+1', 'consume:attempts_exhausted']);
     });
@@ -266,14 +278,14 @@ describe('SelfDeletionService', () => {
     it('the 5th code is right: accepted', async () => {
       challengeIs({ attempts: 4 });
 
-      await expect(service.confirm(userId, jobId, right)).resolves.toMatchObject({ jobId });
+      await expect(service.confirmDeletion(userId, jobId, right)).resolves.toMatchObject({ jobId });
     });
 
     it('a wrong link: 400 without a counter', async () => {
       challengeIs({ method: ConfirmationMethod.MagicLink });
 
       await expect(
-        service.confirm(userId, jobId, { token: `${challengeId}.${linkSecret}` }),
+        service.confirmDeletion(userId, jobId, { token: `${challengeId}.${linkSecret}` }),
       ).rejects.toMatchObject({ status: 400 });
 
       expect(writes()).toEqual([]);
@@ -289,13 +301,13 @@ describe('SelfDeletionService', () => {
         userIs(UserStatus.Deleting);
         challengeIs({ consumedReason: DeletionConsumedReason.JobExists });
 
-        await expect(service.confirm(userId, jobId, right)).resolves.toEqual(existing);
+        await expect(service.confirmDeletion(userId, jobId, right)).resolves.toEqual(existing);
 
         expect(writes()).toEqual([]);
       });
 
       it('the challenge still open: closed as job_exists, that job', async () => {
-        await expect(service.confirm(userId, jobId, right)).resolves.toEqual(existing);
+        await expect(service.confirmDeletion(userId, jobId, right)).resolves.toEqual(existing);
 
         expect(writes()).toEqual(['consume:job_exists']);
       });
@@ -304,8 +316,10 @@ describe('SelfDeletionService', () => {
         userIs(UserStatus.Deleting);
         challengeIs({ consumedReason: DeletionConsumedReason.Confirmed });
 
-        await expect(service.confirm(userId, jobId, right)).resolves.toEqual(existing);
-        await expect(service.confirm(userId, jobId, wrong)).rejects.toMatchObject({ status: 400 });
+        await expect(service.confirmDeletion(userId, jobId, right)).resolves.toEqual(existing);
+        await expect(service.confirmDeletion(userId, jobId, wrong)).rejects.toMatchObject({
+          status: 400,
+        });
 
         expect(writes()).toEqual([]);
       });
@@ -315,7 +329,7 @@ describe('SelfDeletionService', () => {
       userIs(UserStatus.Deleting);
       jobs.findByIdAndUserId.mockResolvedValue({ id: jobId, userId, status: 'queued' });
 
-      await expect(service.confirm(userId, jobId, wrong)).resolves.toEqual({
+      await expect(service.confirmDeletion(userId, jobId, wrong)).resolves.toEqual({
         jobId,
         status: 'queued',
       });
@@ -328,7 +342,7 @@ describe('SelfDeletionService', () => {
     it('closed as job_exists but no job: 503 and the inconsistency event', async () => {
       challengeIs({ consumedReason: DeletionConsumedReason.JobExists });
 
-      await expect(service.confirm(userId, jobId, right)).rejects.toThrow(
+      await expect(service.confirmDeletion(userId, jobId, right)).rejects.toThrow(
         DeletionInconsistentException,
       );
 
@@ -341,7 +355,7 @@ describe('SelfDeletionService', () => {
     ])('%s: thrown, so the transaction rolls back, and logged', async (_n, error, result) => {
       acceptance.begin.mockRejectedValue(error);
 
-      await expect(service.confirm(userId, jobId, right)).rejects.toBe(error);
+      await expect(service.confirmDeletion(userId, jobId, right)).rejects.toBe(error);
 
       expect(logged).toEqual([
         expect.objectContaining({ event: 'users_deletion_rejected', result }),

@@ -20,7 +20,7 @@ describe('SelfDeletionController.confirm', () => {
   const reply = {} as FastifyReply;
   const receipt = { jobId: key, status: 'queued', statusUrl: `/users/${self}/deletion-status` };
 
-  const deletion = { findReplay: jest.fn(), confirm: jest.fn() };
+  const deletion = { findJobByKey: jest.fn(), confirmDeletion: jest.fn() };
   const cookies = { clear: jest.fn() };
   const controller = new SelfDeletionController(
     new OwnershipCheck({ denied: jest.fn() } as unknown as AuthorizationAudit),
@@ -33,14 +33,14 @@ describe('SelfDeletionController.confirm', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    deletion.findReplay.mockResolvedValue(null);
-    deletion.confirm.mockResolvedValue({ jobId: key, status: 'queued' });
+    deletion.findJobByKey.mockResolvedValue(null);
+    deletion.confirmDeletion.mockResolvedValue({ jobId: key, status: 'queued' });
   });
 
   it('own session, new key: confirms and expires the cookies', async () => {
     await expect(confirm(self)).resolves.toEqual(receipt);
 
-    expect(deletion.confirm).toHaveBeenCalledWith(self, key, body);
+    expect(deletion.confirmDeletion).toHaveBeenCalledWith(self, key, body);
     expect(cookies.clear).toHaveBeenCalledWith(reply);
   });
 
@@ -52,7 +52,7 @@ describe('SelfDeletionController.confirm', () => {
         BadRequestException,
       );
 
-      expect(deletion.findReplay).not.toHaveBeenCalled();
+      expect(deletion.findJobByKey).not.toHaveBeenCalled();
     },
   );
 
@@ -62,18 +62,18 @@ describe('SelfDeletionController.confirm', () => {
   ])(
     'a known key, %s: the existing job without confirming, cookies expired',
     async (_case, actor) => {
-      deletion.findReplay.mockResolvedValue({ jobId: key, status: 'running' });
+      deletion.findJobByKey.mockResolvedValue({ jobId: key, status: 'running' });
 
       await expect(confirm(actor)).resolves.toEqual({ ...receipt, status: 'running' });
 
-      expect(deletion.findReplay).toHaveBeenCalledWith(self, key);
-      expect(deletion.confirm).not.toHaveBeenCalled();
+      expect(deletion.findJobByKey).toHaveBeenCalledWith(self, key);
+      expect(deletion.confirmDeletion).not.toHaveBeenCalled();
       expect(cookies.clear).toHaveBeenCalledTimes(1);
     },
   );
 
   it('a known key while another user is signed in: their cookies stay', async () => {
-    deletion.findReplay.mockResolvedValue({ jobId: key, status: 'queued' });
+    deletion.findJobByKey.mockResolvedValue({ jobId: key, status: 'queued' });
 
     await expect(confirm(other)).resolves.toEqual(receipt);
 
@@ -83,19 +83,19 @@ describe('SelfDeletionController.confirm', () => {
   it('no session and an unknown key: 401, nothing confirmed or cleared', async () => {
     await expect(confirm(undefined)).rejects.toThrow(InvalidSessionException);
 
-    expect(deletion.confirm).not.toHaveBeenCalled();
+    expect(deletion.confirmDeletion).not.toHaveBeenCalled();
     expect(cookies.clear).not.toHaveBeenCalled();
   });
 
   it('someone else’s id and an unknown key: 403, nothing confirmed', async () => {
     await expect(confirm(other)).rejects.toThrow(OwnershipDeniedException);
 
-    expect(deletion.confirm).not.toHaveBeenCalled();
+    expect(deletion.confirmDeletion).not.toHaveBeenCalled();
     expect(cookies.clear).not.toHaveBeenCalled();
   });
 
   it('a refused confirm keeps the cookies', async () => {
-    deletion.confirm.mockRejectedValue(new IdempotencyKeyConflictException());
+    deletion.confirmDeletion.mockRejectedValue(new IdempotencyKeyConflictException());
 
     await expect(confirm(self)).rejects.toThrow(IdempotencyKeyConflictException);
 

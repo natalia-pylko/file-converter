@@ -56,8 +56,8 @@ export class SelfDeletionService {
   ) {}
 
   /** The job this key already created for this user; reads only, so it is safe without a session. */
-  async findReplay(userId: string, jobId: string): Promise<AcceptedDeletion | null> {
-    const job = await this.safely(() => this.jobs.findById(jobId));
+  async findJobByKey(userId: string, jobId: string): Promise<AcceptedDeletion | null> {
+    const job = await this.withDeletionErrors(() => this.jobs.findById(jobId));
     if (!job) {
       return null;
     }
@@ -70,7 +70,7 @@ export class SelfDeletionService {
   }
 
   /** The caller checked that userId is the actor and that the key is new. */
-  async confirm(
+  async confirmDeletion(
     userId: string,
     jobId: string,
     body: ConfirmChallengeBody,
@@ -80,8 +80,8 @@ export class SelfDeletionService {
       this.deletionAudit.notReady(OPERATION);
       throw new DeletionNotReadyException();
     }
-    const outcome = await this.safely(() =>
-      this.confirmInTransaction(userId, jobId, inputOf(body)),
+    const outcome = await this.withDeletionErrors(() =>
+      this.confirmInTransaction(userId, jobId, toConfirmInput(body)),
     );
     if (outcome.kind !== 'accepted') {
       this.audit.rejected(outcome.reason);
@@ -114,8 +114,8 @@ export class SelfDeletionService {
     }
     const rejection = rejectionOf(challenge, input.method, now);
     if (rejection) {
-      return rejection.kind === 'job_exists' || this.lostTheRace(challenge, input)
-        ? this.existingJob(userId)
+      return rejection.kind === 'job_exists' || this.isSameCodeAlreadyConfirmed(challenge, input)
+        ? this.getUserDeletionJob(userId)
         : rejection;
     }
     if (user?.status !== UserStatus.Active) {
@@ -127,7 +127,7 @@ export class SelfDeletionService {
     }
     if (await this.jobs.findByUserIdWithLock(userId)) {
       await this.challenges.consume(challenge.id, DeletionConsumedReason.JobExists, now);
-      return this.existingJob(userId);
+      return this.getUserDeletionJob(userId);
     }
 
     // Confirmed first: begin() closes whatever deletion challenge is still open.
@@ -137,7 +137,10 @@ export class SelfDeletionService {
   }
 
   /** The same right secret under two keys at once: the second gets the job of the first, not a 400. */
-  private lostTheRace(challenge: DeletionChallenge, { method, secret }: ConfirmInput): boolean {
+  private isSameCodeAlreadyConfirmed(
+    challenge: DeletionChallenge,
+    { method, secret }: ConfirmInput,
+  ): boolean {
     return (
       challenge.consumedReason === DeletionConsumedReason.Confirmed &&
       challenge.method === method &&
@@ -145,7 +148,7 @@ export class SelfDeletionService {
     );
   }
 
-  private async existingJob(userId: string): Promise<Accepted> {
+  private async getUserDeletionJob(userId: string): Promise<Accepted> {
     const job = await this.jobs.findByUserIdWithLock(userId);
     if (!job) {
       throw new DeletionInconsistentException();
@@ -173,7 +176,7 @@ export class SelfDeletionService {
   }
 
   /** 503: a lost COMMIT leaves the outcome unknown; a retry with the same key is safe either way. */
-  private async safely<T>(work: () => Promise<T>): Promise<T> {
+  private async withDeletionErrors<T>(work: () => Promise<T>): Promise<T> {
     try {
       return await work();
     } catch (error) {
@@ -192,7 +195,7 @@ export class SelfDeletionService {
   }
 }
 
-function inputOf(body: ConfirmChallengeBody): ConfirmInput {
+function toConfirmInput(body: ConfirmChallengeBody): ConfirmInput {
   if ('token' in body) {
     return { ...parseLinkToken(body.token), method: ConfirmationMethod.MagicLink };
   }

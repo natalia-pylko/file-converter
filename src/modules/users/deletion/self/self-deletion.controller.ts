@@ -86,17 +86,17 @@ export class SelfDeletionController {
   ): Promise<DeletionAcceptedDto> {
     const key = idempotencyKey.transform(rawKey);
     // First: the accepted request ended the session, so its repeat comes without one.
-    const accepted =
-      (await this.deletion.findReplay(userId, key)) ??
-      (await this.confirmNew(actorUserId, userId, key, body));
+    const deletionJob =
+      (await this.deletion.findJobByKey(userId, key)) ??
+      (await this.confirmNewDeletion(actorUserId, userId, key, body));
     // Someone else may have signed in since: their session is not the one that ended.
     if (actorUserId === undefined || actorUserId === userId) {
       this.cookies.clear(reply);
     }
-    return DeletionAcceptedDto.of(userId, accepted);
+    return DeletionAcceptedDto.of(userId, deletionJob);
   }
 
-  private async confirmNew(
+  private async confirmNewDeletion(
     actorUserId: string | undefined,
     userId: string,
     key: string,
@@ -106,6 +106,6 @@ export class SelfDeletionController {
       throw new InvalidSessionException();
     }
     this.ownership.assert(userId, actorUserId, 'SelfDeletionController.confirm');
-    return this.deletion.confirm(userId, key, body);
+    return this.deletion.confirmDeletion(userId, key, body);
   }
 }
