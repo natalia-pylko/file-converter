@@ -31,7 +31,7 @@ import { EmailTakenException } from '@/modules/users/users.exceptions';
 
 import { ConfirmMagicLinkDto } from './dto/confirm-magic-link.dto';
 import { ConfirmOtpDto, INVALID_CODE_MESSAGE } from './dto/confirm-otp.dto';
-import { INVALID_EMAIL_MESSAGE } from './dto/register.dto';
+import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
 import { RegisterResponseDto } from './dto/register-response.dto';
 import { NoPendingConfirmationException } from './email-confirmation/email-confirmation.exceptions';
 

@@ -83,4 +83,12 @@ describe('DefaultRoleAssigner', () => {
       expect.objectContaining({ event: 'rbac_default_role_missing', userId: USER_ID }),
     );
   });
+
+  it('lockPolicy locks the version row and writes nothing', async () => {
+    given({ inserted: true, hasRole: true });
+
+    await assigner.lockPolicy();
+
+    expect(calls).toEqual(['lockState']);
+  });
 });

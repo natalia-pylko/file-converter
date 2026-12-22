@@ -23,7 +23,7 @@ import {
   unknownId,
   USER_NOT_FOUND,
   ViewApp,
-} from './users-view-kit';
+} from '../users-kit';
 
 describe('GET /users/:userId/photo (e2e)', () => {
   let world: ViewApp;

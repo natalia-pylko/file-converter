@@ -65,6 +65,8 @@ describe('configValidationSchema', () => {
       THROTTLE_USER_READ_TTL: 60000,
       THROTTLE_USER_READ_OWN_LIMIT: 120,
       THROTTLE_USER_READ_FOREIGN_LIMIT: 60,
+      THROTTLE_USER_UPDATE_TTL: 3600000,
+      THROTTLE_USER_UPDATE_LIMIT: 30,
     });
   });
 
@@ -94,6 +96,15 @@ describe('configValidationSchema', () => {
     expect(errorFor({ ...baseEnv, THROTTLE_USER_READ_OWN_LIMIT: limit })).toContain(
       'THROTTLE_USER_READ_OWN_LIMIT',
     );
+  });
+
+  it.each([
+    ['THROTTLE_USER_UPDATE_LIMIT', '0'],
+    ['THROTTLE_USER_UPDATE_LIMIT', '2.5'],
+    ['THROTTLE_USER_UPDATE_TTL', '-1'],
+    ['THROTTLE_USER_UPDATE_TTL', 'hour'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });
 
   it('requires CORS_ORIGINS in production', () => {

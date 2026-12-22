@@ -36,7 +36,7 @@ import {
   INVALID_ATTEMPT_ID_MESSAGE,
   INVALID_CODE_MESSAGE,
 } from '@/modules/auth/registration/dto/confirm-otp.dto';
-import { INVALID_EMAIL_MESSAGE } from '@/modules/auth/registration/dto/register.dto';
+import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
 
 import { ConfirmationEmailNotSentResponseDto } from './confirmation/dto/confirmation-email-not-sent-response.dto';
 import { LoginConfirmMagicLinkDto } from './confirmation/dto/login-confirm-magic-link.dto';

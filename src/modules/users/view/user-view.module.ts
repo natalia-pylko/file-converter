@@ -4,7 +4,7 @@ import { AuthorizationModule } from '@/modules/authorization/authorization.modul
 
 import { LocalPhotoStorage } from '../common/local-photo-storage';
 import { PhotoStorage } from '../common/photo-storage';
-import { UsersSettings } from '../common/users-settings';
+import { UserPermissionCheck } from '../common/user-permission.check';
 import { UsersModule } from '../users.module';
 import { UserReadAccess } from './user-read.access';
 import { UserReadLimiter } from './user-read.limiter';
@@ -24,7 +24,7 @@ import { UsersAudit } from './users-audit';
     UserReadAccess,
     UserReadLimiter,
     UsersAudit,
-    UsersSettings,
+    UserPermissionCheck,
     { provide: PhotoStorage, useClass: LocalPhotoStorage },
   ],
 })
