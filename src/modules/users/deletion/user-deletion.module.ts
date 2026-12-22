@@ -10,6 +10,7 @@ import { UserPermissionCheck } from '../common/user-permission.check';
 import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
 import { DeletionChallengeModule } from './challenge/deletion-challenge.module';
+import { DeletionAcceptance } from './deletion-acceptance';
 import { DeletionAudit } from './deletion.audit';
 import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
@@ -34,6 +35,7 @@ import { DeletionWorker } from './worker/deletion.worker';
   controllers: [UserDeletionController],
   providers: [
     UserDeletionService,
+    DeletionAcceptance,
     UserAnonymizer,
     UserDeletionAccess,
     UserPermissionCheck,

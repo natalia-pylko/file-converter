@@ -12,6 +12,8 @@ import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-cha
 import { UserStatus } from '../user-status.enum';
 import { UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
+import { DeletionChallengeRevoker } from './challenge/deletion-challenge.revoker';
+import { DeletionAcceptance } from './deletion-acceptance';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
@@ -48,6 +50,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
   const access = { lockPolicy: jest.fn(), revokeAll: jest.fn() };
   const accountChallenges = { revokeAll: jest.fn() };
   const emailChanges = { revokeForInactiveUser: jest.fn() };
+  const deletionChallenges = { revokeForExistingJob: jest.fn() };
   const jobs = {
     findById: jest.fn(),
     findByUserId: jest.fn(),
@@ -59,10 +62,16 @@ describe('UserDeletionService.acceptByAdmin', () => {
   const coverage = { problems: jest.fn() };
   const service = new UserDeletionService(
     users as unknown as UsersService,
-    confirmations as unknown as EmailConfirmationsService,
-    access as unknown as UserAccessRevoker,
-    accountChallenges as unknown as AccountChallenges,
-    emailChanges as unknown as EmailChangeChallengeRevoker,
+    // The real one: the order of locks and writes is what these tests are about.
+    new DeletionAcceptance(
+      users as unknown as UsersService,
+      confirmations as unknown as EmailConfirmationsService,
+      access as unknown as UserAccessRevoker,
+      accountChallenges as unknown as AccountChallenges,
+      emailChanges as unknown as EmailChangeChallengeRevoker,
+      deletionChallenges as unknown as DeletionChallengeRevoker,
+      jobs as unknown as DeletionJobsRepository,
+    ),
     jobs as unknown as DeletionJobsRepository,
     new DeletionAudit({
       get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
@@ -72,7 +81,10 @@ describe('UserDeletionService.acceptByAdmin', () => {
   let logged: unknown[];
 
   const userIs = (status: UserStatus) =>
-    users.findStatusByIdWithLock.mockResolvedValue({ id: target, status });
+    users.findStatusByIdWithLock.mockImplementation(async () => {
+      await step('lockUser')();
+      return { id: target, status };
+    });
   const jobIs = (status: DeletionJobStatus) =>
     jobs.findByUserIdWithLock.mockResolvedValue({ id: oldJobId, userId: target, status });
   const events = () => logged.map((entry) => (entry as { event: string }).event);
@@ -82,6 +94,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
       access.revokeAll,
       accountChallenges.revokeAll,
       emailChanges.revokeForInactiveUser,
+      deletionChallenges.revokeForExistingJob,
       jobs.create,
       jobs.requeueFailed,
     ]) {
@@ -102,6 +115,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     users.markDeleting.mockImplementation(step('markDeleting'));
     accountChallenges.revokeAll.mockImplementation(step('revokeAccountChallenges'));
     emailChanges.revokeForInactiveUser.mockImplementation(step('revokeEmailChange'));
+    deletionChallenges.revokeForExistingJob.mockImplementation(step('revokeDeletionCode'));
     jobs.create.mockImplementation(step('createJob'));
     jobs.findById.mockResolvedValue(null);
     jobs.findByUserIdWithLock.mockResolvedValue(null);
@@ -122,10 +136,12 @@ describe('UserDeletionService.acceptByAdmin', () => {
       expect(calls).toEqual([
         'lockConfirmation',
         'lockPolicy',
+        'lockUser',
         'revokeRoles',
         'markDeleting',
         'revokeAccountChallenges',
         'revokeEmailChange',
+        'revokeDeletionCode',
         'createJob',
       ]);
       expect(jobs.create).toHaveBeenCalledWith(
@@ -233,6 +249,9 @@ describe('UserDeletionService.acceptByAdmin', () => {
     await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(
       IdempotencyKeyConflictException,
     );
+    expect(logged).toEqual([
+      expect.objectContaining({ event: 'users_deletion_rejected', result: 'key_conflict' }),
+    ]);
   });
 
   it('another unique violation is not a key conflict: 503 with the cause', async () => {

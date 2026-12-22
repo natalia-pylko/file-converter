@@ -5,6 +5,9 @@ export interface AcceptedDeletion {
   status: DeletionJobStatus;
 }
 
+/** Who asked for the deletion: the log tells the two flows apart. */
+export type DeletionOperation = 'admin_deletion' | 'self_deletion';
+
 export type DeletionAcceptResult = 'accepted' | 'already_accepted' | 'requeued';
 
 export type DeletionRejection = 'key_conflict' | 'not_found' | 'last_manager';
