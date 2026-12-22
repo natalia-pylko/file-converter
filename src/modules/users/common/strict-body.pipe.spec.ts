@@ -41,6 +41,17 @@ describe('StrictBodyPipe', () => {
     expect(await messagesOf({ newEmail: 'nope' })).toContain('email must be a valid email address');
   });
 
+  it('answers unknown keys with one fixed message when set, without their names', async () => {
+    const strict = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS, {
+      unknownMessage: 'only newEmail',
+    });
+
+    const error = await strict.transform({ 'ana@example.com': 1, b: 2 }).catch((e: unknown) => e);
+    expect((error as BadRequestException).getResponse()).toMatchObject({
+      message: ['only newEmail'],
+    });
+  });
+
   it('rejects an empty object by validation, or by the empty message when set', async () => {
     const optional = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS);
     const required = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS, {
