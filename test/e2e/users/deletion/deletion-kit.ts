@@ -10,7 +10,7 @@ import { query } from '../../auth/registration/registration-test-kit';
 export const newKey = (): string => randomBytes(16).toString('hex');
 
 /** Resolves when `count` transactions wait for a lock; fails instead of hanging. */
-async function untilWaiting(app: NestFastifyApplication, count: number): Promise<void> {
+export async function untilWaiting(app: NestFastifyApplication, count: number): Promise<void> {
   for (let i = 0; i < 500; i += 1) {
     const [row] = await query<{ count: string }>(
       app,
