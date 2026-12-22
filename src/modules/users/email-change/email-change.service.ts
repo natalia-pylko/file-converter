@@ -22,6 +22,7 @@ import { LetterLimiter } from '../common/challenge/letter-limiter';
 import { projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UsersSettings } from '../common/users-settings';
+import { DeletionChallengeRevoker } from '../deletion/challenge/deletion-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
@@ -87,6 +88,7 @@ export class EmailChangeService {
     private readonly audit: EmailChangeAudit,
     private readonly usersSettings: UsersSettings,
     private readonly loginChallenges: LoginChallengeRevoker,
+    private readonly deletionChallenges: DeletionChallengeRevoker,
   ) {}
 
   /** `newEmail` is already normalized by the DTO. The caller checked that userId is the actor. */
@@ -225,8 +227,9 @@ export class EmailChangeService {
       return { kind: 'conflict', reason: 'email_conflict', fields };
     }
     await this.challenges.consume(challenge.id, EmailChangeConsumedReason.Confirmed, now);
-    // A login code sent to the old address must not finish a login after the change.
+    // A login or deletion code sent to the old address must not work after the change.
     await this.loginChallenges.revokeForEmailChange(userId);
+    await this.deletionChallenges.revokeForEmailChange(userId);
     // Same transaction, row still locked: reads the new `updated_at` set by the database.
     const row = await this.users.findProfileByIdWithLock(userId);
     if (!row) {

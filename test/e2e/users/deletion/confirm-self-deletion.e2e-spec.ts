@@ -10,7 +10,7 @@ import { cookieNamed, setCookies, tokenOf } from '../../../support/auth-cookies'
 import { query } from '../../auth/registration/registration-test-kit';
 import { grant, readVersion, roleNamesOf } from '../../rbac/rbac-test-kit';
 import { Actor, getAs, PASSWORD, READER, setStatus, signIn } from '../users-kit';
-import { newKey, overlapped } from './deletion-kit';
+import { newKey, overlapped, duringRawBlock } from './deletion-kit';
 import {
   ageDeletionLetter,
   DELETER,
@@ -455,16 +455,26 @@ describe('POST /users/:userId/deletion-confirm (e2e)', () => {
       },
     );
 
-    it('blocked while the confirm waits: 401, the closed challenge is committed, no job', async () => {
+    it('blocked while the confirm waits: the block closed the challenge, 400, no job', async () => {
       const body = await startWithCode();
       const block = () => Promise.resolve(blockSelf());
 
       const replies = repliesOf(await overlapped(app, block, () => Promise.resolve(confirm(body))));
 
-      expect(replies.map((res) => res.statusCode)).toEqual([200, 401]);
+      expect(replies.map((res) => res.statusCode)).toEqual([200, 400]);
       expect((await deletionChallengesOf(app, self.id))[0].consumed_reason).toBe('user_inactive');
       expect(await statusOf()).toBe('blocked');
       expect(await roleNamesOf(app, self.id)).toContain(DELETER);
+      expect(await jobs()).toEqual([]);
+    });
+
+    it('blocked by something that leaves the code open: 401, and the closed challenge is committed', async () => {
+      const body = await startWithCode();
+      const res = await duringRawBlock(app, self.id, () => Promise.resolve(confirm(body)));
+
+      expect(res.statusCode).toBe(401);
+
+      expect((await deletionChallengesOf(app, self.id))[0].consumed_reason).toBe('user_inactive');
       expect(await jobs()).toEqual([]);
     });
 

@@ -5,6 +5,7 @@ import { MailModule } from '@/core/mail/mail.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 
+import { DeletionChallengeModule } from '../deletion/challenge/deletion-challenge.module';
 import { UsersModule } from '../users.module';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
 import { EmailChangeChallengeRevoker } from './challenge/email-change-challenge.revoker';
@@ -24,6 +25,8 @@ import { EmailChangeService } from './email-change.service';
     // LoginChallengeRevoker: a confirmed change ends a login code sent to the old address.
     AuthModule,
     MailModule,
+    // A confirmed change also closes a deletion code sent to the old address.
+    DeletionChallengeModule,
   ],
   controllers: [EmailChangeController],
   providers: [

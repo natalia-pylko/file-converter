@@ -1,12 +1,11 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { DataSource } from 'typeorm';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 
 import { DeletionSecretService } from '@/modules/users/deletion/self/deletion-secret.service';
 
 import { query } from '../../auth/registration/registration-test-kit';
 import { Actor, signIn, unknownId } from '../users-kit';
-import { untilWaiting } from './deletion-kit';
+import { duringRawBlock } from './deletion-kit';
 import {
   ageDeletionLetter,
   DELETER,
@@ -165,20 +164,9 @@ describe('POST /users/:userId/deletion-challenge/resend (e2e)', () => {
 
   it('blocked while the resend waits for the user row: 401, and the closed challenge is committed', async () => {
     await ageDeletionLetter(app, challengeId, 61);
-    const holder = app.get(DataSource).createQueryRunner();
-    await holder.connect();
-    await holder.startTransaction();
-    try {
-      await holder.query(`UPDATE users SET status = 'blocked' WHERE id = $1`, [self.id]);
-      const running = resend();
-      // light-my-request sends on the first then().
-      const sent = Promise.resolve(running);
-      await untilWaiting(app, 1);
-      await holder.commitTransaction();
-      expect((await sent).statusCode).toBe(401);
-    } finally {
-      await holder.release();
-    }
+    const res = await duringRawBlock(app, self.id, () => Promise.resolve(resend()));
+
+    expect(res.statusCode).toBe(401);
 
     expect((await deletionChallengesOf(app, self.id))[0].consumed_reason).toBe('user_inactive');
     expect(world.mail.sent).toHaveLength(1);
