@@ -1,6 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 
+import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
+import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator';
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
 import { UserListResponseDto } from './dto/user-list-response.dto';
@@ -17,8 +19,12 @@ export class UserListController {
 
   @RequirePermission('users', 'list')
   @Get()
+  @UseThrottler(ThrottlerName.UserList)
   @ApiListUsersDocs()
-  list(@Query(UserListQueryPipe) input: UserListInput): Promise<UserListResponseDto> {
-    return this.users.list(input);
+  list(
+    @CurrentUserId() actorUserId: string,
+    @Query(UserListQueryPipe) input: UserListInput,
+  ): Promise<UserListResponseDto> {
+    return this.users.list(actorUserId, input);
   }
 }

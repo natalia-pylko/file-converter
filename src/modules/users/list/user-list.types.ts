@@ -52,3 +52,10 @@ export interface UserListPage {
   /** Up to `limit + 1`: the extra one only says that there is a next page. */
   rows: UserListRow[];
 }
+
+/** What the log says about a served page. */
+export interface UserListResult {
+  itemCount: number;
+  hasNext: boolean;
+  durationMs: number;
+}

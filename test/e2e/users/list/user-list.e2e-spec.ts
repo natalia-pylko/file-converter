@@ -1,8 +1,12 @@
+import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { QueryFailedError } from 'typeorm';
 
+import { RedisUnavailableException } from '@/core/redis/redis-unavailable.exception';
+import { FixedWindowLimiter } from '@/modules/users/common/fixed-window.limiter';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
 import { UserListCursorCodec } from '@/modules/users/list/cursor/user-list-cursor.codec';
+import { UserListLimiter } from '@/modules/users/list/user-list.limiter';
 import { UserListRepository } from '@/modules/users/list/user-list.repository';
 import { UserListSettings } from '@/modules/users/list/user-list.settings';
 import type { UserListQuery } from '@/modules/users/list/user-list.types';
@@ -366,5 +370,137 @@ describe('GET /admin/users (e2e)', () => {
     const res = await list();
     expect(res.statusCode).toBe(503);
     expect(res.json()).not.toHaveProperty('items');
+  });
+
+  describe('limits', () => {
+    it('the 61st page in a minute is 429 for this user only, also with a bad cursor', async () => {
+      const other = await signIn(app, 'other@example.com', [LISTER]);
+      for (let i = 0; i < 60; i += 1) expect((await list()).statusCode).toBe(200);
+
+      const res = await list({ cursor: 'bad' });
+      expect(res.statusCode).toBe(429);
+      expect(res.json()).toMatchObject({ statusCode: 429, code: 'too_many_user_lists' });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect((await list({}, other)).statusCode).toBe(200);
+    });
+
+    it('a request refused with 400 or 403 does not use up the limit of the user', async () => {
+      const hit = jest.spyOn(app.get(UserListLimiter), 'hit');
+      await list({ limit: '0' });
+      await unassignRole(app, actor.id, LISTER);
+      await list();
+      expect(hit).not.toHaveBeenCalled();
+    });
+
+    it('the 121st request from one IP is 429 even without a session', async () => {
+      const from = (remoteAddress: string) =>
+        app.inject({ method: 'GET', url: '/admin/users', remoteAddress });
+      for (let i = 0; i < 120; i += 1) expect((await from('10.0.0.1')).statusCode).toBe(401);
+
+      const res = await from('10.0.0.1');
+      expect(res.statusCode).toBe(429);
+      expect(Number(res.headers['retry-after-userlist'])).toBeGreaterThan(0);
+      expect((await from('10.0.0.2')).statusCode).toBe(401);
+    });
+
+    it('503 when the limiter loses Redis: users are not read', async () => {
+      jest
+        .spyOn(app.get(FixedWindowLimiter), 'hit')
+        .mockRejectedValue(new RedisUnavailableException());
+      const findPage = jest.spyOn(app.get(UserListRepository), 'findPage');
+
+      const res = await list();
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).not.toHaveProperty('items');
+      expect(findPage).not.toHaveBeenCalled();
+    });
+  });
+
+  it('logs every outcome without the search, the cursor or anything of the listed users', async () => {
+    for (const n of [1, 2]) {
+      await insertTarget(app, `target-secret${n}@example.com`, {
+        displayName: 'Secret Name',
+        photoKey: `secret-key${n}.webp`,
+      });
+    }
+    const spies = (['log', 'warn', 'error', 'debug', 'verbose'] as const).map((level) =>
+      jest.spyOn(Logger.prototype, level).mockImplementation(),
+    );
+    const events = () =>
+      spies.flatMap((spy) =>
+        (spy.mock.calls as [Record<string, unknown>][]).map(([event]) => event),
+      );
+    const params = { limit: '1', searchBy: 'email', q: 'target-secret', status: 'active' };
+
+    const { nextCursor } = await pageOf(params);
+    await list({ ...params, order: 'asc', cursor: String(nextCursor) });
+    await list({ 'param-secret@example.com': 'target-secret' });
+    await list({ searchBy: 'displayName', q: 'target-secret\n' + 'x'.repeat(90) });
+    const failure = jest
+      .spyOn(app.get(UserListRepository), 'findPage')
+      .mockRejectedValue(
+        new QueryFailedError(
+          'SELECT',
+          ['target-secret'],
+          Object.assign(new Error('target-secret'), { code: '57014' }),
+        ),
+      );
+    await list(params);
+    failure.mockRestore();
+    const hit = jest.spyOn(app.get(FixedWindowLimiter), 'hit');
+    hit.mockRejectedValueOnce(new RedisUnavailableException());
+    await list(params);
+    hit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 5 });
+    await list(params);
+    await unassignRole(app, actor.id, LISTER);
+    await list({ ...params, cursor: String(nextCursor) });
+    await setStatus(app, actor.id, 'blocked');
+    await list({ ...params, cursor: String(nextCursor) });
+
+    const request = {
+      actorUserId: actor.id,
+      operation: 'UserListController.list',
+      limit: 1,
+      sort: 'createdAt',
+      searchBy: 'email',
+      hasStatus: true,
+    };
+    expect(events()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: 'users_listed',
+          ...request,
+          order: 'desc',
+          itemCount: 1,
+          hasNext: true,
+          durationMs: expect.any(Number) as number,
+        }),
+        expect.objectContaining({
+          event: 'users_list_invalid_cursor',
+          problem: 'query_mismatch',
+          ...request,
+          order: 'asc',
+        }),
+        expect.objectContaining({ event: 'users_list_unavailable', category: 'timeout' }),
+        expect.objectContaining({ event: 'users_list_rate_limited' }),
+      ]),
+    );
+    const statuses = events().map((event) => event.status);
+    expect(statuses).toEqual(expect.arrayContaining([200, 400, 401, 403, 429, 503]));
+    const logged = JSON.stringify(events());
+    const [payload, signature] = String(nextCursor).split('.');
+    for (const secret of [
+      'target-secret',
+      'param-secret',
+      'Secret Name',
+      'secret-key',
+      '/photo',
+      'lister@example.com',
+      '/admin/users?',
+      payload,
+      signature,
+    ]) {
+      expect(logged).not.toContain(secret);
+    }
   });
 });

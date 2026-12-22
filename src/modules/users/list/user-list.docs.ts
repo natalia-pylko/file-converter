@@ -14,12 +14,12 @@ import {
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
-import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
+import { ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 
 import { UserListQueryDto } from './dto/user-list-query.dto';
 import { UserListResponseDto } from './dto/user-list-response.dto';
 import { LIMIT_MESSAGE } from './user-list.constants';
-import { InvalidCursorException } from './user-list.exceptions';
+import { InvalidCursorException, UserListRateLimitedException } from './user-list.exceptions';
 
 export const ApiListUsersDocs = (): MethodDecorator =>
   applyDecorators(
@@ -28,7 +28,7 @@ export const ApiListUsersDocs = (): MethodDecorator =>
       description:
         'Pages follow `nextCursor`; there is no page number and no total count. A walk shows only users ' +
         'registered before its first page and lasts 15 minutes. Emails are never masked. ' +
-        'Order: valid session → `users@list` (403) → query (400) → cursor (400 `invalid_cursor`).',
+        'Order: per-IP limit (429) → valid session → `users@list` (403) → query (400) → per-user limit (429) → cursor (400 `invalid_cursor`).',
     }),
     ApiQuery({ type: UserListQueryDto }),
     ApiOkResponse({ type: UserListResponseDto }),
@@ -46,7 +46,22 @@ export const ApiListUsersDocs = (): MethodDecorator =>
         },
       },
     }),
-    ApiTooManyRequests(GLOBAL_THROTTLER),
+    ApiTooManyRequests(ThrottlerName.UserList, {
+      description: 'More than 60 pages a minute for one user, or 120 for one IP',
+      examples: {
+        userListLimit: {
+          summary: 'Per-user limit',
+          value: errorExample(new UserListRateLimitedException(30)),
+        },
+      },
+      headers: {
+        'Retry-After': {
+          description:
+            'Seconds until the next request is allowed (per-user or global per-IP limit)',
+          schema: { type: 'integer' },
+        },
+      },
+    }),
     ApiServiceUnavailableResponse({
       type: ErrorResponseDto,
       description:

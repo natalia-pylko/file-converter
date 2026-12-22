@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
+import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
 import type { CursorProblem } from './cursor/user-list-cursor.types';
 
@@ -14,6 +15,21 @@ export class InvalidCursorException extends BadRequestException {
         'The cursor is invalid or expired, start from the first page',
         'invalid_cursor',
       ),
+    );
+  }
+}
+
+/** 429 of the per-user list limit (not the per-IP throttler); `Retry-After` is set by HttpExceptionFilter. */
+export class UserListRateLimitedException extends RetryAfterException {
+  constructor(retryAfterSeconds: number) {
+    super(
+      codedErrorBody(
+        429,
+        'Too Many Requests',
+        'Too many requests, try again later',
+        'too_many_user_lists',
+      ),
+      retryAfterSeconds,
     );
   }
 }
