@@ -99,11 +99,35 @@ export class AuthorizationGuard implements CanActivate {
     );
     const fields = { actorUserId, operation, permission, action, policyVersion };
     if (!allowed) {
+      // The first request may have committed between the session check and the policy.
+      if (await this.isLateReplay(request, operation, replayHeader)) {
+        request.userId = undefined;
+        return true;
+      }
       this.audit.denied('permission_denied', fields);
       throw new PermissionDeniedException();
     }
     this.audit.granted(fields, critical);
     return true;
+  }
+
+  private async isLateReplay(
+    request: FastifyRequest,
+    operation: string,
+    replayHeader: string | undefined,
+  ): Promise<boolean> {
+    if (!carries(request, replayHeader)) {
+      return false;
+    }
+    try {
+      await this.authenticate(request, operation);
+      return false;
+    } catch (error) {
+      if (error instanceof InvalidSessionException) {
+        return true;
+      }
+      throw error;
+    }
   }
 
   private async authenticate(request: FastifyRequest, operation: string): Promise<string> {

@@ -229,6 +229,48 @@ describe('AuthorizationGuard', () => {
       await expect(run('replayable', withKey).result).rejects.toBeInstanceOf(
         PermissionDeniedException,
       );
+      expect(sessions.authenticate).toHaveBeenCalledTimes(2);
+    });
+
+    describe('the session ends between its check and the policy', () => {
+      const deny = () => policy.authorize.mockResolvedValue({ allowed: false, policyVersion: 7 });
+      const endsAfterFirstCheck = (error: Error) => {
+        sessions.authenticate.mockResolvedValueOnce(USER_ID).mockRejectedValueOnce(error);
+        deny();
+      };
+
+      it('a replay: let in without a user, no denial is logged', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        const { request, result } = run('replayable', withKey);
+
+        await expect(result).resolves.toBe(true);
+        expect(request.userId).toBeUndefined();
+        expect(audit.denied).not.toHaveBeenCalled();
+        expect(audit.granted).not.toHaveBeenCalled();
+      });
+
+      it('no key: 403, the session is not read again', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        await expect(run('replayable').result).rejects.toBeInstanceOf(PermissionDeniedException);
+        expect(sessions.authenticate).toHaveBeenCalledTimes(1);
+      });
+
+      it('a route without a replay header: 403', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        await expect(run('read', withKey).result).rejects.toBeInstanceOf(PermissionDeniedException);
+        expect(sessions.authenticate).toHaveBeenCalledTimes(1);
+      });
+
+      it('the users table goes down on the second read: the error goes on (503)', async () => {
+        const outage = Object.assign(new Error('Connection terminated'), { code: '08006' });
+        endsAfterFirstCheck(outage);
+
+        await expect(run('replayable', withKey).result).rejects.toBe(outage);
+        expect(audit.unavailable).toHaveBeenCalledWith('users', 'Routes.replayable');
+      });
     });
 
     it('no session: only CSRF, let in without a user, the policy is not asked', async () => {
