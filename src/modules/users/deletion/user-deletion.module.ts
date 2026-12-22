@@ -20,6 +20,7 @@ import { SelfDeletionChallengeService } from './self/self-deletion-challenge.ser
 import { SelfDeletionSettings } from './self/self-deletion-settings';
 import { SelfDeletionAudit } from './self/self-deletion.audit';
 import { SelfDeletionController } from './self/self-deletion.controller';
+import { SelfDeletionService } from './self/self-deletion.service';
 import { UserAnonymizer } from './user-anonymizer';
 import { UserDeletionAccess } from './user-deletion.access';
 import { UserDeletionController } from './user-deletion.controller';
@@ -44,6 +45,7 @@ import { DeletionWorker } from './worker/deletion.worker';
     UserDeletionService,
     DeletionAcceptance,
     SelfDeletionChallengeService,
+    SelfDeletionService,
     SelfDeletionSettings,
     DeletionSecretService,
     SelfDeletionAudit,

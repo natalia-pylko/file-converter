@@ -580,6 +580,35 @@ describe('OpenAPI (e2e)', () => {
       );
     });
 
+    it('POST /users/{userId}/deletion-confirm documents the key, both bodies and every answer', () => {
+      const path = '/users/{userId}/deletion-confirm';
+      const operation = doc.paths[path].post as unknown as {
+        parameters?: { name: string; in: string; required?: boolean }[];
+        requestBody?: { content: Record<string, { schema: { oneOf?: { $ref: string }[] } }> };
+        responses: Record<string, unknown>;
+      };
+      const examplesOf = (status: string) =>
+        Object.keys(responseOf('post', path, status).examples ?? {});
+
+      expect(operation.parameters).toContainEqual(
+        expect.objectContaining({ name: 'Idempotency-Key', in: 'header', required: true }),
+      );
+      expect(
+        operation.requestBody?.content['application/json'].schema.oneOf?.map((s) => s.$ref),
+      ).toEqual([
+        expect.stringContaining('ConfirmChallengeOtpDto'),
+        expect.stringContaining('ConfirmChallengeLinkDto'),
+      ]);
+      expect(Object.keys(operation.responses)).toEqual(
+        expect.arrayContaining(['202', '400', '401', '403', '409', '429', '503']),
+      );
+      expect(examplesOf('400')).toEqual(
+        expect.arrayContaining(['invalidConfirmation', 'bothVariants', 'idempotencyKey']),
+      );
+      expect(examplesOf('409')).toEqual(['keyConflict', 'lastManager']);
+      expect(examplesOf('429')).toEqual(expect.arrayContaining(['attemptsExhausted']));
+    });
+
     it('routes without a permission (public, receipt-only) have no security', () => {
       const isProtected = (method: string, path: string) =>
         path.startsWith('/admin/rbac/') ||

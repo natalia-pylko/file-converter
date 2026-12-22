@@ -6,6 +6,7 @@ import type {
 /** Every reason a refusal is logged with: the challenge reasons plus the start and resend checks. */
 export type SelfDeletionLogReason =
   | DeletionRejectReason
+  | 'wrong_secret'
   | 'cooldown'
   | 'mail_limit'
   | 'user_inactive';

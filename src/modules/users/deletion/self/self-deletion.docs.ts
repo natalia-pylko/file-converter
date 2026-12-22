@@ -4,10 +4,12 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
+  ApiExtraModels,
   ApiForbiddenResponse,
   ApiHeader,
   ApiOperation,
   ApiServiceUnavailableResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
@@ -24,21 +26,28 @@ import {
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
+import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
 import { ChallengeNotSentException } from '../../common/challenge/challenge-not-sent.exception';
 import { ChallengeAcceptedDto } from '../../common/challenge/dto/challenge-accepted.dto';
 import { ChallengeNotSentResponseDto } from '../../common/challenge/dto/challenge-not-sent-response.dto';
+import { ConfirmChallengeLinkDto } from '../../common/challenge/dto/confirm-challenge-link.dto';
+import { ConfirmChallengeOtpDto } from '../../common/challenge/dto/confirm-challenge-otp.dto';
 import {
   CHALLENGE_ID_MESSAGE,
   ResendChallengeDto,
 } from '../../common/challenge/dto/resend-challenge.dto';
 import { USER_ID_MESSAGE } from '../../common/dto/user-id-param.dto';
+import { deletionKeyMessage } from '../deletion-key.pipe';
 import {
   DeletionAlreadyStartedException,
   DeletionMailLimitException,
+  DeletionInconsistentException,
   DeletionNotReadyException,
   DeletionUnavailableException,
+  IdempotencyKeyConflictException,
 } from '../deletion.exceptions';
+import { DeletionAcceptedDto } from '../dto/deletion-accepted.dto';
 import { EMPTY_BODY_MESSAGE } from './assert-empty-body';
 
 const SAMPLE_CHALLENGE = {
@@ -186,4 +195,102 @@ export const ApiResendSelfDeletionDocs = (): MethodDecorator =>
       },
     }),
     LetterErrors({ attemptsExhausted: ATTEMPTS_EXHAUSTED }),
+  );
+
+export const ApiConfirmSelfDeletionDocs = (): MethodDecorator =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Confirm deleting your own account with the code or link (irreversible)',
+      description:
+        'Opening the link changes nothing: its page POSTs the token from the same signed-in ' +
+        'session. On success the account becomes `deleting`, loses its roles, both auth cookies ' +
+        'are expired; files and personal data are erased later. Lost the answer? Send the same ' +
+        'request again: a key that already created your job returns it with its current status, ' +
+        'also without a session (the first request ended it) and without checking the secret. ' +
+        'Without a session a new key is 401. 5 wrong codes close the challenge (the 5th answer is ' +
+        'still 400, then 429). Read the progress with the key as `Deletion-Receipt`.',
+    }),
+    SelfOnly(),
+    ApiHeader({
+      name: 'Idempotency-Key',
+      required: true,
+      description: 'Chosen by the client, becomes the job id and the receipt; reuse it to retry',
+      schema: { type: 'string', pattern: '^[0-9a-f]{32}$' },
+    }),
+    ApiExtraModels(ConfirmChallengeOtpDto, ConfirmChallengeLinkDto),
+    ApiBody({
+      schema: {
+        oneOf: [
+          { $ref: getSchemaPath(ConfirmChallengeOtpDto) },
+          { $ref: getSchemaPath(ConfirmChallengeLinkDto) },
+        ],
+      },
+    }),
+    ApiAcceptedResponse({
+      type: DeletionAcceptedDto,
+      description:
+        'Accepted, or already accepted (then the jobId may differ from the key). Expires both ' +
+        'auth cookies unless another user is signed in.',
+    }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Malformed userId, Idempotency-Key, JSON, code or token; both or neither variant; a wrong, ' +
+        'expired, unknown, someone else’s or closed challenge, or one of another method',
+      examples: {
+        invalidConfirmation: {
+          summary: 'Wrong or expired code, used or unknown challenge',
+          value: errorExample(new InvalidConfirmationException()),
+        },
+        bothVariants: {
+          summary: 'token together with challengeId or code',
+          value: errorExample(
+            new BadRequestException(['send either token, or challengeId with code — not both']),
+          ),
+        },
+        idempotencyKey: {
+          summary: 'Bad Idempotency-Key',
+          value: errorExample(new BadRequestException([deletionKeyMessage('Idempotency-Key')])),
+        },
+      },
+    }),
+    ApiConflictResponse({
+      type: ErrorResponseDto,
+      description:
+        'The key belongs to another user’s job, or no active RBAC admin would remain (the code ' +
+        'stays valid)',
+      examples: {
+        keyConflict: {
+          summary: 'Key used for another user',
+          value: errorExample(new IdempotencyKeyConflictException()),
+        },
+        lastManager: {
+          summary: 'You are the last active RBAC admin',
+          value: errorExample(new LastRbacManagerException()),
+        },
+      },
+    }),
+    ApiTooManyRequests(GLOBAL_THROTTLER, {
+      description: 'Per-IP limit, or 5 wrong codes closed the challenge (start again)',
+      examples: { attemptsExhausted: ATTEMPTS_EXHAUSTED },
+    }),
+    ApiServiceUnavailableResponse({
+      type: ErrorResponseDto,
+      description:
+        'The deletion failed (the outcome may be unknown, a retry with the same key is safe), the ' +
+        'deletion state is inconsistent, some user data has no eraser, or the rate-limit store is ' +
+        'unavailable',
+      examples: {
+        failed: {
+          summary: 'Outcome may be unknown, retry with the same key',
+          value: errorExample(new DeletionUnavailableException()),
+        },
+        inconsistent: {
+          summary: 'Marked for deletion without a job',
+          value: errorExample(new DeletionInconsistentException()),
+        },
+        notReady: NOT_READY,
+        limits: LIMITS_UNAVAILABLE_EXAMPLE,
+      },
+    }),
   );
