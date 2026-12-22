@@ -66,6 +66,8 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_LOGIN_LIMIT: Joi.number().optional().default(30),
   THROTTLE_REFRESH_TTL: Joi.number().optional().default(60000),
   THROTTLE_REFRESH_LIMIT: Joi.number().optional().default(30),
+  THROTTLE_DELETION_STATUS_TTL: Joi.number().optional().default(60000),
+  THROTTLE_DELETION_STATUS_LIMIT: Joi.number().optional().default(60),
 
   // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
@@ -179,6 +181,11 @@ export const configValidationSchema = Joi.object<Config>({
   STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
   STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),
   STORAGE_ORPHAN_SCAN_INTERVAL_MS: Joi.number().integer().min(60000).optional().default(900000),
+
+  // Background deletion of users accepted by DELETE (e2e switch the timer off).
+  DELETION_WORKER_ENABLED: Joi.boolean().optional().default(true),
+  DELETION_WORKER_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(10000),
+  DELETION_WORKER_LEASE_SECONDS: Joi.number().integer().min(60).optional().default(300),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),

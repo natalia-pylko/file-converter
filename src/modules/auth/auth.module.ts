@@ -6,6 +6,7 @@ import { MailModule } from '@/core/mail/mail.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 import { UsersModule } from '@/modules/users/users.module';
 
+import { AccountChallenges } from './account-challenges';
 import { AuthAudit } from './audit/auth-audit';
 import { LoginChallenge } from './login/confirmation/challenge/login-challenge.entity';
 import { LoginChallengeRevoker } from './login/confirmation/challenge/login-challenge.revoker';
@@ -58,8 +59,16 @@ import { TokenService } from './tokens/token.service';
     LoginConfirmationService,
     LoginConfirmationSettings,
     LoginConfirmationSecretService,
+    AccountChallenges,
   ],
   // SessionService, AuthCookies: for AuthorizationGuard; LoginChallengeRevoker: for blocking a user.
-  exports: [SessionService, AuthCookies, LoginChallengeRevoker],
+  // AccountChallenges, EmailConfirmationsService: for user deletion.
+  exports: [
+    SessionService,
+    AuthCookies,
+    LoginChallengeRevoker,
+    AccountChallenges,
+    EmailConfirmationsService,
+  ],
 })
 export class AuthModule {}

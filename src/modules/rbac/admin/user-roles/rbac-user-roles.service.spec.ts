@@ -2,6 +2,7 @@ import { inlineRunner, repo } from '../../../../../test/support/rbac-admin-doubl
 import { RbacUserRolesService } from './rbac-user-roles.service';
 import {
   RbacRoleNotFoundException,
+  RbacUserBeingDeletedException,
   RbacUserNotFoundException,
 } from '../common/rbac-admin.exceptions';
 
@@ -53,5 +54,30 @@ describe('RbacUserRolesService', () => {
       RbacRoleNotFoundException,
     );
     expect(userRoles.delete).not.toHaveBeenCalled();
+  });
+
+  it.each(['deleting', 'deleted'])(
+    'replace: 409 for a %s user, also with [], nothing changed',
+    async (status) => {
+      users.findStatusById.mockResolvedValue({ id: 'u1', status });
+      roles.countBy.mockResolvedValue(1);
+
+      await expect(service.replace('u1', ['r1'])).rejects.toBeInstanceOf(
+        RbacUserBeingDeletedException,
+      );
+      await expect(service.replace('u1', [])).rejects.toBeInstanceOf(RbacUserBeingDeletedException);
+      expect(userRoles.delete).not.toHaveBeenCalled();
+      expect(userRoles.insert).not.toHaveBeenCalled();
+    },
+  );
+
+  it('replace: the roles of a blocked user are replaced', async () => {
+    users.findStatusById.mockResolvedValue({ id: 'u1', status: 'blocked' });
+    roles.countBy.mockResolvedValue(1);
+
+    await service.replace('u1', ['r1']);
+
+    expect(userRoles.delete).toHaveBeenCalledWith({ userId: 'u1' });
+    expect(userRoles.insert).toHaveBeenCalledWith([{ userId: 'u1', roleId: 'r1' }]);
   });
 });

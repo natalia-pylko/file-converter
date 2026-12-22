@@ -140,7 +140,7 @@ describe('DELETE /users/:userId/photo (e2e)', () => {
   });
 
   it.each(['pending', 'deleting', 'deleted'])(
-    'target %s: 409, the photo key stays for the flow that owns it',
+    'target %s: 409, nothing is changed or queued',
     async (status) => {
       const admin = await signIn(app, 'admin@example.com', [ADMIN]);
       const targetId = await insertTarget(app, 'target@example.com', { status, photoKey: 'kept' });
@@ -149,7 +149,7 @@ describe('DELETE /users/:userId/photo (e2e)', () => {
 
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ code: 'user_not_editable' });
-      expect(await photoKeyOf(app, targetId)).toBe('kept');
+      expect(await photoKeyOf(app, targetId)).toBe(status === 'deleted' ? null : 'kept');
       expect(await cleanupJobs(app)).toEqual([]);
     },
   );

@@ -2,6 +2,7 @@ import {
   ArgumentsHost,
   BadRequestException,
   ConflictException,
+  HttpException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
@@ -95,7 +96,9 @@ describe('HttpExceptionFilter', () => {
       expect.objectContaining({
         status: HttpStatus.INTERNAL_SERVER_ERROR,
         reason: 'Internal server error',
+        errorName: 'Error',
       }),
+      expect.stringMatching(/^Error\n\s+at /),
     );
     expect(JSON.stringify(error.mock.calls)).not.toContain('Secret123');
     expect(warn).not.toHaveBeenCalled();
@@ -127,6 +130,8 @@ describe('HttpExceptionFilter', () => {
 
     filter.catch(smtpDown, host);
 
-    expect(baseCatch).toHaveBeenCalledWith(smtpDown, host);
+    const [sent] = baseCatch.mock.calls[0] as [HttpException];
+    expect(sent.getStatus()).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(sent.getResponse()).toEqual({ statusCode: 500, message: 'Internal server error' });
   });
 });

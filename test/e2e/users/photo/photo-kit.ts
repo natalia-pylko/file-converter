@@ -76,3 +76,10 @@ export const cleanupJobs = (app: NestFastifyApplication) =>
     .query<
       { object_key: string; reason: string; status: string }[]
     >('SELECT object_key, reason, status FROM storage_cleanup_jobs ORDER BY created_at');
+
+export const cleanupJobOwners = (app: NestFastifyApplication) =>
+  app
+    .get(DataSource)
+    .query<
+      { object_key: string; reason: string; user_id: string | null }[]
+    >('SELECT object_key, reason, user_id FROM storage_cleanup_jobs ORDER BY created_at');

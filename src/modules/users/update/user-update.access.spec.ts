@@ -3,6 +3,7 @@ import {
   PermissionDeniedException,
 } from '@/modules/authorization/authorization.exceptions';
 
+import { TargetAccessCheck } from '../common/target-access.check';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { UserUpdateAccess } from './user-update.access';
 import { UserUpdateAudit } from './user-update.audit';
@@ -15,7 +16,7 @@ describe('UserUpdateAccess', () => {
   const limiter = { hit: jest.fn() };
   const audit = { rateLimited: jest.fn() };
   const access = new UserUpdateAccess(
-    permissions as unknown as UserPermissionCheck,
+    new TargetAccessCheck(permissions as unknown as UserPermissionCheck),
     limiter as unknown as UserUpdateLimiter,
     audit as unknown as UserUpdateAudit,
   );

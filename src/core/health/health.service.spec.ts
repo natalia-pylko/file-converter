@@ -9,6 +9,7 @@ import { HealthService } from './health.service';
 import { PolicyHealthIndicator } from './checks/policy.health';
 import { RedisHealthIndicator } from './checks/redis.health';
 import { RoutesHealthIndicator } from './checks/routes.health';
+import { UserDataHealthIndicator } from './checks/user-data.health';
 
 describe('HealthService', () => {
   let service: HealthService;
@@ -18,6 +19,7 @@ describe('HealthService', () => {
   const redis = { pingCheck: jest.fn() };
   const routes = { check: jest.fn() };
   const policy = { check: jest.fn() };
+  const userData = { check: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -30,13 +32,14 @@ describe('HealthService', () => {
         { provide: RedisHealthIndicator, useValue: redis },
         { provide: RoutesHealthIndicator, useValue: routes },
         { provide: PolicyHealthIndicator, useValue: policy },
+        { provide: UserDataHealthIndicator, useValue: userData },
       ],
     }).compile();
 
     service = module.get(HealthService);
   });
 
-  it('checkHealth pings the database and Redis, checks the routes and the policy, returns the result', async () => {
+  it('checkHealth pings the database and Redis, checks the routes, the policy and user data, returns the result', async () => {
     const result = { status: 'ok', info: {}, error: {}, details: {} };
     healthCheckService.check.mockResolvedValue(result);
     db.pingCheck.mockResolvedValue({ database: { status: 'up' } });
@@ -44,7 +47,7 @@ describe('HealthService', () => {
     await expect(service.checkHealth({ dependencies: true })).resolves.toBe(result);
 
     const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
-    expect(indicators).toHaveLength(4);
+    expect(indicators).toHaveLength(5);
     for (const indicator of indicators) {
       await indicator();
     }
@@ -52,20 +55,22 @@ describe('HealthService', () => {
     expect(redis.pingCheck).toHaveBeenCalledWith('redis');
     expect(routes.check).toHaveBeenCalledWith('routes');
     expect(policy.check).toHaveBeenCalledWith('rbac');
+    expect(userData.check).toHaveBeenCalledWith('userData');
   });
 
-  it('without dependencies checks only the routes and the policy: no DB or Redis ping', async () => {
+  it('without dependencies checks only the routes, the policy and user data: no DB or Redis ping', async () => {
     healthCheckService.check.mockResolvedValue({ status: 'ok', info: {}, error: {}, details: {} });
 
     await service.checkHealth({ dependencies: false });
 
     const [indicators] = healthCheckService.check.mock.calls[0] as [HealthIndicatorFunction[]];
-    expect(indicators).toHaveLength(2);
+    expect(indicators).toHaveLength(3);
     for (const indicator of indicators) {
       await indicator();
     }
     expect(routes.check).toHaveBeenCalledWith('routes');
     expect(policy.check).toHaveBeenCalledWith('rbac');
+    expect(userData.check).toHaveBeenCalledWith('userData');
     expect(db.pingCheck).not.toHaveBeenCalled();
     expect(redis.pingCheck).not.toHaveBeenCalled();
   });

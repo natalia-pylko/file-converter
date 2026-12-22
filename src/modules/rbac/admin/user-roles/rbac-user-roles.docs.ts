@@ -6,6 +6,7 @@ import { ApiRbacBadRequest, ApiRbacConflict, ApiRbacNotFound } from '../common/r
 import {
   LastRbacManagerException,
   RbacRoleNotFoundException,
+  RbacUserBeingDeletedException,
   RbacUserNotFoundException,
 } from '../common/rbac-admin.exceptions';
 
@@ -29,5 +30,8 @@ export const ApiReplaceUserRolesDocs = (): MethodDecorator =>
       userNotFound: new RbacUserNotFoundException(),
       roleNotFound: new RbacRoleNotFoundException(),
     }),
-    ApiRbacConflict({ lastManager: new LastRbacManagerException() }),
+    ApiRbacConflict({
+      lastManager: new LastRbacManagerException(),
+      userBeingDeleted: new RbacUserBeingDeletedException(),
+    }),
   );

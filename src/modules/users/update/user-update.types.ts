@@ -1,16 +1,13 @@
-import type { UserReadKind } from '../view/user-read.limiter';
+import type { TargetKind } from '../common/target-kind';
 import type { ProfileRow } from '../users.types';
 import type { UserStatus } from '../user-status.enum';
-
-/** Who changes whom: own profile or someone else's (same split as reads). */
-export type UserUpdateKind = UserReadKind;
 
 export type UpdatedField = 'displayName' | 'email' | 'status';
 
 export interface UpdateContext {
   actorUserId: string;
   operation: string;
-  kind: UserUpdateKind;
+  kind: TargetKind;
 }
 
 /** Ids, field names and timing only. */

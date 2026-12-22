@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 
+import { TargetAccessCheck } from '../common/target-access.check';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { UsersModule } from '../users.module';
 import { UserReadAccess } from './user-read.access';
@@ -17,6 +18,13 @@ import { UsersAudit } from './users-audit';
 @Module({
   imports: [UsersModule, AuthorizationModule],
   controllers: [UserViewController],
-  providers: [UserViewService, UserReadAccess, UserReadLimiter, UsersAudit, UserPermissionCheck],
+  providers: [
+    UserViewService,
+    UserReadAccess,
+    UserReadLimiter,
+    UsersAudit,
+    UserPermissionCheck,
+    TargetAccessCheck,
+  ],
 })
 export class UserViewModule {}

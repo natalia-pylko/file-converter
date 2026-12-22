@@ -43,6 +43,7 @@ export async function startViewApp(
   const settings = {
     publicApiBaseUrl: PUBLIC_BASE_URL,
     photoDir: photos.dir,
+    nodeEnv: 'test',
     readWindowMs: 60_000,
     readOwnLimit: options.ownLimit ?? 120,
     readForeignLimit: options.foreignLimit ?? 60,
@@ -93,16 +94,25 @@ export async function insertTarget(
   email: string,
   { status = 'active', displayName = null, photoKey = null }: TargetOptions = {},
 ): Promise<string> {
+  const deleted = status === 'deleted';
   const [{ id }] = await app.get(DataSource).query<{ id: string }[]>(
     `INSERT INTO users (email, password_hash, status, display_name, photo_key)
-     VALUES ($1, 'not-a-hash', $2, $3, $4) RETURNING id`,
-    [email, status, displayName, photoKey],
+     VALUES ($1, $5, $2, $3, $4) RETURNING id`,
+    deleted
+      ? [email, status, null, null, null]
+      : [email, status, displayName, photoKey, 'not-a-hash'],
   );
   return id;
 }
 
 export const setStatus = (app: NestFastifyApplication, id: string, status: string) =>
-  app.get(DataSource).query('UPDATE users SET status = $2 WHERE id = $1', [id, status]);
+  app.get(DataSource).query(
+    status === 'deleted'
+      ? `UPDATE users SET status = $2, password_hash = NULL, display_name = NULL, photo_key = NULL
+         WHERE id = $1`
+      : 'UPDATE users SET status = $2 WHERE id = $1',
+    [id, status],
+  );
 
 export const getAs = (app: NestFastifyApplication, url: string, actor?: Actor) =>
   app.inject({ method: 'GET', url, cookies: actor?.cookies });

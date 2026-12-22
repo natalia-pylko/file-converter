@@ -60,6 +60,12 @@ const namedLimit = (
             'THROTTLE_REFRESH_TTL',
             'THROTTLE_REFRESH_LIMIT',
           ),
+          namedLimit(
+            config,
+            ThrottlerName.DeletionStatus,
+            'THROTTLE_DELETION_STATUS_TTL',
+            'THROTTLE_DELETION_STATUS_LIMIT',
+          ),
         ],
       }),
     }),

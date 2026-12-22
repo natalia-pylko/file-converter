@@ -149,10 +149,11 @@ describe('GET /users/:userId (e2e)', () => {
       }
     });
 
-    it('an id in another case is another user: read_any is needed even for "yourself"', async () => {
+    it('200: the own id in upper case is still yourself, no read_any needed', async () => {
       const res = await getAs(app, `/users/${reader.id.toUpperCase()}`, reader);
 
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(200);
+      expect(res.json<{ id: string }>().id).toBe(reader.id);
     });
 
     it('400 for a malformed id, but only for the one who passed the access checks', async () => {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
+import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';
 
 import { Role } from '../../entities/role.entity';
@@ -10,6 +11,7 @@ import { UserRolesDto } from './dto/user-roles.dto';
 import { PolicyChangeRunner } from '../common/policy-change.runner';
 import {
   RbacRoleNotFoundException,
+  RbacUserBeingDeletedException,
   RbacUserNotFoundException,
 } from '../common/rbac-admin.exceptions';
 
@@ -24,14 +26,18 @@ export class RbacUserRolesService {
   ) {}
 
   async get(userId: string): Promise<UserRolesDto> {
-    await this.assertUser(userId);
+    await this.findUser(userId);
     return UserRolesDto.of(userId, await this.roleIdsOf(userId));
   }
 
   /** Course: replaces the whole list; the runner rejects removing the last active manager. */
   replace(userId: string, roleIds: string[]): Promise<UserRolesDto> {
     return this.runner.run(async () => {
-      await this.assertUser(userId);
+      // Read under the policy lock: user deletion takes the same lock first.
+      const { status } = await this.findUser(userId);
+      if (status === UserStatus.Deleting || status === UserStatus.Deleted) {
+        throw new RbacUserBeingDeletedException();
+      }
       if (
         roleIds.length > 0 &&
         (await this.roles.countBy({ id: In(roleIds) })) !== roleIds.length
@@ -46,8 +52,10 @@ export class RbacUserRolesService {
     });
   }
 
-  private async assertUser(userId: string): Promise<void> {
-    if (!(await this.users.findStatusById(userId))) throw new RbacUserNotFoundException();
+  private async findUser(userId: string) {
+    const user = await this.users.findStatusById(userId);
+    if (!user) throw new RbacUserNotFoundException();
+    return user;
   }
 
   private async roleIdsOf(userId: string): Promise<string[]> {

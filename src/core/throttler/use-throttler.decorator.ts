@@ -19,6 +19,8 @@ export enum ThrottlerName {
   Login = 'login',
   /** POST /auth/refresh: THROTTLE_REFRESH_TTL / THROTTLE_REFRESH_LIMIT. */
   Refresh = 'refresh',
+  /** GET /users/:userId/deletion-status: THROTTLE_DELETION_STATUS_TTL / THROTTLE_DELETION_STATUS_LIMIT. */
+  DeletionStatus = 'deletionStatus',
 }
 
 /** Opt-in named limits on top of the global one; without this decorator they are skipped. */
