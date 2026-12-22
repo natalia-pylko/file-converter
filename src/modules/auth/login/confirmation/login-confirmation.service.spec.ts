@@ -4,11 +4,11 @@ import {
   InvalidCredentialsException,
   TokenSigningFailedException,
 } from '@/modules/auth/auth.exceptions';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import {
   InvalidConfirmationException,
   ResendCooldownException,
-} from '@/modules/auth/email-challenge/email-challenge.exceptions';
+} from '@/core/email-challenge/email-challenge.exceptions';
 import { TokenService } from '@/modules/auth/tokens/token.service';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { UsersService } from '@/modules/users/users.service';

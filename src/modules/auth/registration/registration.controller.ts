@@ -6,7 +6,7 @@ import type { FastifyReply } from 'fastify';
 import { Public } from '@/core/access/public.decorator';
 import { ApiCsrfProtection } from '@/core/http/csrf/api-csrf-protection.decorator';
 import { ThrottlerName, UseThrottler } from '@/core/throttler/use-throttler.decorator';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 
 import type { ConfirmBody } from './dto/confirm-body';
 import { confirmBodyPipe } from './dto/confirm-body';

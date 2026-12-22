@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { FastifyReply } from 'fastify';
 
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import { UserStatus } from '@/modules/users/user-status.enum';
 
 import { RegisterResponseDto } from './dto/register-response.dto';

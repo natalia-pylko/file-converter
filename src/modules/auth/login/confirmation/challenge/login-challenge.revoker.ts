@@ -16,4 +16,13 @@ export class LoginChallengeRevoker {
       new Date(),
     );
   }
+
+  /** The address changed: a code already sent to the old one must not finish a login. */
+  async revokeForEmailChange(userId: string): Promise<void> {
+    await this.challenges.consumeOpenByUserId(
+      userId,
+      LoginChallengeConsumedReason.EmailChanged,
+      new Date(),
+    );
+  }
 }

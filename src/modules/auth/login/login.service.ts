@@ -5,7 +5,7 @@ import {
   InvalidCredentialsException,
   TooManyLoginFailuresException,
 } from '@/modules/auth/auth.exceptions';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import { PasswordService } from '@/modules/auth/password/password.service';
 import { TokenService } from '@/modules/auth/tokens/token.service';
 import type { TokenPair } from '@/modules/auth/tokens/token.types';
