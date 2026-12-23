@@ -14,6 +14,7 @@ import {
   ResultTooLargeException,
   TempAreaUnavailableException,
   UnsupportedDimensionsException,
+  UnsafeSvgException,
   UnsupportedStructureException,
 } from './transformations.exceptions';
 
@@ -28,6 +29,7 @@ const EXCEPTIONS: Record<ConversionErrorCode, new () => HttpException> = {
   animated_image: AnimatedImageException,
   unsupported_dimensions: UnsupportedDimensionsException,
   content_mismatch: ContentMismatchException,
+  unsafe_svg: UnsafeSvgException,
   timeout: ConversionTimeoutException,
   temp_area_unavailable: TempAreaUnavailableException,
   converter_unavailable: ConverterUnavailableException,

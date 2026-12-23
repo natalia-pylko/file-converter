@@ -30,6 +30,6 @@ export async function readImageUpload(
     source,
     target,
     inputSize,
-    options: parseImageOptions(extra.get(OPTIONS_FIELD), target),
+    options: parseImageOptions(extra.get(OPTIONS_FIELD), source, target),
   };
 }

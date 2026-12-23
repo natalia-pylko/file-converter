@@ -6,6 +6,9 @@ import { DEFAULT_BACKGROUND, DEFAULT_QUALITY } from '../image-format.constants';
 import type { ConvertedImage, ImageSource, ImageTarget } from '../image-format.types';
 import { convertImage } from './convert-image';
 
+/** SVG has its own spec: `convert-svg.spec.ts`. */
+type RasterSource = Exclude<ImageSource, 'svg'>;
+
 const DEFAULTS = { quality: DEFAULT_QUALITY, background: DEFAULT_BACKGROUND };
 
 const solid = (width: number, height: number, background = '#33aa77') =>
@@ -72,7 +75,7 @@ const withGreyProfile = (png: Buffer): Buffer => {
 };
 
 describe('convertImage', () => {
-  it.each<[ImageSource, ImageTarget]>([
+  it.each<[RasterSource, ImageTarget]>([
     ['png', 'jpeg'],
     ['jpeg', 'png'],
   ])('%s → %s of the same size', async (source, target) => {
@@ -222,7 +225,7 @@ describe('convertImage', () => {
     });
   });
 
-  it.each<ImageSource>(['png', 'jpeg'])('a truncated %s is corrupted', async (source) => {
+  it.each<RasterSource>(['png', 'jpeg'])('a truncated %s is corrupted', async (source) => {
     const bytes = await solid(300, 200)[source]().toBuffer();
 
     for (const length of [bytes.length >> 1, 12]) {

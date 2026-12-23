@@ -262,6 +262,7 @@ export const configValidationSchema = Joi.object<Config>({
   // Images (4.2.2): each conversion is a process of its own, on top of the text threads.
   TRANSFORM_PNG_MAX_BYTES: maxInputBytes(),
   TRANSFORM_JPEG_MAX_BYTES: maxInputBytes(),
+  TRANSFORM_SVG_MAX_BYTES: maxInputBytes(),
   TRANSFORM_IMAGE_PROCESSES: Joi.number().integer().min(1).max(32).optional().default(2),
   TRANSFORM_IMAGE_QUEUE: Joi.number().integer().min(0).optional().default(8),
 

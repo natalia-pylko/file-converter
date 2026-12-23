@@ -39,7 +39,7 @@ export async function startConvertApp(): Promise<ConvertApp> {
     workerMemoryMb: 1024,
   };
   const image = {
-    maxInputBytes: { png: 64 * 1024, jpeg: 32 * 1024 },
+    maxInputBytes: { png: 64 * 1024, jpeg: 32 * 1024, svg: 16 * 1024 },
     processes: 1,
     queue: 1,
     workerFile: require.resolve('@/modules/transformations/image/process/image-conversion.worker'),
@@ -83,6 +83,8 @@ export const convertForm = (source: string, target: string, text: string | Buffe
 
 export const IMAGES_URL = '/api/images/convert';
 
+const IMAGE_MIME: Readonly<Record<string, string>> = { jpg: 'image/jpeg', svg: 'image/svg+xml' };
+
 /** `options` goes as it is: a test may send broken JSON. */
 export const imageForm = (
   source: string,
@@ -94,7 +96,7 @@ export const imageForm = (
     name: 'file',
     value: bytes,
     filename: `private-name.${source}`,
-    type: source === 'jpg' ? 'image/jpeg' : `image/${source}`,
+    type: IMAGE_MIME[source] ?? `image/${source}`,
   },
   { name: 'targetFormat', value: target },
   ...(options === undefined ? [] : [{ name: 'options', value: options }]),

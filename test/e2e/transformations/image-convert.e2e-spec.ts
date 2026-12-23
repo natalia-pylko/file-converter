@@ -1,4 +1,5 @@
-import { connect } from 'node:net';
+import { createServer } from 'node:http';
+import { AddressInfo, connect } from 'node:net';
 
 import sharp from 'sharp';
 
@@ -24,6 +25,11 @@ import {
 
 const UUID = /^[0-9a-f-]{36}$/;
 const KIB = 1024;
+const SVG_NS = 'xmlns="http://www.w3.org/2000/svg"';
+/** A transparent left half and a red right half. */
+const SVG = Buffer.from(
+  `<svg ${SVG_NS} width="40" height="20"><rect x="20" width="20" height="20" fill="#ff0000"/></svg>`,
+);
 
 describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () => {
   let world: ConvertApp;
@@ -33,6 +39,8 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
   let png: Buffer;
   let jpeg: Buffer;
   let webp: Buffer;
+  let wide: Buffer;
+  let animated: Buffer;
 
   beforeAll(async () => {
     const image = sharp({
@@ -43,6 +51,14 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
       image.clone().jpeg().toBuffer(),
       image.clone().webp().toBuffer(),
     ]);
+    wide = await sharp({ create: { width: 4097, height: 1, channels: 3, background: '#000000' } })
+      .png()
+      .toBuffer();
+    // acTL right after IHDR (8 signature + 25 IHDR chunk bytes).
+    const actl = Buffer.from([
+      0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    animated = Buffer.concat([png.subarray(0, 33), actl, png.subarray(33)]);
     world = await startConvertApp();
     app = world.app;
   });
@@ -118,7 +134,32 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
     }
   });
 
-  it('GET /api/images/convert/formats lists the two directions', async () => {
+  it.each<[string, string | undefined, number, number]>([
+    ['png', undefined, 40, 20],
+    ['jpeg', undefined, 40, 20],
+    ['png', '{"width":80}', 80, 40],
+    ['jpeg', '{"height":10,"quality":50,"background":"#000000"}', 20, 10],
+  ])('.svg → %s, options %s → %i×%i', async (target, options, width, height) => {
+    const res = await send(imageForm('svg', target, SVG, options));
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers).toMatchObject({
+      'content-type': `image/${target}`,
+      'content-disposition': `attachment; filename="converted.${target}"`,
+      'x-content-type-options': 'nosniff',
+    });
+    expect(await sharp(res.rawPayload).metadata()).toMatchObject({ format: target, width, height });
+    expect(await historyRows(app)).toEqual([
+      expect.objectContaining({
+        source_format: 'svg',
+        target_format: target,
+        status: 'success',
+        input_size: SVG.length,
+      }),
+    ]);
+  });
+
+  it('GET /api/images/convert/formats lists the directions of the course', async () => {
     const res = await app.inject({
       method: 'GET',
       url: `${IMAGES_URL}/formats`,
@@ -129,6 +170,7 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
     expect(res.json()).toEqual([
       { source: 'png', target: ['jpeg'] },
       { source: 'jpeg', target: ['png'] },
+      { source: 'svg', target: ['png', 'jpeg'] },
     ]);
   });
 
@@ -166,11 +208,33 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
 
   describe('rejected before the conversion: no history row', () => {
     it.each<[string, number, string, () => FormPart[]]>([
+      ['SVG to SVG', 415, 'format_unsupported', () => imageForm('svg', 'svg', SVG)],
       [
-        'an SVG',
+        'an SVG as text/xml',
         415,
         'format_unsupported',
-        () => imageForm('svg', 'png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')),
+        () => {
+          const [file, target] = imageForm('svg', 'png', SVG);
+          return [{ ...file, type: 'text/xml' }, target];
+        },
+      ],
+      [
+        'an SVG over its limit',
+        413,
+        'file_too_large',
+        () => imageForm('svg', 'png', Buffer.alloc(16 * KIB + 1, ' ')),
+      ],
+      [
+        'an SVG width over 4096',
+        400,
+        'invalid_options',
+        () => imageForm('svg', 'png', SVG, '{"width":5000}'),
+      ],
+      [
+        'background of an SVG to PNG',
+        400,
+        'invalid_options',
+        () => imageForm('svg', 'png', SVG, '{"background":"#000000"}'),
       ],
       ['a WebP', 415, 'format_unsupported', () => imageForm('webp', 'png', webp)],
       ['PNG to PNG', 415, 'format_unsupported', () => imageForm('png', 'png', png)],
@@ -244,8 +308,58 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
   it.each<[string, number, string, () => Buffer]>([
     ['a JPEG named .png', 415, 'content_mismatch', () => jpeg],
     ['a truncated PNG', 400, 'corrupted_image', () => png.subarray(0, png.length >> 1)],
+    ['a PNG of 4097×1', 400, 'unsupported_dimensions', () => wide],
+    ['an animated PNG', 400, 'animated_image', () => animated],
   ])('failed: %s → %i %s and an error row', async (_case, status, code, bytes) => {
-    const res = await send(imageForm('png', 'jpeg', bytes()));
+    await expectFailed(imageForm('png', 'jpeg', bytes()), status, code);
+  });
+
+  it.each<[string, number, string, string]>([
+    ['a PNG named .svg', 415, 'content_mismatch', 'png'],
+    ['an SVG with a script', 400, 'unsafe_svg', `<svg ${SVG_NS}><script>alert(1)</script></svg>`],
+    [
+      'an SVG with an external image',
+      400,
+      'unsafe_svg',
+      `<svg ${SVG_NS}><image href="http://example.com/a.png" width="1" height="1"/></svg>`,
+    ],
+    [
+      'an SVG of 5000×10',
+      400,
+      'unsupported_dimensions',
+      `<svg ${SVG_NS} width="5000" height="10"/>`,
+    ],
+  ])('failed: %s → %i %s and an error row', async (_case, status, code, text) => {
+    const bytes = text === 'png' ? png : Buffer.from(text);
+    await expectFailed(imageForm('svg', 'png', bytes), status, code);
+  });
+
+  it('an SVG named .png → 415 content_mismatch and an error row', async () => {
+    await expectFailed(imageForm('png', 'jpeg', SVG), 415, 'content_mismatch');
+  });
+
+  it('an SVG pointing at a server → 400 unsafe_svg, the server gets no request', async () => {
+    let requests = 0;
+    const server = createServer((_req, res) => {
+      requests += 1;
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const text =
+        `<svg ${SVG_NS} width="10" height="10"><image href="${url}/a.png" width="10" height="10"/>` +
+        `<rect width="10" height="10" style="fill:url(${url}/p.svg#g)"/></svg>`;
+
+      await expectFailed(imageForm('svg', 'png', Buffer.from(text)), 400, 'unsafe_svg');
+      expect(requests).toBe(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  async function expectFailed(parts: FormPart[], status: number, code: string): Promise<void> {
+    const res = await send(parts);
 
     expect(res.statusCode).toBe(status);
     expect(res.json()).toMatchObject({ statusCode: status, code });
@@ -253,25 +367,54 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
     expect(await historyRows(app)).toEqual([
       expect.objectContaining({ type: 'image', status: 'error', error_code: code }),
     ]);
-  });
+  }
 
-  it('no result in time → 504 conversion_timeout; the next request passes', async () => {
-    const { timeoutMs } = world.settings;
-    // Less than the start of a process takes.
-    world.settings.timeoutMs = 5;
-    try {
-      const res = await send(imageForm('png', 'jpeg', png));
+  it.each(['png', 'jpeg'] as const)(
+    'EXIF with orientation and GPS → upright %s without metadata',
+    async (target) => {
+      const source = target === 'png' ? 'jpeg' : 'png';
+      const photo = sharp({ create: { width: 30, height: 20, channels: 3, background: '#336699' } })
+        .withMetadata({ orientation: 6 })
+        .withExifMerge({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '1/1 2/1 3/1' } })
+        .withIccProfile('srgb');
+      const bytes = await (source === 'jpeg' ? photo.jpeg() : photo.png()).toBuffer();
+      expect(await sharp(bytes).metadata()).toMatchObject({ orientation: 6 });
 
-      expect(res.statusCode).toBe(504);
-      expect(res.json()).toMatchObject({ code: 'conversion_timeout' });
-    } finally {
-      world.settings.timeoutMs = timeoutMs;
-    }
-    expect(await historyRows(app)).toEqual([
-      expect.objectContaining({ status: 'error', error_code: 'timeout' }),
-    ]);
-    expect((await send(imageForm('png', 'jpeg', png))).statusCode).toBe(200);
-  });
+      const res = await send(imageForm(source, target, bytes));
+
+      expect(res.statusCode).toBe(200);
+      const result = await sharp(res.rawPayload).metadata();
+      expect(result.format).toBe(target);
+      // Orientation 6 of the JPEG turns 30×20 upright; PNG keeps its EXIF only as metadata.
+      if (source === 'jpeg') expect(result).toMatchObject({ width: 20, height: 30 });
+      expect(result.exif).toBeUndefined();
+      expect(result.icc).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['png', () => imageForm('png', 'jpeg', png)],
+    ['svg', () => imageForm('svg', 'png', SVG)],
+  ])(
+    '%s: no result in time → 504 conversion_timeout; the next request passes',
+    async (_source, form) => {
+      const { timeoutMs } = world.settings;
+      // Less than the start of a process takes.
+      world.settings.timeoutMs = 5;
+      try {
+        const res = await send(form());
+
+        expect(res.statusCode).toBe(504);
+        expect(res.json()).toMatchObject({ code: 'conversion_timeout' });
+      } finally {
+        world.settings.timeoutMs = timeoutMs;
+      }
+      expect(await historyRows(app)).toEqual([
+        expect.objectContaining({ status: 'error', error_code: 'timeout' }),
+      ]);
+      expect((await send(form())).statusCode).toBe(200);
+    },
+  );
 
   it('the history is unavailable → 503 and not a byte of the result', async () => {
     jest.spyOn(app.get(TransformationsRepository), 'record').mockRejectedValue(new Error('db'));
