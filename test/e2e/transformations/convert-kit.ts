@@ -31,7 +31,12 @@ export interface ConvertApp {
 /** A real app with its own temporary folder and small input limits. */
 export async function startConvertApp(): Promise<ConvertApp> {
   const root = await mkdtemp(join(tmpdir(), 'e2e-convert-'));
-  const settings = { tempDir: join(root, 'tmp'), timeoutMs: 30_000, maxOutputBytes: 50 * MIB };
+  const settings = {
+    tempDir: join(root, 'tmp'),
+    timeoutMs: 30_000,
+    maxOutputBytes: 50 * MIB,
+    maxConcurrentPerUser: 2,
+  };
   const text = {
     maxInputBytes: { csv: 4 * MIB, json: 1000, xml: 1000, yaml: 1000 },
     poolThreads: 1,

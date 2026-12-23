@@ -11,6 +11,7 @@ import { TransformationsAudit } from './transformations.audit';
 import { TransformationsEraser } from './transformations.eraser';
 import { TransformationsRepository } from './transformations.repository';
 import { TransformationsSettings } from './transformations.settings';
+import { UserConversionLimiter } from './user-conversion.limiter';
 
 /** The part shared by every kind of conversion: it knows no concrete format. */
 @Module({
@@ -23,6 +24,7 @@ import { TransformationsSettings } from './transformations.settings';
     TempFiles,
     TransformationsAudit,
     TransformationRunner,
+    UserConversionLimiter,
   ],
   exports: [TransformationsSettings, ConverterRegistry, TransformationRunner],
 })

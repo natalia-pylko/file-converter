@@ -120,6 +120,7 @@ export interface Config {
   TRANSFORM_SVG_MAX_BYTES: number;
   TRANSFORM_IMAGE_PROCESSES: number;
   TRANSFORM_IMAGE_QUEUE: number;
+  TRANSFORM_USER_CONCURRENCY: number;
 
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
