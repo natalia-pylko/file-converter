@@ -14,7 +14,8 @@ export type ImageErrorCode =
   | 'corrupted_image'
   | 'animated_image'
   | 'unsupported_dimensions'
-  | 'content_mismatch';
+  | 'content_mismatch'
+  | 'unsafe_svg';
 
 /** Safe for the history, the log and the client: never a library message. */
 export type ConversionErrorCode =
