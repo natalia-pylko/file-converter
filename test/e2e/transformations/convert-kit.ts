@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
+import { ImageTransformationsSettings } from '@/modules/transformations/image/image-transformations.settings';
 import { TextTransformationsSettings } from '@/modules/transformations/text/text-transformations.settings';
 import { TransformationsSettings } from '@/modules/transformations/transformations.settings';
 
@@ -37,10 +38,17 @@ export async function startConvertApp(): Promise<ConvertApp> {
     poolQueue: 1,
     workerMemoryMb: 1024,
   };
+  const image = {
+    maxInputBytes: { png: 64 * 1024, jpeg: 32 * 1024 },
+    processes: 1,
+    queue: 1,
+    workerFile: require.resolve('@/modules/transformations/image/process/image-conversion.worker'),
+  };
   const app = await createTestApp({
     overrides: [
       { provide: TransformationsSettings, useValue: settings },
       { provide: TextTransformationsSettings, useValue: text },
+      { provide: ImageTransformationsSettings, useValue: image },
     ],
   });
   return {
@@ -73,15 +81,35 @@ export const convertForm = (source: string, target: string, text: string | Buffe
   { name: 'targetFormat', value: target },
 ];
 
+export const IMAGES_URL = '/api/images/convert';
+
+/** `options` goes as it is: a test may send broken JSON. */
+export const imageForm = (
+  source: string,
+  target: string,
+  bytes: Buffer,
+  options?: string,
+): FormPart[] => [
+  {
+    name: 'file',
+    value: bytes,
+    filename: `private-name.${source}`,
+    type: source === 'jpg' ? 'image/jpeg' : `image/${source}`,
+  },
+  { name: 'targetFormat', value: target },
+  ...(options === undefined ? [] : [{ name: 'options', value: options }]),
+];
+
 export const postConvert = (
   app: NestFastifyApplication,
   parts: FormPart[],
   actor?: Actor,
   headers: Record<string, string> = {},
+  url = '/api/convert',
 ) =>
   app.inject({
     method: 'POST',
-    url: '/api/convert',
+    url,
     cookies: actor?.cookies,
     headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, ...headers },
     payload: formBody(parts),

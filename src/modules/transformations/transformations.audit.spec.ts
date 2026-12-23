@@ -56,7 +56,7 @@ describe('TransformationsAudit', () => {
     });
   });
 
-  it.each(['timeout', 'internal_error', 'temp_area_unavailable'])(
+  it.each(['timeout', 'internal_error', 'temp_area_unavailable', 'converter_unavailable'])(
     '%s is our failure: error level',
     (code) => {
       audit.failed(code, FIELDS);

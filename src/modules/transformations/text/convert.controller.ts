@@ -15,6 +15,7 @@ import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
 import { ConverterRegistry } from '../converter.registry';
+import { sendConvertedFile } from '../send-converted-file';
 import { TransformationType } from '../transformation-type.enum';
 import { TransformationRunner } from '../transformation.runner';
 import { ApiConvertDocs, ApiConvertFormatsDocs } from './convert.docs';
@@ -44,17 +45,7 @@ export class ConvertController {
     const result = await this.runner.run(userId, TransformationType.File, (inputPath) =>
       readTextUpload(request, inputPath, this.settings),
     );
-    // Set only now: an error answer must not carry the headers of a file.
-    reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('Cache-Control', 'no-store');
-    reply.header('X-Transformation-Id', result.id);
-    // `save` is accepted and checked, but there is no storage before feature 12.
-    reply.header('X-Save-Status', 'not_requested');
-    return new StreamableFile(result.stream, {
-      type: result.contentType,
-      disposition: `attachment; filename="converted.${result.extension}"`,
-      length: result.size,
-    });
+    return sendConvertedFile(reply, result);
   }
 
   @RequirePermission('transformations', 'convert')

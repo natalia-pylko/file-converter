@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream';
 
+import type { ConversionOptions } from './converter.types';
 import type { TransformationType } from './transformation-type.enum';
 
 /** A finished attempt, ready for the history: either a size or an error code. */
@@ -21,6 +22,7 @@ export interface ReceivedInput {
   source: string;
   target: string;
   inputSize: number;
+  options?: ConversionOptions;
 }
 
 export interface FinishedTransformation {
@@ -41,6 +43,9 @@ export interface AttemptFields {
   targetFormat?: string;
   inputSize?: number;
   outputSize?: number;
+  /** Pixels of the result, for images only. */
+  width?: number;
+  height?: number;
   durationMs?: number;
   /** System code of an outage behind the error, e.g. ENOSPC. */
   causeCode?: string;
