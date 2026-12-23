@@ -24,6 +24,13 @@ describe('checkSvg', () => {
       ['url() to a fragment', svg('<rect fill="url(#g)" style="fill: url( \'#g\' )"/>')],
       ['elements of another namespace', svg('<x:meta xmlns:x="urn:x"/>')],
       ['a style without links', svg('<style>rect { fill: red; }</style>')],
+      [
+        'a Windows path in editor metadata',
+        svg(
+          '',
+          ' xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:export-filename="C:\\tmp\\a.png"',
+        ),
+      ],
     ])('%s', (_name, text) => {
       expect(codeOf(text)).toBe('ok');
     });
@@ -90,6 +97,18 @@ describe('checkSvg', () => {
       ['url() split by a comment', svg('<style>a{fill:ur<!---->l(http://x)}</style>')],
       ['@import split by CDATA', svg('<style>@imp<![CDATA[ort "x.css";]]></style>')],
       ['xml:base', svg('<use href="#a" xml:base="http://x/"/>')],
+      ['a CSS escape in a presentation attribute', svg('<rect fill="\\75 rl(x)"/>')],
+      ['url() in editor metadata', svg('<x:m xmlns:x="urn:x" x:a="url(http://x/a)"/>')],
+      [
+        'an animation that sets href',
+        svg('<image href="#a"><set attributeName="href" to="http://x/a.png"/></image>'),
+      ],
+      [
+        'an animation that sets xlink:href',
+        svg(
+          '<image href="#a"><animate attributeName="xlink:href" values="http://x/a.png"/></image>',
+        ),
+      ],
     ])('%s', (_name, text) => {
       expect(codeOf(text)).toBe('unsafe_svg');
     });

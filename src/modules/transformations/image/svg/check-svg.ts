@@ -80,14 +80,18 @@ function checkElement({ local, attributes }: SaxesTagNS): void {
     // `xml:base` could turn a later `#id` into a link to another document.
     if (name.startsWith('on') || name === 'base') refuse('unsafe_svg');
     if (name === 'href' && !LOCAL_REFERENCE.test(attribute.value)) refuse('unsafe_svg');
-    checkCss(attribute.value);
+    // SMIL `<set attributeName="href" to="http://…">` would change a checked link while rendering.
+    if (name === 'attributename' && /(^|:)href$/i.test(attribute.value.trim()))
+      refuse('unsafe_svg');
+    // Editor metadata (`inkscape:export-filename="C:\…"`) is not CSS: only links are checked there.
+    checkCss(attribute.value, attribute.uri === '');
   }
 }
 
 /** A presentation attribute, a `style` attribute and `<style>` text are all CSS for the renderer. */
-function checkCss(value: string): void {
+function checkCss(value: string, isCss = true): void {
   const lower = value.toLowerCase();
-  if (FORBIDDEN_CSS.some((part) => lower.includes(part))) refuse('unsafe_svg');
+  if (isCss && FORBIDDEN_CSS.some((part) => lower.includes(part))) refuse('unsafe_svg');
   const withoutLocal = value.replace(CSS_URL, (whole, _quote: string, target: string) =>
     LOCAL_REFERENCE.test(target) ? '' : whole,
   );

@@ -50,6 +50,15 @@ describe('convertSvg', () => {
     expect((await pixel(bytes, 30, 10))[3]).toBe(0);
   });
 
+  it('content in millimetres fills a root of the same millimetres', async () => {
+    const image = await converted(
+      `<svg ${NS} width="10mm" height="10mm"><rect width="10mm" height="10mm" fill="#ff0000"/></svg>`,
+    );
+
+    expect(image).toMatchObject({ width: 38, height: 38 });
+    expect(await pixel(image.bytes, 36, 36)).toEqual([255, 0, 0, 255]);
+  });
+
   it('JPEG: transparency becomes the background, white by default', async () => {
     const svg = `<svg ${NS} width="20" height="10">${RED_HALF}</svg>`;
     const white = await converted(svg, 'jpeg');

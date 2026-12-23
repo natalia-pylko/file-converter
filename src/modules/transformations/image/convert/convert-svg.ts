@@ -6,6 +6,7 @@ import { MAX_PIXELS } from '../image-format.constants';
 import type { ConvertedImage, ImageEncoding, ImageTarget } from '../image-format.types';
 import { checkSvg } from '../svg/check-svg';
 import { readSvgSize } from '../svg/read-svg-size';
+import { RENDER_DPI, SHARP_BASE_DPI } from '../svg/svg.constants';
 import { resolveSvgSize } from '../svg/resolve-svg-size';
 import { setSvgSize } from '../svg/set-svg-size';
 
@@ -28,9 +29,10 @@ export async function convertSvg(
   if (!size) {
     return { ok: false, code: 'unsupported_dimensions' };
   }
-  const svg = setSvgSize(checked.text, checked.root, size, intrinsic);
-  // Density 72: one SVG pixel is one raster pixel, so the root's size is the result's.
-  const image = sharp(svg, { density: 72, limitInputPixels: MAX_PIXELS, failOn: 'error' });
+  const scale = SHARP_BASE_DPI / RENDER_DPI;
+  const root = { width: size.width * scale, height: size.height * scale };
+  const svg = setSvgSize(checked.text, checked.root, root, intrinsic);
+  const image = sharp(svg, { density: RENDER_DPI, limitInputPixels: MAX_PIXELS, failOn: 'error' });
   const encoded =
     target === 'jpeg'
       ? image.flatten({ background: encoding.background }).jpeg({ quality: encoding.quality })
