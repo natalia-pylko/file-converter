@@ -33,6 +33,8 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
   let png: Buffer;
   let jpeg: Buffer;
   let webp: Buffer;
+  let wide: Buffer;
+  let animated: Buffer;
 
   beforeAll(async () => {
     const image = sharp({
@@ -43,6 +45,14 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
       image.clone().jpeg().toBuffer(),
       image.clone().webp().toBuffer(),
     ]);
+    wide = await sharp({ create: { width: 4097, height: 1, channels: 3, background: '#000000' } })
+      .png()
+      .toBuffer();
+    // acTL right after IHDR (8 signature + 25 IHDR chunk bytes).
+    const actl = Buffer.from([
+      0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    animated = Buffer.concat([png.subarray(0, 33), actl, png.subarray(33)]);
     world = await startConvertApp();
     app = world.app;
   });
@@ -244,6 +254,8 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
   it.each<[string, number, string, () => Buffer]>([
     ['a JPEG named .png', 415, 'content_mismatch', () => jpeg],
     ['a truncated PNG', 400, 'corrupted_image', () => png.subarray(0, png.length >> 1)],
+    ['a PNG of 4097×1', 400, 'unsupported_dimensions', () => wide],
+    ['an animated PNG', 400, 'animated_image', () => animated],
   ])('failed: %s → %i %s and an error row', async (_case, status, code, bytes) => {
     const res = await send(imageForm('png', 'jpeg', bytes()));
 
@@ -254,6 +266,29 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
       expect.objectContaining({ type: 'image', status: 'error', error_code: code }),
     ]);
   });
+
+  it.each(['png', 'jpeg'] as const)(
+    'EXIF with orientation and GPS → upright %s without metadata',
+    async (target) => {
+      const source = target === 'png' ? 'jpeg' : 'png';
+      const photo = sharp({ create: { width: 30, height: 20, channels: 3, background: '#336699' } })
+        .withMetadata({ orientation: 6 })
+        .withExifMerge({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '1/1 2/1 3/1' } })
+        .withIccProfile('srgb');
+      const bytes = await (source === 'jpeg' ? photo.jpeg() : photo.png()).toBuffer();
+      expect(await sharp(bytes).metadata()).toMatchObject({ orientation: 6 });
+
+      const res = await send(imageForm(source, target, bytes));
+
+      expect(res.statusCode).toBe(200);
+      const result = await sharp(res.rawPayload).metadata();
+      expect(result.format).toBe(target);
+      // Orientation 6 of the JPEG turns 30×20 upright; PNG keeps its EXIF only as metadata.
+      if (source === 'jpeg') expect(result).toMatchObject({ width: 20, height: 30 });
+      expect(result.exif).toBeUndefined();
+      expect(result.icc).toBeUndefined();
+    },
+  );
 
   it('no result in time → 504 conversion_timeout; the next request passes', async () => {
     const { timeoutMs } = world.settings;
