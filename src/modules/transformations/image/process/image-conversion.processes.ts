@@ -68,24 +68,27 @@ export class ImageConversionProcesses implements OnApplicationShutdown {
       return { ok: false, code: 'converter_unavailable', errorName: errorCodeOf(error) ?? 'fork' };
     }
     const ended = endOf(child);
+    let done = () => {};
     const result = await new Promise<ImageConversionResult>((resolve) => {
-      let ready = false;
       child.on('message', (message: WorkerMessage) => {
         if (message !== 'ready') {
           resolve(message);
           return;
         }
-        ready = true;
         // A failure to send means that the process is gone: `ended` reports it.
         child.send(job, () => undefined);
       });
       const onStop = () => resolve(this.stopped());
       if (stop.aborted) onStop();
       stop.addEventListener('abort', onStop, { once: true });
+      // Gone at start or at work: course 4.2.2 §1.4 has no 500, the library is unavailable.
       void ended.then((errorName) =>
-        resolve({ ok: false, code: ready ? 'internal_error' : 'converter_unavailable', errorName }),
+        resolve({ ok: false, code: 'converter_unavailable', errorName }),
       );
+      // Otherwise the listener keeps this closure and the process object until the timeout.
+      done = () => stop.removeEventListener('abort', onStop);
     });
+    done();
     child.kill('SIGKILL');
     await ended;
     return result;

@@ -56,6 +56,10 @@ export const ApiImageConvertDocs = (): MethodDecorator =>
           'The converting process does not start',
           new ConverterUnavailableException(),
         ),
+        crashed: conversionExample(
+          'The converting process ended before its result',
+          new ConverterUnavailableException(),
+        ),
       },
     }),
     ApiBadRequestResponse({
