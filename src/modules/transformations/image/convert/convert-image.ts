@@ -11,14 +11,19 @@ import type {
   ImageSource,
   ImageTarget,
 } from '../image-format.types';
+import { convertSvg } from './convert-svg';
 
 /** Course 4.2.2 §1.3: content proved → dimensions from the header → decoded and encoded anew. */
 export async function convertImage(
-  source: ImageSource,
+  // `svg` joins `ImageSource` with the route (plan step 8).
+  source: ImageSource | 'svg',
   target: ImageTarget,
   bytes: Buffer,
   encoding: ImageEncoding,
 ): Promise<ConvertedImage> {
+  if (source === 'svg') {
+    return convertSvg(target, bytes, encoding);
+  }
   if (detectImageFormat(bytes) !== source) {
     return refused('content_mismatch');
   }

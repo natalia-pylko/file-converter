@@ -15,6 +15,9 @@ export type ImageOptions = {
 export interface ImageEncoding {
   quality: number;
   background: string;
+  /** Requested sides of an SVG result. */
+  width?: number;
+  height?: number;
 }
 
 export type ConvertedImage =
