@@ -1,8 +1,9 @@
 import sharp from 'sharp';
 
+import { detectImageFormat } from '@/core/image/detect-image-format';
+import { isAnimatedPng } from '@/core/image/is-animated-png';
+
 import { InvalidPhotoException, UnsupportedPhotoTypeException } from '../user-photo.exceptions';
-import { detectImageFormat } from './detect-image-format';
-import { isAnimatedPng } from './is-animated-png';
 import {
   FRAME_SIDE,
   MAX_INPUT_PIXELS,
