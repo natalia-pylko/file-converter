@@ -1,7 +1,7 @@
 import type { Converter } from '../converter.types';
 import { TransformationType } from '../transformation-type.enum';
 import { DEFAULT_BACKGROUND, DEFAULT_QUALITY, IMAGE_OUTPUTS } from './image-format.constants';
-import type { ImageSource, ImageTarget } from './image-format.types';
+import type { ImageOptions, ImageSource, ImageTarget } from './image-format.types';
 import type { ImageConversionProcesses } from './process/image-conversion.processes';
 
 export const createImageConverter = (
@@ -14,7 +14,8 @@ export const createImageConverter = (
   source,
   target,
   convert: async ({ inputPath, outputPath, signal, options = {} }) => {
-    const { quality = DEFAULT_QUALITY, background = DEFAULT_BACKGROUND } = options;
+    // Checked for this pair by `parseImageOptions` at the route.
+    const { quality = DEFAULT_QUALITY, background = DEFAULT_BACKGROUND } = options as ImageOptions;
     const job = { source, target, inputPath, outputPath, maxOutputBytes, quality, background };
     const result = await processes.run(job, signal);
     if (!result.ok) {

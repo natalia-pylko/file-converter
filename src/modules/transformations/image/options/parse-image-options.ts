@@ -1,8 +1,7 @@
 import { findDuplicateJsonKey } from '@/core/http/request/find-duplicate-json-key';
 
-import type { ConversionOptions } from '../../converter.types';
 import { InvalidOptionsException } from '../../transformations.exceptions';
-import type { ImageTarget } from '../image-format.types';
+import type { ImageOptions, ImageSource, ImageTarget } from '../image-format.types';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -10,8 +9,10 @@ const isQuality = (value: unknown): boolean =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100;
 const isColor = (value: unknown): boolean => typeof value === 'string' && COLOR.test(value);
 
-/** Fields that fit each target; any other field is refused, not ignored. */
-const FIELDS: Readonly<Record<ImageTarget, ReadonlyMap<string, (value: unknown) => boolean>>> = {
+type Fields = ReadonlyMap<string, (value: unknown) => boolean>;
+
+/** Fields of the encoder of each target. */
+const TARGET_FIELDS: Readonly<Record<ImageTarget, Fields>> = {
   jpeg: new Map([
     ['quality', isQuality],
     ['background', isColor],
@@ -19,17 +20,30 @@ const FIELDS: Readonly<Record<ImageTarget, ReadonlyMap<string, (value: unknown) 
   png: new Map(),
 };
 
-/** Course 4.2.2 §1.3: the text field `options` is JSON; the defaults are set by the converter. */
-export function parseImageOptions(raw: string | undefined, target: ImageTarget): ConversionOptions {
+/** Fields of the decoder of each source. */
+const SOURCE_FIELDS: Readonly<Record<ImageSource, Fields>> = {
+  png: new Map(),
+  jpeg: new Map(),
+};
+
+/**
+ * Course 4.2.2 §1.3: the text field `options` is JSON; the defaults are set by the converter.
+ * A field is allowed when the source or the target of the pair uses it; any other is refused, not ignored.
+ */
+export function parseImageOptions(
+  raw: string | undefined,
+  source: ImageSource,
+  target: ImageTarget,
+): ImageOptions {
   if (raw === undefined) {
     return {};
   }
   const options = parseObject(raw);
-  const fields = FIELDS[target];
-  if (!options || !Object.entries(options).every(([key, value]) => fields.get(key)?.(value))) {
+  const check = (key: string) => TARGET_FIELDS[target].get(key) ?? SOURCE_FIELDS[source].get(key);
+  if (!options || !Object.entries(options).every(([key, value]) => check(key)?.(value))) {
     throw new InvalidOptionsException();
   }
-  return options;
+  return options as ImageOptions;
 }
 
 function parseObject(raw: string): object | null {
