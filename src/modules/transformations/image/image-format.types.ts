@@ -14,7 +14,7 @@ export type ImageOptions = {
   height?: number;
 };
 
-/** Both are used only for JPEG. */
+/** `quality` and `background` are used only for JPEG, `width` and `height` only for SVG. */
 export interface ImageEncoding {
   quality: number;
   background: string;
