@@ -44,6 +44,34 @@ describe('parseImageOptions', () => {
     expect(() => parseImageOptions(raw, sourceOf(target), target)).toThrow(InvalidOptionsException);
   });
 
+  it.each<[string, ImageTarget, object]>([
+    ['{"width":100}', 'png', { width: 100 }],
+    ['{"width":1,"height":4096}', 'png', { width: 1, height: 4096 }],
+    [
+      '{"height":300,"background":"#000000","quality":50}',
+      'jpeg',
+      { height: 300, background: '#000000', quality: 50 },
+    ],
+  ])('svg: %s for %s', (raw, target, expected) => {
+    expect(parseImageOptions(raw, 'svg', target)).toEqual(expected);
+  });
+
+  it.each<[string, string, ImageTarget]>([
+    ['width 0', '{"width":0}', 'png'],
+    ['width above the side limit', '{"width":4097}', 'png'],
+    ['a fractional height', '{"height":1.5}', 'png'],
+    ['width as a string', '{"width":"100"}', 'png'],
+    ['background for PNG', '{"background":"#ffffff"}', 'png'],
+  ])('svg: refuses %s', (_case, raw, target) => {
+    expect(() => parseImageOptions(raw, 'svg', target)).toThrow(InvalidOptionsException);
+  });
+
+  it('width of a raster source is refused for every target', () => {
+    expect(() => parseImageOptions('{"width":100}', 'png', 'jpeg')).toThrow(
+      InvalidOptionsException,
+    );
+  });
+
   it('a field of the target is allowed whatever the source', () => {
     expect(parseImageOptions('{"quality":70}', 'png', 'jpeg')).toEqual({ quality: 70 });
   });

@@ -95,4 +95,14 @@ describe('convertSvg', () => {
   ])('%s → %s', async (_case, svg, encoding, code) => {
     expect(await convert(svg, 'png', encoding)).toEqual({ ok: false, code });
   });
+
+  it('a raster image sent as SVG → content_mismatch, not a damaged SVG', async () => {
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: '#000000' },
+    })
+      .png()
+      .toBuffer();
+
+    expect(await convertSvg('png', png, DEFAULTS)).toEqual({ ok: false, code: 'content_mismatch' });
+  });
 });

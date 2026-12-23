@@ -9,6 +9,9 @@ export type ImageTarget = (typeof IMAGE_TARGETS)[number];
 export type ImageOptions = {
   quality?: number;
   background?: string;
+  /** Sides of the result; only for SVG, which has no pixels of its own. */
+  width?: number;
+  height?: number;
 };
 
 /** Both are used only for JPEG. */

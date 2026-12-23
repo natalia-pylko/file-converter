@@ -100,6 +100,25 @@ describe('Audit of conversions (e2e)', () => {
     ]);
   });
 
+  it('an SVG: the dimensions are there, its text is not', async () => {
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>${MARKER}</title></svg>`,
+    );
+
+    const { res, events } = await logsOf(imageForm('svg', 'png', svg), IMAGES_URL);
+
+    expect(res.statusCode).toBe(200);
+    expect(events).toEqual([
+      expect.objectContaining({
+        event: 'transformation_succeeded',
+        sourceFormat: 'svg',
+        targetFormat: 'png',
+        width: 40,
+        height: 20,
+      }),
+    ]);
+  });
+
   it('success: one event with every field of the course', async () => {
     const text = `a\n${MARKER}`;
 

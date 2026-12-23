@@ -1,12 +1,15 @@
 import { findDuplicateJsonKey } from '@/core/http/request/find-duplicate-json-key';
 
 import { InvalidOptionsException } from '../../transformations.exceptions';
+import { MAX_SIDE } from '../image-format.constants';
 import type { ImageOptions, ImageSource, ImageTarget } from '../image-format.types';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 const isQuality = (value: unknown): boolean =>
   Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100;
+const isSide = (value: unknown): boolean =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_SIDE;
 const isColor = (value: unknown): boolean => typeof value === 'string' && COLOR.test(value);
 
 type Fields = ReadonlyMap<string, (value: unknown) => boolean>;
@@ -24,6 +27,10 @@ const TARGET_FIELDS: Readonly<Record<ImageTarget, Fields>> = {
 const SOURCE_FIELDS: Readonly<Record<ImageSource, Fields>> = {
   png: new Map(),
   jpeg: new Map(),
+  svg: new Map([
+    ['width', isSide],
+    ['height', isSide],
+  ]),
 };
 
 /**

@@ -1,5 +1,7 @@
 import sharp from 'sharp';
 
+// Relative on purpose: this code also runs in a child process, which does not know the `@/` alias.
+import { detectImageFormat } from '../../../../core/image/detect-image-format';
 import { MAX_PIXELS } from '../image-format.constants';
 import type { ConvertedImage, ImageEncoding, ImageTarget } from '../image-format.types';
 import { checkSvg } from '../svg/check-svg';
@@ -13,6 +15,10 @@ export async function convertSvg(
   bytes: Buffer,
   encoding: ImageEncoding,
 ): Promise<ConvertedImage> {
+  // A raster file renamed to .svg is another format (415), not a damaged SVG.
+  if (detectImageFormat(bytes) !== null) {
+    return { ok: false, code: 'content_mismatch' };
+  }
   const checked = checkSvg(bytes);
   if (!checked.ok) {
     return checked;

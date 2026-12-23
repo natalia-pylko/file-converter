@@ -15,8 +15,7 @@ import { convertSvg } from './convert-svg';
 
 /** Course 4.2.2 §1.3: content proved → dimensions from the header → decoded and encoded anew. */
 export async function convertImage(
-  // `svg` joins `ImageSource` with the route (plan step 8).
-  source: ImageSource | 'svg',
+  source: ImageSource,
   target: ImageTarget,
   bytes: Buffer,
   encoding: ImageEncoding,

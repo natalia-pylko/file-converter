@@ -1,6 +1,6 @@
 import type { ImageTarget } from './image-format.types';
 
-export const IMAGE_SOURCES = ['png', 'jpeg'] as const;
+export const IMAGE_SOURCES = ['png', 'jpeg', 'svg'] as const;
 export const IMAGE_TARGETS = ['png', 'jpeg'] as const;
 
 /** What the client gets for each target format. */

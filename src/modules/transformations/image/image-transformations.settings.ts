@@ -24,6 +24,7 @@ export class ImageTransformationsSettings {
     this.maxInputBytes = {
       png: config.get('TRANSFORM_PNG_MAX_BYTES'),
       jpeg: config.get('TRANSFORM_JPEG_MAX_BYTES'),
+      svg: config.get('TRANSFORM_SVG_MAX_BYTES'),
     };
     this.processes = config.get('TRANSFORM_IMAGE_PROCESSES');
     this.queue = config.get('TRANSFORM_IMAGE_QUEUE');
