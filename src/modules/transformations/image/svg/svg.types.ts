@@ -10,3 +10,20 @@ export interface SvgRoot {
 export type SvgCheck =
   | { ok: true; text: string; root: SvgRoot }
   | { ok: false; code: ImageErrorCode };
+
+export interface SvgSize {
+  width: number;
+  height: number;
+}
+
+/** Sides the client asked for in `options`. */
+export interface RequestedSize {
+  width?: number;
+  height?: number;
+}
+
+export interface DeclaredSize {
+  /** In CSS pixels; null when the file gives no ratio and size. */
+  intrinsic: SvgSize | null;
+  viewBox: SvgSize | null;
+}
