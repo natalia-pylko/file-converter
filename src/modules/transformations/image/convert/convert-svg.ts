@@ -31,7 +31,8 @@ export async function convertSvg(
   }
   const scale = SHARP_BASE_DPI / RENDER_DPI;
   const root = { width: size.width * scale, height: size.height * scale };
-  const svg = setSvgSize(checked.text, checked.root, root, intrinsic);
+  // No declared size: a viewBox of the result keeps one unit of the content at one pixel.
+  const svg = setSvgSize(checked.text, checked.root, root, intrinsic ?? size);
   const image = sharp(svg, { density: RENDER_DPI, limitInputPixels: MAX_PIXELS, failOn: 'error' });
   const encoded =
     target === 'jpeg'

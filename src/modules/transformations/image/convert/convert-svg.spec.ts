@@ -50,6 +50,16 @@ describe('convertSvg', () => {
     expect((await pixel(bytes, 30, 10))[3]).toBe(0);
   });
 
+  it('without a declared size, one unit of the content is one pixel', async () => {
+    const image = await converted(
+      `<svg ${NS}><rect width="100" height="100" fill="#ff0000"/></svg>`,
+    );
+
+    expect(image).toMatchObject({ width: 1024, height: 1024 });
+    expect(await pixel(image.bytes, 98, 98)).toEqual([255, 0, 0, 255]);
+    expect((await pixel(image.bytes, 110, 50))[3]).toBe(0);
+  });
+
   it('content in millimetres fills a root of the same millimetres', async () => {
     const image = await converted(
       `<svg ${NS} width="10mm" height="10mm"><rect width="10mm" height="10mm" fill="#ff0000"/></svg>`,
