@@ -32,7 +32,13 @@ import { MagicLinkStrategy } from './strategies/magic-link.strategy';
 import { OtpStrategy } from './strategies/otp.strategy';
 
 /** For the log only: the client always gets one generic 400. */
-type InvalidReason = 'not_found' | 'already_used' | 'method_mismatch' | 'expired' | 'wrong_code';
+type InvalidReason =
+  | 'not_found'
+  | 'already_used'
+  | 'method_mismatch'
+  | 'expired'
+  | 'wrong_code'
+  | 'user_not_pending';
 
 /** Returned, not thrown: a throw inside @Transactional would roll back `attempts + 1`. */
 type ConfirmOutcome =
@@ -167,7 +173,10 @@ export class RegistrationService {
     // Policy before the user row, like every writer that touches both (see DefaultRoleAssigner.lockPolicy).
     await this.defaultRole.lockPolicy();
     await this.confirmationsService.markUsed(attemptId, now);
-    const user = await this.usersService.activate(confirmation.userId);
+    const user = await this.usersService.activatePending(confirmation.userId);
+    if (!user) {
+      return { kind: 'invalid', reason: 'user_not_pending', attemptId };
+    }
     await this.defaultRole.assign(user.id);
     return { kind: 'confirmed', user, confirmation };
   }

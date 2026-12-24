@@ -30,6 +30,7 @@ export interface Config {
 
   // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY: string;
+  HTTP_REQUEST_TIMEOUT_MS: number;
 
   // Registration confirmation
   REGISTRATION_CONFIRMATION_ENABLED: boolean;
@@ -78,6 +79,10 @@ export interface Config {
   POSTGRES_SYNCHRONIZE: boolean;
   POSTGRES_LOGGING: boolean;
   POSTGRES_MIGRATIONS_RUN: boolean;
+  POSTGRES_CONNECT_TIMEOUT_MS: number;
+  POSTGRES_STATEMENT_TIMEOUT_MS: number;
+  POSTGRES_LOCK_TIMEOUT_MS: number;
+  POSTGRES_IDLE_TX_TIMEOUT_MS: number;
 
   // Redis: rate-limit counters
   REDIS_URL: string;

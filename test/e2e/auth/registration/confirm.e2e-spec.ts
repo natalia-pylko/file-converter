@@ -108,6 +108,21 @@ describe('POST /auth/register/confirm with a code (e2e)', () => {
     expect((await confirmWith(code)).statusCode).toBe(400);
   });
 
+  it('400 when the user was blocked meanwhile: not activated, no role, the attempt is used', async () => {
+    await query(app, `UPDATE users SET status = 'blocked'`);
+
+    const res = await confirmWith(code);
+
+    expect(res.statusCode).toBe(400);
+    // The status of the account is not revealed: the same words as for a used code.
+    const again = await confirmWith(code);
+    expect(res.json<{ message: string }>().message).toBe(again.json<{ message: string }>().message);
+    expect(await userStatus(app)).toBe('blocked');
+    expect(await query(app, 'SELECT * FROM user_roles')).toEqual([]);
+    const [row] = await confirmationRows(app);
+    expect(row.used_at).not.toBeNull();
+  });
+
   it('400 for an unknown attemptId', async () => {
     const res = await confirm(app, { attemptId: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70', code });
 

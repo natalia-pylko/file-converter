@@ -1,4 +1,8 @@
-import { QueryFailedError } from 'typeorm';
+import {
+  QueryFailedError,
+  QueryRunnerAlreadyReleasedError,
+  QueryRunnerProviderAlreadyReleasedError,
+} from 'typeorm';
 
 import {
   isDatabaseUnavailable,
@@ -52,6 +56,7 @@ describe('isStatementTimeout', () => {
   it('tells a cancelled query from other failures', () => {
     expect(isStatementTimeout(queryError({ code: PG_QUERY_CANCELED }))).toBe(true);
     expect(isStatementTimeout(queryError({ code: '57P01' }))).toBe(false);
+    expect(isStatementTimeout(queryError({ code: '55P03' }))).toBe(false);
     expect(isStatementTimeout(new Error('boom'))).toBe(false);
   });
 });
@@ -69,6 +74,22 @@ describe('isDatabaseUnavailable', () => {
 
   it('counts a query cancelled by statement_timeout: 503, not 500', () => {
     expect(isDatabaseUnavailable(queryError({ code: PG_QUERY_CANCELED }), db)).toBe(true);
+  });
+
+  it.each([
+    ['a lock not obtained in time', queryError({ code: '55P03' })],
+    ['a transaction idle for too long', queryError({ code: '25P03' })],
+    [
+      'a server that does not answer',
+      new QueryFailedError('SELECT 1', [], new Error('Query read timeout')),
+    ],
+    ['a query after the server closed the connection', new QueryRunnerAlreadyReleasedError()],
+    [
+      'a repository call after the server closed the connection',
+      new QueryRunnerProviderAlreadyReleasedError(),
+    ],
+  ])('detects %s', (_case, error) => {
+    expect(isDatabaseUnavailable(error, db)).toBe(true);
   });
 
   it('looks inside a QueryFailedError', () => {

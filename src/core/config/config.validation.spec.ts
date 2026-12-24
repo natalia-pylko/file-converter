@@ -49,6 +49,11 @@ describe('configValidationSchema', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.value).toMatchObject({
+      HTTP_REQUEST_TIMEOUT_MS: 120000,
+      POSTGRES_CONNECT_TIMEOUT_MS: 5000,
+      POSTGRES_STATEMENT_TIMEOUT_MS: 15000,
+      POSTGRES_LOCK_TIMEOUT_MS: 5000,
+      POSTGRES_IDLE_TX_TIMEOUT_MS: 60000,
       THROTTLE_REGISTER_TTL: 60000,
       THROTTLE_REGISTER_LIMIT: 5,
       THROTTLE_RESEND_TTL: 60000,
@@ -149,6 +154,14 @@ describe('configValidationSchema', () => {
     ['THROTTLE_USER_UPDATE_LIMIT', '2.5'],
     ['THROTTLE_USER_UPDATE_TTL', '-1'],
     ['THROTTLE_USER_UPDATE_TTL', 'hour'],
+    ['HTTP_REQUEST_TIMEOUT_MS', '59999'],
+    ['POSTGRES_CONNECT_TIMEOUT_MS', '0'],
+    ['POSTGRES_STATEMENT_TIMEOUT_MS', '-1'],
+    ['POSTGRES_LOCK_TIMEOUT_MS', '500.5'],
+    ['POSTGRES_LOCK_TIMEOUT_MS', '15000'],
+    // The default lock timeout (5000) is compared too.
+    ['POSTGRES_STATEMENT_TIMEOUT_MS', '4000'],
+    ['POSTGRES_IDLE_TX_TIMEOUT_MS', '0'],
     ['THROTTLE_USER_LIST_TTL', '0'],
     ['THROTTLE_USER_LIST_LIMIT', '0'],
     ['THROTTLE_USER_LIST_IP_LIMIT', '1.5'],
@@ -166,6 +179,36 @@ describe('configValidationSchema', () => {
         PUBLIC_API_BASE_URL: 'https://api.example.com',
       }),
     ).toBeUndefined();
+  });
+
+  describe.each(['POSTGRES_SYNCHRONIZE', 'POSTGRES_LOGGING'])('%s=true', (key) => {
+    const production = {
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+      PUBLIC_API_BASE_URL: 'https://api.example.com',
+    };
+
+    it('stops the start in production, where false is fine', () => {
+      expect(errorFor({ ...production, [key]: 'true' })).toContain(`"${key}"`);
+      expect(errorFor({ ...production, [key]: 'false' })).toBeUndefined();
+    });
+
+    it('is allowed in development', () => {
+      expect(errorFor({ ...baseEnv, NODE_ENV: 'development', [key]: 'true' })).toBeUndefined();
+    });
+  });
+
+  it.each(
+    ['GLOBAL', 'REGISTER', 'RESEND', 'CONFIRM', 'LOGIN', 'REFRESH', 'DELETION_STATUS'].flatMap(
+      (name) => [`THROTTLE_${name}_TTL`, `THROTTLE_${name}_LIMIT`],
+    ),
+  )('rejects %s=0', (key) => {
+    expect(errorFor({ ...baseEnv, [key]: '0' })).toContain(`"${key}"`);
+  });
+
+  it.each(['-1', '1.5'])('rejects THROTTLE_LOGIN_LIMIT=%s', (limit) => {
+    expect(errorFor({ ...baseEnv, THROTTLE_LOGIN_LIMIT: limit })).toContain('THROTTLE_LOGIN_LIMIT');
   });
 
   it('accepts a list of origins', () => {

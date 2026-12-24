@@ -49,7 +49,7 @@ describe('RegistrationService', () => {
     lastSentAt: new Date('2026-12-02T12:00:00Z'),
   } as EmailConfirmation;
 
-  const usersService = { create: jest.fn(), activate: jest.fn(), findByEmail: jest.fn() };
+  const usersService = { create: jest.fn(), activatePending: jest.fn(), findByEmail: jest.fn() };
   const passwordService = { hash: jest.fn() };
   const confirmationsService = {
     create: jest.fn(),
@@ -281,13 +281,13 @@ describe('RegistrationService', () => {
     beforeEach(() => {
       confirmationsService.findByIdWithLock.mockResolvedValue(attempt());
       secrets.matches.mockReturnValue(true);
-      usersService.activate.mockResolvedValue(activeUser);
+      usersService.activatePending.mockResolvedValue(activeUser);
     });
 
     const expectInvalid = async (body: ConfirmBody = otpBody): Promise<void> => {
       await expect(service.confirm(body)).rejects.toBeInstanceOf(BadRequestException);
       expect(confirmationsService.markUsed).not.toHaveBeenCalled();
-      expect(usersService.activate).not.toHaveBeenCalled();
+      expect(usersService.activatePending).not.toHaveBeenCalled();
       expect(defaultRole.assign).not.toHaveBeenCalled();
       expect(defaultRole.lockPolicy).not.toHaveBeenCalled();
     };
@@ -298,7 +298,7 @@ describe('RegistrationService', () => {
       expect(confirmationsService.findByIdWithLock).toHaveBeenCalledWith('attempt-1');
       expect(secrets.matches).toHaveBeenCalledWith('123456', 'stored-hmac');
       expect(confirmationsService.markUsed).toHaveBeenCalledWith('attempt-1', expect.any(Date));
-      expect(usersService.activate).toHaveBeenCalledWith(user.id);
+      expect(usersService.activatePending).toHaveBeenCalledWith(user.id);
       expect(defaultRole.assign).toHaveBeenCalledWith(user.id);
       expect(result).toBeInstanceOf(RegisterResponseDto);
       expect(result).toEqual({ id: user.id, email: dto.email, status: 'active' });
@@ -307,7 +307,7 @@ describe('RegistrationService', () => {
     it('right code: locks the policy before the user row is touched (no deadlock with blocking)', async () => {
       const order: string[] = [];
       defaultRole.lockPolicy.mockImplementation(() => order.push('policy'));
-      usersService.activate.mockImplementation(() => {
+      usersService.activatePending.mockImplementation(() => {
         order.push('user');
         return Promise.resolve(activeUser);
       });
@@ -315,6 +315,19 @@ describe('RegistrationService', () => {
       await service.confirm(otpBody);
 
       expect(order).toEqual(['policy', 'user']);
+    });
+
+    it('right code, but the user is no longer pending → 400: the attempt is used, no role', async () => {
+      usersService.activatePending.mockResolvedValue(null);
+
+      await expect(service.confirm(otpBody)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'user_not_pending', attemptId: 'attempt-1' }),
+      );
+
+      expect(confirmationsService.markUsed).toHaveBeenCalledWith('attempt-1', expect.any(Date));
+      expect(defaultRole.assign).not.toHaveBeenCalled();
     });
 
     it('magic link: looks the attempt up by the HMAC of the token', async () => {
@@ -327,7 +340,7 @@ describe('RegistrationService', () => {
       expect(secrets.hash).toHaveBeenCalledWith('token-43-chars');
       expect(confirmationsService.findByLinkTokenWithLock).toHaveBeenCalledWith('hmac-of-secret');
       expect(confirmationsService.findByIdWithLock).not.toHaveBeenCalled();
-      expect(usersService.activate).toHaveBeenCalledWith(user.id);
+      expect(usersService.activatePending).toHaveBeenCalledWith(user.id);
     });
 
     it('unknown attempt or token → 400', async () => {
@@ -419,7 +432,7 @@ describe('RegistrationService', () => {
       expect((error as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
       expect(secrets.matches).not.toHaveBeenCalled();
       expect(confirmationsService.incrementFailedAttempts).not.toHaveBeenCalled();
-      expect(usersService.activate).not.toHaveBeenCalled();
+      expect(usersService.activatePending).not.toHaveBeenCalled();
     });
 
     it('a used attempt stays 400 even with 5 failures (used wins over exhausted)', async () => {

@@ -32,12 +32,13 @@ src/
 
 PostgreSQL and TypeORM are already wired in. Use them for new modules — no extra setup.
 
-- **Local Postgres:** `docker compose up -d` (image and credentials from `.env` / `.env.example`)
+- **Local Postgres:** `docker compose up -d` (image and credentials from `.env` / `.env.example`). Postgres, Redis and Mailpit listen on `127.0.0.1`: other computers cannot reach them
 - **Connection:** `DatabaseModule` (`src/core/database`) is imported in `AppModule`
 - **Entities:** any `*.entity.ts` under `src/` is auto-loaded
 - **Repositories:** `TypeOrmModule.forFeature([YourEntity])` in a feature module, then `@InjectRepository(YourEntity)`
 - **Transactions:** `@Transactional()` from `typeorm-transactional` (context is initialized in `main.ts`)
-- **Schema:** migrations in `src/database/migrations/`. `POSTGRES_SYNCHRONIZE` is `false` by default — do not rely on auto-sync
+- **Schema:** migrations in `src/database/migrations/`. `POSTGRES_SYNCHRONIZE` is `false` by default — do not rely on auto-sync; with `NODE_ENV=production` the app does not start if it or `POSTGRES_LOGGING` is `true`
+- **Timeouts:** `POSTGRES_CONNECT_TIMEOUT_MS` (5000, a free connection), `POSTGRES_STATEMENT_TIMEOUT_MS` (15000, one query), `POSTGRES_LOCK_TIMEOUT_MS` (5000, a locked row; less than the query), `POSTGRES_IDLE_TX_TIMEOUT_MS` (60000, an open transaction without queries). When one fires the answer is 503. Migrations at startup have only the connection timeout
 
 ```bash
 npm run migration:generate -- src/database/migrations/CreateUsers   # Generate from entity changes (name in PascalCase: CreateX, AddYToX)
@@ -47,6 +48,11 @@ npm run migration:show       # List applied / pending
 ```
 
 CLI uses `src/database/data-source.ts`. At runtime, Nest uses the DataSource from `DatabaseModule`. If `POSTGRES_MIGRATIONS_RUN=true`, pending migrations also run on app start.
+
+## HTTP limits and headers
+
+- **Slow request:** `HTTP_REQUEST_TIMEOUT_MS` (120000, at least 60000) is the time to receive one request, then 408 and the connection is closed. Node checks every 30 s, so it may take that much longer. The work of the handler is not limited
+- **Headers:** every answer has `X-Content-Type-Options: nosniff` and `Cache-Control: no-store` (a user photo: `private, max-age=300`); production adds `Strict-Transport-Security`
 
 ## Redis
 
