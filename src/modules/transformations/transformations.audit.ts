@@ -34,6 +34,17 @@ export class TransformationsAudit {
     });
   }
 
+  /** The conversion goes on; only its copy for the storage is lost. */
+  saveFailed(fields: AttemptFields, errorCode: string): void {
+    this.logger.error({
+      message: `Conversion ${pairOf(fields)}: the result was not staged: ${errorCode}`,
+      event: 'transformation_save_failed',
+      result: 'error',
+      errorCode,
+      ...fields,
+    });
+  }
+
   /** No result and no history row: a wrong request, a full queue, an outage. */
   rejected(error: unknown, fields: AttemptFields): void {
     const status = error instanceof HttpException ? error.getStatus() : 500;

@@ -7,6 +7,7 @@ import { runInTransaction } from 'typeorm-transactional';
 
 import { CreateTransformations1797971878368 } from '@/database/migrations/1797971878368-CreateTransformations';
 import { AddTransformationsStorage1798141359526 } from '@/database/migrations/1798141359526-AddTransformationsStorage';
+import { StorageStatus } from '@/modules/transformations/storage-status.enum';
 import { TransformationType } from '@/modules/transformations/transformation-type.enum';
 import {
   TRANSFORMATIONS_RESULT_CHECK,
@@ -44,6 +45,7 @@ describe('transformations: history table, repository and eraser (e2e)', () => {
     completedAt: COMPLETED,
     durationMs: 1500,
     result: { outputSize: 20 },
+    storage: { status: StorageStatus.NotRequested },
     ...overrides,
   });
   const owners = async () =>

@@ -22,8 +22,9 @@ export class TransformationsRepository {
     const inserted = await this.rows.query<unknown[]>(
       `INSERT INTO "transformations"
          ("id", "user_id", "type", "source_format", "target_format", "status",
-          "input_size", "output_size", "duration_ms", "error_code", "created_at", "completed_at")
-       SELECT $2, u."id", $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+          "input_size", "output_size", "duration_ms", "error_code", "created_at", "completed_at",
+          "storage_status", "stored_file_key", "storage_error_code")
+       SELECT $2, u."id", $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $14, $15, $16
        FROM "users" u WHERE u."id" = $1 AND u."status" = $13 FOR SHARE
        RETURNING "id"`,
       [
@@ -40,6 +41,9 @@ export class TransformationsRepository {
         row.startedAt,
         row.completedAt,
         UserStatus.Active,
+        row.storage.status,
+        'key' in row.storage ? row.storage.key : null,
+        'code' in row.storage ? row.storage.code : null,
       ],
     );
     return inserted.length > 0;

@@ -159,6 +159,31 @@ describe('POST /api/images/convert, GET /api/images/convert/formats (e2e)', () =
     ]);
   });
 
+  it('save=true: pending, the row holds the key of the staged copy', async () => {
+    const res = await send([...imageForm('png', 'jpeg', png), { name: 'save', value: 'true' }]);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['x-save-status']).toBe('pending');
+    const [row] = await historyRows(app);
+    expect(row).toMatchObject({
+      type: 'image',
+      storage_status: 'pending',
+      stored_file_key: expect.stringMatching(UUID) as string,
+    });
+    expect(await world.readStaged(row.stored_file_key!)).toEqual(res.rawPayload);
+  });
+
+  it('save=yes → 400, nothing is recorded or staged', async () => {
+    const before = await world.stagedFiles();
+
+    const res = await send([...imageForm('png', 'jpeg', png), { name: 'save', value: 'yes' }]);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'convert_invalid_request' });
+    expect(await historyRows(app)).toEqual([]);
+    expect(await world.stagedFiles()).toEqual(before);
+  });
+
   it('GET /api/images/convert/formats lists the directions of the course', async () => {
     const res = await app.inject({
       method: 'GET',

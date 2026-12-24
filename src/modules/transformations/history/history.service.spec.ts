@@ -1,5 +1,6 @@
 import type { UsersService } from '../../users/users.service';
 import { UserNotFoundException } from '../../users/users.exceptions';
+import { StorageStatus } from '../storage-status.enum';
 import { TransformationStatus } from '../transformation-status.enum';
 import { TransformationType } from '../transformation-type.enum';
 
@@ -36,6 +37,8 @@ const row = (n: number): HistoryRow => ({
   errorCode: null,
   createdAt: new Date('2026-12-01T10:00:00.000Z'),
   createdAtText: `2026-12-01T10:00:00.00000${n}Z`,
+  storageStatus: StorageStatus.NotRequested,
+  fileUntil: null,
 });
 const position = (n: number): HistoryPosition => ({
   createdAt: row(n).createdAtText,

@@ -18,7 +18,7 @@ export async function readImageUpload(
   inputPath: string,
   { maxInputBytes }: Pick<ImageTransformationsSettings, 'maxInputBytes'>,
 ): Promise<ReceivedInput> {
-  const { source, target, inputSize, extra } = await readUpload(request, inputPath, {
+  const { source, target, save, inputSize, extra } = await readUpload(request, inputPath, {
     formatByExtension: FORMAT_BY_EXTENSION,
     mimeTypes: MIME_TYPES,
     targets: IMAGE_TARGETS,
@@ -29,6 +29,7 @@ export async function readImageUpload(
   return {
     source,
     target,
+    save,
     inputSize,
     options: parseImageOptions(extra.get(OPTIONS_FIELD), source, target),
   };

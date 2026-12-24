@@ -1,3 +1,4 @@
+import type { StorageStatus } from '../storage-status.enum';
 import type { TransformationStatus } from '../transformation-status.enum';
 import type { TransformationType } from '../transformation-type.enum';
 
@@ -42,6 +43,9 @@ export interface HistoryRow {
   createdAt: Date;
   /** Keeps the microseconds a JS Date drops: the cursor position. */
   createdAtText: string;
+  storageStatus: StorageStatus;
+  /** Set only while the file is stored. */
+  fileUntil: Date | null;
 }
 
 /** What the log may say about a request; the cursor itself is never written. */

@@ -1,14 +1,15 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 
 import { ImageTransformationsSettings } from '@/modules/transformations/image/image-transformations.settings';
+import { ResultStorageSettings } from '@/modules/transformations/storage/result-storage.settings';
 import { TextTransformationsSettings } from '@/modules/transformations/text/text-transformations.settings';
 import { TransformationsSettings } from '@/modules/transformations/transformations.settings';
 
-import { createTestApp } from '../../support/create-test-app';
+import { createTestApp, type ProviderOverride } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
 import { query } from '../auth/registration/registration-test-kit';
 import { grant, resetRbac } from '../rbac/rbac-test-kit';
@@ -25,11 +26,14 @@ export interface ConvertApp {
   settings: Mutable<TransformationsSettings>;
   /** Files left in the temporary folder. */
   tempFiles(): Promise<string[]>;
+  /** Copies waiting for the background write. */
+  stagedFiles(): Promise<string[]>;
+  readStaged(key: string): Promise<Buffer>;
   close(): Promise<void>;
 }
 
 /** A real app with its own temporary folder and small input limits. */
-export async function startConvertApp(): Promise<ConvertApp> {
+export async function startConvertApp(overrides: ProviderOverride[] = []): Promise<ConvertApp> {
   const root = await mkdtemp(join(tmpdir(), 'e2e-convert-'));
   const settings = {
     tempDir: join(root, 'tmp'),
@@ -49,17 +53,29 @@ export async function startConvertApp(): Promise<ConvertApp> {
     queue: 1,
     workerFile: require.resolve('@/modules/transformations/image/process/image-conversion.worker'),
   };
+  const storage = {
+    driver: 'local' as const,
+    dir: join(root, 'storage'),
+    fileRetentionDays: 90,
+    workerEnabled: false,
+    workerIntervalMs: 5000,
+  };
   const app = await createTestApp({
     overrides: [
       { provide: TransformationsSettings, useValue: settings },
       { provide: TextTransformationsSettings, useValue: text },
       { provide: ImageTransformationsSettings, useValue: image },
+      { provide: ResultStorageSettings, useValue: storage },
+      ...overrides,
     ],
   });
   return {
     app,
     settings,
     tempFiles: () => readdir(settings.tempDir),
+    // The folder appears with the first copy.
+    stagedFiles: () => readdir(join(storage.dir, 'staging')).catch(() => []),
+    readStaged: (key) => readFile(join(storage.dir, 'staging', key)),
     close: async () => {
       await app.close();
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -133,6 +149,9 @@ export interface HistoryRow {
   output_size: number | null;
   duration_ms: number;
   error_code: string | null;
+  storage_status: string;
+  stored_file_key: string | null;
+  storage_error_code: string | null;
 }
 
 export const historyRows = (app: NestFastifyApplication) =>

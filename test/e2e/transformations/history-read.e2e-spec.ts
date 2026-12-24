@@ -197,6 +197,28 @@ describe('transformation history routes (e2e)', () => {
       });
     });
 
+    it('answers the storage fields of a stored result, without its key', async () => {
+      const id = await insert(actor.id);
+      const key = randomUUID();
+      await app.get(DataSource).query(
+        `UPDATE transformations SET storage_status = 'available', stored_file_key = $2,
+           stored_file_until = '2999-01-01T00:00:00.000Z' WHERE id = $1`,
+        [id, key],
+      );
+
+      const res = await history();
+
+      expect(res.json<Page>().items).toEqual([
+        expect.objectContaining({
+          id,
+          storageStatus: 'available',
+          hasStoredFile: true,
+          fileExpiresAt: '2999-01-01T00:00:00.000Z',
+        }),
+      ]);
+      expect(res.body).not.toContain(key);
+    });
+
     it("never shows another user's operations, and userId is not a parameter", async () => {
       const otherId = await insertTarget(app, 'other@example.com');
       await insert(otherId);
