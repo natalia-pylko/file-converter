@@ -207,6 +207,12 @@ export const configValidationSchema = Joi.object<Config>({
   POSTGRES_SYNCHRONIZE: Joi.boolean().optional().default(false),
   POSTGRES_LOGGING: Joi.boolean().optional().default(false),
   POSTGRES_MIGRATIONS_RUN: Joi.boolean().optional().default(false),
+  // How long a request waits for the database before 503. Idle: no query inside an open transaction
+  // (files are written and deleted there).
+  POSTGRES_CONNECT_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(5000),
+  POSTGRES_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(15000),
+  POSTGRES_LOCK_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(5000),
+  POSTGRES_IDLE_TX_TIMEOUT_MS: Joi.number().integer().min(1000).optional().default(60000),
 
   // Redis
   REDIS_URL: Joi.string()
@@ -284,4 +290,11 @@ export const configValidationSchema = Joi.object<Config>({
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
-});
+}).custom((config: Config, helpers) =>
+  // Here and not in the key: Joi does not check a default value against another key.
+  config.POSTGRES_LOCK_TIMEOUT_MS < config.POSTGRES_STATEMENT_TIMEOUT_MS
+    ? config
+    : helpers.message({
+        custom: '"POSTGRES_LOCK_TIMEOUT_MS" must be less than "POSTGRES_STATEMENT_TIMEOUT_MS"',
+      }),
+);

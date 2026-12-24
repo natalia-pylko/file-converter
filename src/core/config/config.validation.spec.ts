@@ -49,6 +49,10 @@ describe('configValidationSchema', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.value).toMatchObject({
+      POSTGRES_CONNECT_TIMEOUT_MS: 5000,
+      POSTGRES_STATEMENT_TIMEOUT_MS: 15000,
+      POSTGRES_LOCK_TIMEOUT_MS: 5000,
+      POSTGRES_IDLE_TX_TIMEOUT_MS: 60000,
       THROTTLE_REGISTER_TTL: 60000,
       THROTTLE_REGISTER_LIMIT: 5,
       THROTTLE_RESEND_TTL: 60000,
@@ -149,6 +153,13 @@ describe('configValidationSchema', () => {
     ['THROTTLE_USER_UPDATE_LIMIT', '2.5'],
     ['THROTTLE_USER_UPDATE_TTL', '-1'],
     ['THROTTLE_USER_UPDATE_TTL', 'hour'],
+    ['POSTGRES_CONNECT_TIMEOUT_MS', '0'],
+    ['POSTGRES_STATEMENT_TIMEOUT_MS', '-1'],
+    ['POSTGRES_LOCK_TIMEOUT_MS', '500.5'],
+    ['POSTGRES_LOCK_TIMEOUT_MS', '15000'],
+    // The default lock timeout (5000) is compared too.
+    ['POSTGRES_STATEMENT_TIMEOUT_MS', '4000'],
+    ['POSTGRES_IDLE_TX_TIMEOUT_MS', '0'],
     ['THROTTLE_USER_LIST_TTL', '0'],
     ['THROTTLE_USER_LIST_LIMIT', '0'],
     ['THROTTLE_USER_LIST_IP_LIMIT', '1.5'],
