@@ -1,11 +1,9 @@
-import type { ImageTarget } from './image-format.types';
-
 export const IMAGE_SOURCES = ['png', 'jpeg', 'svg'] as const;
 export const IMAGE_TARGETS = ['png', 'jpeg'] as const;
 
-/** What the client gets for each target format. */
+/** What the client gets for each target format. Keyed by the tuple, not `ImageTarget`: the types file imports this one. */
 export const IMAGE_OUTPUTS: Readonly<
-  Record<ImageTarget, { contentType: string; extension: string }>
+  Record<(typeof IMAGE_TARGETS)[number], { contentType: string; extension: string }>
 > = {
   png: { contentType: 'image/png', extension: 'png' },
   jpeg: { contentType: 'image/jpeg', extension: 'jpeg' },
