@@ -3,13 +3,15 @@ import { join } from 'node:path';
 
 import { DataSource } from 'typeorm';
 
+import { TransformationsEraser } from '@/modules/transformations/transformations.eraser';
 import { ResultStorage } from '@/modules/transformations/storage/result-storage';
 import { ResultStorageUnavailableError } from '@/modules/transformations/storage/result-storage-unavailable.error';
 import { ResultStorageSettings } from '@/modules/transformations/storage/result-storage.settings';
 import { ResultStorageWorker } from '@/modules/transformations/storage/result-storage.worker';
 
 import { grant } from '../rbac/rbac-test-kit';
-import { Actor, getAs, signIn } from '../users/users-kit';
+import { untilWaiting } from '../users/deletion/deletion-kit';
+import { Actor, getAs, setStatus, signIn } from '../users/users-kit';
 import {
   ConvertApp,
   convertForm,
@@ -67,7 +69,7 @@ describe('background save of results (e2e)', () => {
     const { key, body } = await convertAndSave();
     const now = new Date();
 
-    await expect(worker.runOnce(now)).resolves.toEqual({ saved: 1 });
+    await expect(worker.runOnce(now)).resolves.toEqual({ saved: 1, expired: 0 });
 
     const [row] = await app
       .get(DataSource)
@@ -100,7 +102,7 @@ describe('background save of results (e2e)', () => {
       .query(`UPDATE transformations SET storage_status = 'pending', stored_file_until = NULL`);
     await writeFile(staged, copy);
 
-    await expect(worker.runOnce(new Date())).resolves.toEqual({ saved: 1 });
+    await expect(worker.runOnce(new Date())).resolves.toEqual({ saved: 1, expired: 0 });
 
     expect((await historyRows(app))[0]).toMatchObject({ storage_status: 'available' });
     expect((await objects()).filter((name) => name.startsWith(key))).toEqual([key]);
@@ -114,7 +116,7 @@ describe('background save of results (e2e)', () => {
     jest.spyOn(storage, 'save').mockRejectedValue(new ResultStorageUnavailableError('EIO'));
     const now = new Date();
 
-    await expect(worker.runOnce(now)).resolves.toEqual({ saved: 0 });
+    await expect(worker.runOnce(now)).resolves.toEqual({ saved: 0, expired: 0 });
 
     expect((await historyRows(app))[0]).toMatchObject({
       storage_status: 'pending',
@@ -155,5 +157,139 @@ describe('background save of results (e2e)', () => {
     expect((await historyRows(app)).map((row) => row.storage_status)).toEqual(
       Array(4).fill('available'),
     );
+  });
+
+  const staged = (key: string) => join(app.get(ResultStorageSettings).dir, 'staging', key);
+
+  it('an expired file: the object is gone, the history says so', async () => {
+    const { key } = await convertAndSave();
+    const now = new Date();
+    await worker.runOnce(now);
+
+    await expect(worker.runOnce(new Date(now.getTime() + 91 * DAY_MS))).resolves.toEqual({
+      saved: 0,
+      expired: 1,
+    });
+
+    expect(await objects()).not.toContain(key);
+    expect((await historyRows(app))[0]).toMatchObject({
+      storage_status: 'error',
+      stored_file_key: null,
+      storage_error_code: 'expired',
+    });
+    const history = await getAs(app, '/api/transformations/history', actor);
+    expect(history.json()).toMatchObject({
+      items: [{ storageStatus: 'error', hasStoredFile: false, fileExpiresAt: null }],
+    });
+  });
+
+  it('a file within its term stays; storage unavailable keeps an expired row', async () => {
+    const { key } = await convertAndSave();
+    const now = new Date();
+    await worker.runOnce(now);
+
+    await expect(worker.runOnce(new Date(now.getTime() + 89 * DAY_MS))).resolves.toEqual({
+      saved: 0,
+      expired: 0,
+    });
+    jest.spyOn(storage, 'delete').mockRejectedValue(new ResultStorageUnavailableError('EIO'));
+    await expect(worker.runOnce(new Date(now.getTime() + 91 * DAY_MS))).resolves.toEqual({
+      saved: 0,
+      expired: 0,
+    });
+
+    expect(await objects()).toContain(key);
+    expect((await historyRows(app))[0]).toMatchObject({
+      storage_status: 'available',
+      stored_file_key: key,
+    });
+  });
+
+  it('a stuck expired file does not hold back the next one', async () => {
+    const stuck = await convertAndSave();
+    const next = await convertAndSave();
+    const now = new Date();
+    await worker.runOnce(now);
+    const remove = storage.delete.bind(storage) as ResultStorage['delete'];
+    jest.spyOn(storage, 'delete').mockImplementation(async (name) => {
+      if (name === stuck.key) throw new ResultStorageUnavailableError('EACCES');
+      return remove(name);
+    });
+
+    await expect(worker.runOnce(new Date(now.getTime() + 91 * DAY_MS))).resolves.toEqual({
+      saved: 0,
+      expired: 1,
+    });
+
+    expect(await objects()).toContain(stuck.key);
+    expect(await objects()).not.toContain(next.key);
+  });
+
+  it('deletion of the user: objects, staged copies and rows are gone', async () => {
+    const written = await convertAndSave();
+    await worker.runOnce(new Date());
+    const waiting = await convertAndSave();
+    const [{ user_id: userId }] = await historyRows(app);
+    await setStatus(app, userId, 'deleting');
+
+    await expect(app.get(TransformationsEraser).eraseUserData(userId, 'job')).resolves.toEqual({
+      status: 'succeeded',
+    });
+
+    expect(await objects()).not.toContain(written.key);
+    await expect(readFile(staged(waiting.key))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await historyRows(app)).toEqual([]);
+  });
+
+  it('deletion with one object failing: retryable failure, rows and copies stay', async () => {
+    const written = await convertAndSave();
+    await worker.runOnce(new Date());
+    const waiting = await convertAndSave();
+    const [{ user_id: userId }] = await historyRows(app);
+    await setStatus(app, userId, 'deleting');
+    const remove = storage.delete.bind(storage) as ResultStorage['delete'];
+    jest.spyOn(storage, 'delete').mockImplementation(async (name) => {
+      if (name === written.key) throw new ResultStorageUnavailableError('EIO');
+      return remove(name);
+    });
+
+    await expect(app.get(TransformationsEraser).eraseUserData(userId, 'job')).resolves.toEqual({
+      status: 'retryable_failure',
+      code: 'storage_unavailable',
+    });
+
+    expect(await objects()).toContain(written.key);
+    expect(await world.stagedFiles()).toContain(waiting.key);
+    expect(await historyRows(app)).toHaveLength(2);
+  });
+
+  it('the eraser waits for the write in progress and deletes its object', async () => {
+    const { key } = await convertAndSave();
+    const [{ user_id: userId }] = await historyRows(app);
+    const write = storage.save.bind(storage) as ResultStorage['save'];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started: () => void = () => undefined;
+    const writing = new Promise<void>((resolve) => (started = resolve));
+    jest.spyOn(storage, 'save').mockImplementation(async (name, content) => {
+      started();
+      await held;
+      return write(name, content);
+    });
+    const running = worker.runOnce(new Date());
+    await writing;
+    await setStatus(app, userId, 'deleting');
+
+    const erasing = app.get(TransformationsEraser).eraseUserData(userId, 'job');
+    try {
+      await untilWaiting(app, 1);
+    } finally {
+      release();
+    }
+
+    await expect(running).resolves.toEqual({ saved: 1, expired: 0 });
+    await expect(erasing).resolves.toEqual({ status: 'succeeded' });
+    expect(await objects()).not.toContain(key);
+    expect(await historyRows(app)).toEqual([]);
   });
 });

@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Transactional } from 'typeorm-transactional';
 
 import { UserStatus } from '@/modules/users/user-status.enum';
 
 import { TransformationStatus } from './transformation-status.enum';
 import { Transformation } from './transformation.entity';
+import { ResultStorageUnavailableError } from './storage/result-storage-unavailable.error';
+import type { StoredRow } from './storage/result-storage.types';
 import type { NewTransformation } from './transformations.types';
 
 @Injectable()
@@ -49,7 +52,23 @@ export class TransformationsRepository {
     return inserted.length > 0;
   }
 
-  async deleteByUserId(userId: string): Promise<number> {
+  /**
+   * Deletes the history of a user once `beforeDelete` removed its files; false throws and keeps
+   * every row. FOR UPDATE waits for a row the background write holds.
+   */
+  @Transactional()
+  async eraseUser(
+    userId: string,
+    beforeDelete: (rows: StoredRow[]) => Promise<boolean>,
+  ): Promise<number> {
+    const found = await this.rows.query<StoredRow[]>(
+      `SELECT "stored_file_key" AS "key", "storage_status" AS "storageStatus"
+       FROM "transformations" WHERE "user_id" = $1 FOR UPDATE`,
+      [userId],
+    );
+    if (!(await beforeDelete(found))) {
+      throw new ResultStorageUnavailableError('delete_failed');
+    }
     return (await this.rows.delete({ userId })).affected ?? 0;
   }
 }

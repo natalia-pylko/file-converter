@@ -1,6 +1,9 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { deleteStoredFiles, removeStagedCopies } from '../../storage/delete-stored-files';
+import { ResultStaging } from '../../storage/result-staging';
+import { ResultStorage } from '../../storage/result-storage';
 import { HistoryAudit } from '../history.audit';
 import { HistorySettings } from '../history.settings';
 import {
@@ -33,6 +36,8 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
     private readonly settings: HistorySettings,
     private readonly scheduler: SchedulerRegistry,
     private readonly audit: HistoryAudit,
+    private readonly storage: ResultStorage,
+    private readonly staging: ResultStaging,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -63,8 +68,12 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
     let total = 0;
     try {
       for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch += 1) {
-        // 12b: delete the stored objects of these rows before the rows.
-        const deleted = await this.rows.deleteOlderThan(before, RETENTION_BATCH);
+        const deleted = await this.rows.deleteOlderThan(before, RETENTION_BATCH, async (rows) => {
+          const cleared = await deleteStoredFiles(this.storage, rows);
+          const going = rows.filter((row) => row.key !== null && cleared.has(row.key));
+          await removeStagedCopies(this.staging, going);
+          return cleared;
+        });
         total += deleted;
         if (deleted < RETENTION_BATCH) break;
       }

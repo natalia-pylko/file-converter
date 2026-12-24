@@ -1,5 +1,10 @@
 import type { SchedulerRegistry } from '@nestjs/schedule';
 
+import { StorageStatus } from '../../storage-status.enum';
+import type { ResultStaging } from '../../storage/result-staging';
+import type { ResultStorage } from '../../storage/result-storage';
+import { ResultStorageUnavailableError } from '../../storage/result-storage-unavailable.error';
+import type { StoredRow } from '../../storage/result-storage.types';
 import type { HistoryAudit } from '../history.audit';
 import type { HistorySettings } from '../history.settings';
 import {
@@ -23,6 +28,8 @@ describe('HistoryRetentionWorker', () => {
     deleteTimeout: jest.fn(),
   };
   const audit = { retentionDeleted: jest.fn(), retentionFailed: jest.fn() };
+  const storage = { delete: jest.fn() };
+  const staging = { remove: jest.fn() };
   const workerWith = (retentionEnabled = true, retentionIntervalMs = INTERVAL_MS) =>
     new HistoryRetentionWorker(
       rows as unknown as HistoryRetentionRepository,
@@ -33,6 +40,8 @@ describe('HistoryRetentionWorker', () => {
       } as HistorySettings,
       scheduler as unknown as SchedulerRegistry,
       audit as unknown as HistoryAudit,
+      storage as unknown as ResultStorage,
+      staging as unknown as ResultStaging,
     );
 
   beforeEach(() => {
@@ -52,10 +61,63 @@ describe('HistoryRetentionWorker', () => {
     await expect(workerWith().runOnce(NOW)).resolves.toBe(507);
 
     expect(rows.deleteOlderThan.mock.calls).toEqual([
-      [CUTOFF, 500],
-      [CUTOFF, 500],
+      [CUTOFF, 500, expect.any(Function)],
+      [CUTOFF, 500, expect.any(Function)],
     ]);
     expect(audit.retentionDeleted).toHaveBeenCalledWith(507, 0);
+  });
+
+  describe('rows with stored files', () => {
+    let events: string[];
+    let table: StoredRow[];
+
+    beforeEach(() => {
+      events = [];
+      table = [
+        { key: 'a', storageStatus: StorageStatus.Available },
+        { key: 'b', storageStatus: StorageStatus.Pending },
+        { key: null, storageStatus: StorageStatus.NotRequested },
+      ];
+      // Like the real one: a row whose key is not cleared stays.
+      rows.deleteOlderThan.mockImplementation(
+        async (
+          _before: Date,
+          _batch: number,
+          beforeDelete: (found: StoredRow[]) => Promise<ReadonlySet<string>>,
+        ) => {
+          const cleared = await beforeDelete(table);
+          const left = table.filter((row) => row.key !== null && !cleared.has(row.key));
+          const deleted = table.length - left.length;
+          table = left;
+          events.push('delete rows');
+          return deleted;
+        },
+      );
+      storage.delete.mockImplementation((key: string) => {
+        events.push(`delete object ${key}`);
+        return Promise.resolve('deleted');
+      });
+    });
+
+    it('deletes the objects before the rows', async () => {
+      await expect(workerWith().runOnce(NOW)).resolves.toBe(3);
+
+      expect(events).toEqual(['delete object a', 'delete object b', 'delete rows']);
+      expect(staging.remove.mock.calls).toEqual([['b']]);
+    });
+
+    it('one object fails: only its row stays', async () => {
+      storage.delete.mockImplementation((key: string) =>
+        key === 'b'
+          ? Promise.reject(new ResultStorageUnavailableError('EIO'))
+          : Promise.resolve('deleted'),
+      );
+
+      await expect(workerWith().runOnce(NOW)).resolves.toBe(2);
+
+      expect(table).toEqual([{ key: 'b', storageStatus: StorageStatus.Pending }]);
+      expect(staging.remove).not.toHaveBeenCalled();
+    });
   });
 
   it('deletes at most 20 batches in one run', async () => {

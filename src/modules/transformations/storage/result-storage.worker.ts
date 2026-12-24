@@ -7,6 +7,7 @@ import { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageAudit } from './result-storage.audit';
 import {
+  EXPIRE_BATCH,
   PENDING_TIMEOUT_MS,
   SAVE_BATCH,
   STORAGE_WORKER_FIRST_RUN_DELAY_MS,
@@ -26,7 +27,7 @@ const codeOf = (error: unknown): string =>
       ? error.name
       : 'unknown';
 
-/** Writes staged results to the storage; safe with several instances (SKIP LOCKED). */
+/** Writes staged results and drops expired files; safe with several instances (SKIP LOCKED). */
 @Injectable()
 export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   /** A tick still running makes the next one skip; shutdown waits for it. */
@@ -64,8 +65,14 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
     await this.current;
   }
 
-  /** Writes up to a batch of pending results; returns how many became `available`. */
-  async runOnce(now = new Date()): Promise<{ saved: number }> {
+  /** One run: writes a batch of pending results, then deletes a batch of expired files. */
+  async runOnce(now = new Date()): Promise<{ saved: number; expired: number }> {
+    const saved = await this.savePending(now);
+    return { saved, expired: await this.deleteExpired(now) };
+  }
+
+  /** Returns how many rows became `available`. */
+  private async savePending(now: Date): Promise<number> {
     let saved = 0;
     for (let taken = 0; taken < SAVE_BATCH; taken += 1) {
       let done: { key: string; report: SaveReport } | undefined;
@@ -95,7 +102,38 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       if (done.report.result === 'available') saved += 1;
       await this.staging.remove(done.key);
     }
-    return { saved };
+    return saved;
+  }
+
+  private async deleteExpired(now: Date): Promise<number> {
+    let expired = 0;
+    // A stuck object must not hold back the files behind it.
+    const retried: string[] = [];
+    for (let taken = 0; taken < EXPIRE_BATCH; taken += 1) {
+      let done: { userId: string; transformationId: string; errorCode?: string } | undefined;
+      const found = await this.rows.processNextExpired(now, retried, async (row) => {
+        done = { userId: row.userId, transformationId: row.id };
+        try {
+          await this.storage.delete(row.key);
+          return 'deleted';
+        } catch (error) {
+          if (!(error instanceof ResultStorageUnavailableError)) throw error;
+          done.errorCode = error.errorCode;
+          return 'retry';
+        }
+      });
+      if (!found || !done) break;
+
+      const { errorCode, ...ids } = done;
+      if (errorCode === undefined) {
+        this.audit.deleted({ reason: 'expired', ...ids });
+        expired += 1;
+      } else {
+        this.audit.deleteRetried({ ...ids, errorCode });
+        retried.push(ids.transformationId);
+      }
+    }
+    return expired;
   }
 
   private async save(
