@@ -129,7 +129,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Answers:** 404 for a missing, foreign, not saved or expired file, 409 `file_not_ready` while it is `pending`, 503 when the storage or its object is not available
 - **Limit:** `THROTTLE_DOWNLOAD_LIMIT` (60) downloads per user in `THROTTLE_DOWNLOAD_TTL` (60000 ms), own and admin together, then 429
 - **Storage:** `TRANSFORM_STORAGE_DRIVER` (`local`, the only one), folder `TRANSFORM_STORAGE_DIR` (`./storage/results`); it must not be public and works for a single app instance only. Several instances need a shared object storage behind the `ResultStorage` port
-- **Storage marker:** the folder holds an empty file `.result-storage`. Without it the storage counts as not mounted: nothing is written, and no row is deleted as "file already gone". It is created on start, except with `NODE_ENV=production`: there create it once on the real volume, before the first start
+- **Storage marker:** the folder holds an empty file `.result-storage`. Without it the storage counts as not mounted: nothing is written, and no row is deleted as "file already gone". It is created on start, except with `NODE_ENV=production`: there create it once on the real volume, before the first start; if the app is already running, restart it
 - **Term:** a file is deleted after `TRANSFORM_FILE_RETENTION_DAYS` (90, 1-3650), its history row stays. Deleting a user deletes the files first
 - **Background task:** `TRANSFORM_STORAGE_WORKER_ENABLED` (true), `TRANSFORM_STORAGE_WORKER_INTERVAL_MS` (5000, at least 1000)
 
