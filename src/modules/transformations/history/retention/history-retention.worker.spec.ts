@@ -1,0 +1,121 @@
+import type { SchedulerRegistry } from '@nestjs/schedule';
+
+import type { HistoryAudit } from '../history.audit';
+import type { HistorySettings } from '../history.settings';
+import { RETENTION_INTERVAL_NAME } from './history-retention.constants';
+import type { HistoryRetentionRepository } from './history-retention.repository';
+import { HistoryRetentionWorker } from './history-retention.worker';
+
+describe('HistoryRetentionWorker', () => {
+  const NOW = new Date('2026-06-01T12:00:00Z');
+  const CUTOFF = new Date('2026-03-03T12:00:00Z');
+  const INTERVAL_MS = 1000;
+  const rows = { deleteOlderThan: jest.fn() };
+  const scheduler = { addInterval: jest.fn(), doesExist: jest.fn(), deleteInterval: jest.fn() };
+  const audit = { retentionDeleted: jest.fn(), retentionFailed: jest.fn() };
+  const workerWith = (retentionEnabled = true) =>
+    new HistoryRetentionWorker(
+      rows as unknown as HistoryRetentionRepository,
+      {
+        retentionDays: 90,
+        retentionEnabled,
+        retentionIntervalMs: INTERVAL_MS,
+      } as HistorySettings,
+      scheduler as unknown as SchedulerRegistry,
+      audit as unknown as HistoryAudit,
+    );
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now: NOW });
+    rows.deleteOlderThan.mockResolvedValue(0);
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('takes the next batch after a full one and stops after a partial one', async () => {
+    rows.deleteOlderThan.mockResolvedValueOnce(500).mockResolvedValueOnce(7);
+
+    await expect(workerWith().runOnce(NOW)).resolves.toBe(507);
+
+    expect(rows.deleteOlderThan.mock.calls).toEqual([
+      [CUTOFF, 500],
+      [CUTOFF, 500],
+    ]);
+    expect(audit.retentionDeleted).toHaveBeenCalledWith(507, 0);
+  });
+
+  it('deletes at most 20 batches in one run', async () => {
+    rows.deleteOlderThan.mockResolvedValue(500);
+
+    await expect(workerWith().runOnce(NOW)).resolves.toBe(10_000);
+
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(20);
+  });
+
+  it('logs nothing when there was nothing to delete', async () => {
+    await expect(workerWith().runOnce(NOW)).resolves.toBe(0);
+
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
+    expect(audit.retentionDeleted).not.toHaveBeenCalled();
+  });
+
+  it('a failing tick is reported, does not throw, and the next one tries again', async () => {
+    rows.deleteOlderThan.mockRejectedValue(
+      Object.assign(new Error('private'), { code: 'ECONNREFUSED' }),
+    );
+    workerWith().onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(audit.retentionFailed.mock.calls).toEqual([['ECONNREFUSED'], ['ECONNREFUSED']]);
+  });
+
+  it('a failure after a full batch: the deleted rows are logged as well as the error', async () => {
+    rows.deleteOlderThan
+      .mockResolvedValueOnce(500)
+      .mockRejectedValueOnce(Object.assign(new Error('private'), { code: 'ECONNREFUSED' }));
+    workerWith().onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    expect(audit.retentionDeleted).toHaveBeenCalledWith(500, 0);
+    expect(audit.retentionFailed).toHaveBeenCalledWith('ECONNREFUSED');
+  });
+
+  it('removes its timer on shutdown', () => {
+    scheduler.doesExist.mockReturnValue(true);
+    const worker = workerWith();
+    worker.onApplicationBootstrap();
+
+    worker.onApplicationShutdown();
+
+    expect(scheduler.deleteInterval).toHaveBeenCalledWith(RETENTION_INTERVAL_NAME);
+  });
+
+  it('skips a tick while the previous one is still running', async () => {
+    let finish: (deleted: number) => void = () => undefined;
+    rows.deleteOlderThan.mockReturnValue(new Promise<number>((resolve) => (finish = resolve)));
+    workerWith().onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
+
+    finish(0);
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts no timer when retention is disabled', async () => {
+    workerWith(false).onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+
+    expect(scheduler.addInterval).not.toHaveBeenCalled();
+    expect(rows.deleteOlderThan).not.toHaveBeenCalled();
+  });
+});

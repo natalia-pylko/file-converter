@@ -70,6 +70,25 @@ export class HistoryAudit {
     }
   }
 
+  retentionDeleted(count: number, durationMs: number): void {
+    this.logger.log({
+      message: `Old transformations deleted (${count})`,
+      event: 'transformations_retention_deleted',
+      result: 'ok',
+      count,
+      durationMs,
+    });
+  }
+
+  retentionFailed(errorCode: string): void {
+    this.logger.error({
+      message: 'Transformation retention failed',
+      event: 'transformations_retention_failed',
+      result: 'error',
+      errorCode,
+    });
+  }
+
   private requestFields({
     actorUserId,
     scope,

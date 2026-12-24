@@ -126,6 +126,29 @@ describe('HistoryAudit', () => {
     });
   });
 
+  it('retention: how many rows went and how long it took', () => {
+    audit.retentionDeleted(507, 12);
+
+    expect(log).toHaveBeenCalledWith({
+      message: 'Old transformations deleted (507)',
+      event: 'transformations_retention_deleted',
+      result: 'ok',
+      count: 507,
+      durationMs: 12,
+    });
+  });
+
+  it('a failed retention run: the error code only', () => {
+    audit.retentionFailed('ECONNREFUSED');
+
+    expect(error).toHaveBeenCalledWith({
+      message: 'Transformation retention failed',
+      event: 'transformations_retention_failed',
+      result: 'error',
+      errorCode: 'ECONNREFUSED',
+    });
+  });
+
   it('leaves any other error to HttpExceptionFilter', () => {
     failed(new Error('private'));
 

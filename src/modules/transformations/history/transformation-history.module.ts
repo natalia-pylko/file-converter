@@ -10,6 +10,8 @@ import { HistoryLimiter } from './history.limiter';
 import { HistoryRepository } from './history.repository';
 import { TransformationHistoryService } from './history.service';
 import { HistorySettings } from './history.settings';
+import { HistoryRetentionRepository } from './retention/history-retention.repository';
+import { HistoryRetentionWorker } from './retention/history-retention.worker';
 
 @Module({
   imports: [TransformationsModule, UsersModule],
@@ -21,6 +23,8 @@ import { HistorySettings } from './history.settings';
     HistoryAudit,
     HistorySettings,
     HistoryQueryPipe,
+    HistoryRetentionRepository,
+    HistoryRetentionWorker,
   ],
 })
 export class TransformationHistoryModule {}
