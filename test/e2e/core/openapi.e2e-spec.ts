@@ -625,6 +625,52 @@ describe('OpenAPI (e2e)', () => {
       },
     );
 
+    it.each([
+      { path: '/api/transformations/history/{itemId}/download', pathParams: ['itemId'] },
+      {
+        path: '/admin/users/{userId}/transformations/history/{itemId}/download',
+        pathParams: ['userId', 'itemId'],
+      },
+    ])(
+      'GET $path documents the file, its headers and every error status',
+      ({ path, pathParams }) => {
+        const operation = doc.paths[path].get as unknown as {
+          security?: unknown;
+          parameters: { name: string; in: string; required: boolean }[];
+          responses: Record<
+            string,
+            { headers?: object; content?: Record<string, { examples?: object }> }
+          >;
+        };
+        const examplesOf = (status: string) =>
+          Object.keys(operation.responses[status].content?.['application/json'].examples ?? {});
+
+        expect(operation.security).toEqual([{ access_token: [] }]);
+        expect(
+          operation.parameters.map(({ name, in: place, required }) => [name, place, required]),
+        ).toEqual(pathParams.map((name) => [name, 'path', true]));
+        expect(Object.keys(operation.responses).sort()).toEqual([
+          '200',
+          '401',
+          '403',
+          '404',
+          '409',
+          '429',
+          '503',
+        ]);
+        expect(Object.keys(operation.responses['200'].content ?? {})).toEqual([
+          'application/octet-stream',
+        ]);
+        expect(Object.keys(operation.responses['200'].headers ?? {})).toEqual(
+          expect.arrayContaining(['Content-Disposition', 'X-Content-Type-Options']),
+        );
+        expect(examplesOf('409')).toEqual(['notReady']);
+        expect(examplesOf('503')).toEqual(
+          expect.arrayContaining(['database', 'limits', 'storedFile']),
+        );
+      },
+    );
+
     it('POST /users/{userId}/email-change documents the body, 202 and every error with examples', () => {
       const operation = doc.paths['/users/{userId}/email-change'].post as unknown as {
         security?: unknown;
