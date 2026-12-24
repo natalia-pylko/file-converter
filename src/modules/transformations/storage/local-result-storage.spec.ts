@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+
+import { Logger } from '@nestjs/common';
+
+import { LocalResultStorage } from './local-result-storage';
+import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import type { ResultStorageSettings } from './result-storage.settings';
+
+const content = (text: string): Readable => Readable.from([Buffer.from(text)]);
+
+describe('LocalResultStorage', () => {
+  let root: string;
+  let objects: string;
+  let storage: LocalResultStorage;
+  let key: string;
+  let logs: unknown[];
+
+  beforeEach(async () => {
+    logs = [];
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => {
+      logs.push(message);
+    });
+    root = await mkdtemp(join(tmpdir(), 'results-'));
+    objects = join(root, 'objects');
+    storage = new LocalResultStorage({ dir: root } as ResultStorageSettings);
+    await storage.onModuleInit();
+    key = randomUUID();
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  it('creates the objects folder on start', async () => {
+    await expect(stat(objects).then((info) => info.isDirectory())).resolves.toBe(true);
+  });
+
+  it('save then read returns the same bytes and the size', async () => {
+    await storage.save(key, content('result-bytes'));
+
+    const result = await storage.read(key);
+
+    expect(result).toMatchObject({ status: 'found', size: 12 });
+    if (result.status === 'found') {
+      await expect(buffer(result.stream)).resolves.toEqual(Buffer.from('result-bytes'));
+    }
+  });
+
+  it('a repeated save of the key is success and keeps one file with the first content', async () => {
+    await storage.save(key, content('first'));
+
+    await expect(storage.save(key, content('second'))).resolves.toBeUndefined();
+
+    await expect(readdir(objects)).resolves.toEqual([key]);
+    await expect(readFile(join(objects, key), 'utf8')).resolves.toBe('first');
+  });
+
+  it('a stream that fails in the middle leaves neither object nor temp file', async () => {
+    const broken = Readable.from(
+      (function* () {
+        yield Buffer.from('half');
+        throw new Error('source failed');
+      })(),
+    );
+
+    await expect(storage.save(key, broken)).rejects.toBeInstanceOf(ResultStorageUnavailableError);
+
+    await expect(readdir(objects)).resolves.toEqual([]);
+  });
+
+  it.each(['../x', 'x', '', 'a/b'])('refuses the key %j and creates nothing', async (bad) => {
+    await expect(storage.save(bad, content('x'))).rejects.toMatchObject({
+      errorCode: 'invalid_key',
+    });
+    await expect(storage.read(bad)).rejects.toMatchObject({ errorCode: 'invalid_key' });
+    await expect(storage.delete(bad)).rejects.toMatchObject({ errorCode: 'invalid_key' });
+
+    await expect(readdir(root)).resolves.toEqual(['objects']);
+    await expect(readdir(objects)).resolves.toEqual([]);
+  });
+
+  it('read of a missing object is not_found', async () => {
+    await expect(storage.read(key)).resolves.toEqual({ status: 'not_found' });
+  });
+
+  it('delete removes the object, a repeat is not_found', async () => {
+    await storage.save(key, content('x'));
+
+    await expect(storage.delete(key)).resolves.toBe('deleted');
+    await expect(storage.delete(key)).resolves.toBe('not_found');
+    await expect(readdir(objects)).resolves.toEqual([]);
+  });
+
+  it('a removed folder is unavailable for every operation, the log has no key or path', async () => {
+    await rm(objects, { recursive: true });
+
+    await expect(storage.save(key, content('x'))).rejects.toBeInstanceOf(
+      ResultStorageUnavailableError,
+    );
+    await expect(storage.read(key)).rejects.toMatchObject({ errorCode: 'ENOENT' });
+    await expect(storage.delete(key)).rejects.toMatchObject({ errorCode: 'ENOENT' });
+    expect(logs).toHaveLength(3);
+    expect(JSON.stringify(logs)).not.toContain(key);
+    expect(JSON.stringify(logs)).not.toContain('results-');
+  });
+});

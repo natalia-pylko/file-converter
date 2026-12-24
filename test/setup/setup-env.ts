@@ -43,10 +43,12 @@ process.env.THROTTLE_GLOBAL_LIMIT = '150';
 process.env.STORAGE_CLEANUP_ENABLED = 'false';
 process.env.TRANSFORM_RETENTION_ENABLED = 'false';
 process.env.DELETION_WORKER_ENABLED = 'false';
+process.env.TRANSFORM_STORAGE_WORKER_ENABLED = 'false';
 process.env.DELETION_WORKER_INTERVAL_MS = '10000';
 process.env.DELETION_WORKER_LEASE_SECONDS = '300';
 // Outside the project: a dev server cleans and uses ./storage/tmp.
 process.env.TRANSFORM_TEMP_DIR = join(tmpdir(), 'file-converter-e2e');
+process.env.TRANSFORM_STORAGE_DIR = join(tmpdir(), 'file-converter-e2e-storage');
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
