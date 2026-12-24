@@ -17,6 +17,7 @@ import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
+import { TransformationHistoryModule } from '@/modules/transformations/history/transformation-history.module';
 import { ImageTransformationsModule } from '@/modules/transformations/image/image-transformations.module';
 import { TextTransformationsModule } from '@/modules/transformations/text/text-transformations.module';
 import { TransformationsModule } from '@/modules/transformations/transformations.module';
@@ -49,6 +50,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     TransformationsModule,
     TextTransformationsModule,
     ImageTransformationsModule,
+    TransformationHistoryModule,
     AuthModule,
     AuthorizationModule,
     RbacModule,

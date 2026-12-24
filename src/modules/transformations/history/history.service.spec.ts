@@ -22,6 +22,7 @@ const query: HistoryQuery = {
   createdAtTo: null,
 };
 const input = { query, cursor: null };
+const TARGET = 'a0000000-0000-4000-8000-000000000000';
 
 const row = (n: number): HistoryRow => ({
   id: `${n}0000000-0000-4000-8000-000000000000`,
@@ -60,7 +61,7 @@ describe('TransformationHistoryService', () => {
     owned = {};
     findPage.mockImplementation((userId: string) => Promise.resolve(owned[userId] ?? []));
     hit.mockResolvedValue(undefined);
-    findStatusById.mockResolvedValue({ id: 'target', status: 'active' });
+    findStatusById.mockResolvedValue({ id: TARGET, status: 'active' });
   });
 
   afterEach(() => jest.useRealTimers());
@@ -100,17 +101,17 @@ describe('TransformationHistoryService', () => {
   });
 
   it('gives an administrator the history of the target, not their own', async () => {
-    owned = { actor: [row(1)], target: [row(2)] };
+    owned = { actor: [row(1)], [TARGET]: [row(2)] };
 
-    const { items } = await service.listOfUser('actor', 'target', input);
+    const { items } = await service.listOfUser('actor', TARGET, input);
 
     expect(items.map((item) => item.id)).toEqual([row(2).id]);
-    expect(findStatusById).toHaveBeenCalledWith('target');
+    expect(findStatusById).toHaveBeenCalledWith(TARGET);
     expect(hit).toHaveBeenCalledWith('actor');
     expect(audit.listed).toHaveBeenCalledWith({
       actorUserId: 'actor',
       scope: 'admin',
-      targetUserId: 'target',
+      targetUserId: TARGET,
       input,
       itemCount: 1,
       hasNext: false,
@@ -121,16 +122,23 @@ describe('TransformationHistoryService', () => {
   it('404 for a missing target, its history is not read', async () => {
     findStatusById.mockResolvedValue(null);
 
-    await expect(service.listOfUser('actor', 'target', input)).rejects.toBeInstanceOf(
+    await expect(service.listOfUser('actor', TARGET, input)).rejects.toBeInstanceOf(
       UserNotFoundException,
     );
     expect(findPage).not.toHaveBeenCalled();
   });
 
+  it('404 for a target id that is not a UUID, without asking the database', async () => {
+    await expect(service.listOfUser('actor', 'no-such-user', input)).rejects.toBeInstanceOf(
+      UserNotFoundException,
+    );
+    expect(findStatusById).not.toHaveBeenCalled();
+  });
+
   it('over the limit: 429 before the target and the history are read', async () => {
     hit.mockRejectedValue(new HistoryRateLimitedException(5));
 
-    await expect(service.listOfUser('actor', 'target', input)).rejects.toBeInstanceOf(
+    await expect(service.listOfUser('actor', TARGET, input)).rejects.toBeInstanceOf(
       HistoryRateLimitedException,
     );
     expect(findStatusById).not.toHaveBeenCalled();
