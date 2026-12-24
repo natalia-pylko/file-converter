@@ -76,7 +76,7 @@ export const ApiConversion = ({
           save: {
             type: 'string',
             enum: ['true', 'false'],
-            description: 'Accepted, but nothing is stored yet: see `X-Save-Status`',
+            description: 'Also keep the result for later download: see `X-Save-Status`',
           },
         },
         additionalProperties: false,
@@ -97,8 +97,9 @@ export const ApiConversion = ({
           schema: { type: 'string', format: 'uuid' },
         },
         'X-Save-Status': {
-          description: 'Always `not_requested` until results can be stored',
-          schema: { type: 'string', enum: ['not_requested'] },
+          description:
+            '`pending`: the result is being saved; `error`: it was not saved; `not_requested`: no `save`',
+          schema: { type: 'string', enum: ['not_requested', 'pending', 'error'] },
         },
       },
     }),

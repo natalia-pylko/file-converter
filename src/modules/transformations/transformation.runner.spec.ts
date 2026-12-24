@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -12,6 +12,8 @@ import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
 import type { ConversionErrorCode, ConversionTask, Converter } from './converter.types';
 import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
+import type { ResultStaging } from './storage/result-staging';
+import { ResultStorageUnavailableError } from './storage/result-storage-unavailable.error';
 import { TempFiles } from './temp/temp-files';
 import { TransformationType } from './transformation-type.enum';
 import { TransformationRunner } from './transformation.runner';
@@ -37,7 +39,11 @@ describe('TransformationRunner', () => {
   let runner: TransformationRunner;
   let settings: { -readonly [K in keyof TransformationsSettings]: TransformationsSettings[K] };
   let log: jest.SpyInstance;
-  const input: ReceivedInput = { source: 'a', target: 'b', inputSize: 5 };
+  let errorLog: jest.SpyInstance;
+  /** The staging area: key → the bytes copied into it. */
+  let staged: Map<string, string>;
+  let put: jest.Mock<Promise<void>, [string, string]>;
+  const input: ReceivedInput = { source: 'a', target: 'b', inputSize: 5, save: false };
 
   const receive = async (inputPath: string): Promise<ReceivedInput> => {
     await writeFile(inputPath, 'input');
@@ -67,9 +73,12 @@ describe('TransformationRunner', () => {
     tempDir = await mkdtemp(join(tmpdir(), 'runner-'));
     // The audit has its own spec.
     log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    for (const level of ['warn', 'error'] as const) {
-      jest.spyOn(Logger.prototype, level).mockImplementation();
-    }
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    errorLog = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    staged = new Map();
+    put = jest.fn(async (key, fromPath) => {
+      staged.set(key, await readFile(fromPath, 'utf8'));
+    });
     rows = [];
     jest.mocked(open).mockClear();
     record = jest.fn((row) => {
@@ -99,6 +108,13 @@ describe('TransformationRunner', () => {
       settings,
       new TransformationsAudit(),
       new UserConversionLimiter(settings),
+      {
+        put,
+        remove: (key: string) => {
+          staged.delete(key);
+          return Promise.resolve();
+        },
+      } as unknown as ResultStaging,
     );
   });
 
@@ -124,6 +140,7 @@ describe('TransformationRunner', () => {
         completedAt: expect.any(Date) as Date,
         durationMs: expect.any(Number) as number,
         result: { outputSize: 6 },
+        storage: { status: 'not_requested' },
       },
     ]);
     const [{ startedAt, completedAt, durationMs }] = rows;
@@ -281,6 +298,67 @@ describe('TransformationRunner', () => {
     convert.mockResolvedValue({ ok: true, contentType: 'text/b', extension: 'b', size: 6 });
 
     expect(await codeOf(run())).toBe('temp_area_unavailable');
+  });
+
+  describe('save', () => {
+    const saving = async (path: string) => ({ ...(await receive(path)), save: true });
+
+    it('save=false: nothing is staged, the row and the answer say not_requested', async () => {
+      const finished = await run();
+      finished.stream.destroy();
+
+      expect(put).not.toHaveBeenCalled();
+      expect(rows[0].storage).toEqual({ status: 'not_requested' });
+      expect(finished.saveStatus).toBe('not_requested');
+    });
+
+    it('save=true: the result is staged under a random key, the row is pending with it', async () => {
+      const finished = await run(saving);
+      finished.stream.destroy();
+
+      expect(finished.saveStatus).toBe('pending');
+      const [[key, value]] = [...staged];
+      expect(key).toMatch(UUID);
+      expect(key).not.toBe(finished.id);
+      expect(value).toBe('result');
+      expect(rows[0].storage).toEqual({ status: 'pending', key });
+      expect(log).toHaveBeenCalledWith(expect.objectContaining({ saveStatus: 'pending' }));
+    });
+
+    it('the copy fails → the result all the same, the row is error, no key in the log', async () => {
+      put.mockRejectedValue(new ResultStorageUnavailableError('ENOSPC'));
+
+      const finished = await run(saving);
+
+      expect((await buffer(finished.stream)).toString()).toBe('result');
+      expect(finished.saveStatus).toBe('error');
+      expect(rows[0].storage).toEqual({ status: 'error', code: 'staging_failed' });
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'transformation_save_failed', errorCode: 'ENOSPC' }),
+      );
+      const [[key]] = put.mock.calls;
+      expect(JSON.stringify([log.mock.calls, errorLog.mock.calls])).not.toContain(key);
+    });
+
+    it.each<[string, () => void]>([
+      ['cannot be written', () => record.mockRejectedValue(new Error('db down'))],
+      ['is refused for the user', () => record.mockResolvedValue(false)],
+    ])('the history row %s → the staged copy is removed', async (_case, fail) => {
+      fail();
+
+      await expect(run(saving)).rejects.toBeInstanceOf(HttpException);
+
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(staged.size).toBe(0);
+    });
+
+    it('a failed conversion with save=true: nothing is staged, not_requested', async () => {
+      convert.mockResolvedValue({ ok: false, code: 'invalid_syntax' });
+
+      expect(await codeOf(run(saving))).toBe('invalid_syntax');
+      expect(put).not.toHaveBeenCalled();
+      expect(rows[0].storage).toEqual({ status: 'not_requested' });
+    });
   });
 
   describe('the per-user limit', () => {

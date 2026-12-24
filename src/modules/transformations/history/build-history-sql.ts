@@ -28,6 +28,7 @@ export function buildHistorySql(
     SELECT id, type, source_format AS "sourceFormat", target_format AS "targetFormat", status,
            input_size AS "inputSize", output_size AS "outputSize", duration_ms AS "durationMs",
            error_code AS "errorCode", created_at AS "createdAt",
+           storage_status AS "storageStatus", stored_file_until AS "fileUntil",
            ${utcText('created_at')} AS "createdAtText"
     FROM transformations
     WHERE ${where.join(' AND ')}

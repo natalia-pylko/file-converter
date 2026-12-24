@@ -70,8 +70,9 @@ export class TransformationHistoryService {
     const rows = await this.repository.findPage(targetUserId ?? actorUserId, query, after);
     const shown = rows.slice(0, query.limit);
     const last = shown.at(-1);
+    const now = new Date();
     return {
-      items: shown.map(projectHistoryItem),
+      items: shown.map((row) => projectHistoryItem(row, now)),
       nextCursor:
         last && rows.length > query.limit
           ? encodeHistoryCursor(query, { createdAt: last.createdAtText, id: last.id })

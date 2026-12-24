@@ -4,6 +4,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { ConverterRegistry } from './converter.registry';
+import { ResultSaveRepository } from './storage/result-save.repository';
+import { ResultStaging } from './storage/result-staging';
+import { ResultStorage } from './storage/result-storage';
+import { ResultStorageAudit } from './storage/result-storage.audit';
+import { resultStorageProvider } from './storage/result-storage.provider';
+import { ResultStorageSettings } from './storage/result-storage.settings';
+import { ResultStorageWorker } from './storage/result-storage.worker';
 import { TempFiles } from './temp/temp-files';
 import { Transformation } from './transformation.entity';
 import { TransformationRunner } from './transformation.runner';
@@ -25,7 +32,21 @@ import { UserConversionLimiter } from './user-conversion.limiter';
     TransformationsAudit,
     TransformationRunner,
     UserConversionLimiter,
+    ResultStorageSettings,
+    resultStorageProvider,
+    ResultStaging,
+    ResultSaveRepository,
+    ResultStorageAudit,
+    ResultStorageWorker,
   ],
-  exports: [TransformationsSettings, ConverterRegistry, TransformationRunner],
+  exports: [
+    TransformationsSettings,
+    ConverterRegistry,
+    TransformationRunner,
+    ResultStorage,
+    ResultStaging,
+    ResultStorageSettings,
+    ResultStorageAudit,
+  ],
 })
 export class TransformationsModule {}
