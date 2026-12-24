@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { ResultStorageAudit } from './result-storage.audit';
-import type { SaveReport } from './result-storage.types';
+import type { DeleteReport, SaveReport } from './result-storage.types';
 
 const ids = { userId: 'u1', transformationId: 't1' };
 
@@ -31,28 +31,33 @@ describe('ResultStorageAudit', () => {
     );
   });
 
-  it('a deletion says why', () => {
-    audit.deleted({ reason: 'user_deleted', userId: 'u1', count: 3 });
-
-    expect(spies.log).toHaveBeenCalledWith({
-      message: 'Stored results deleted',
-      event: 'transformation_file_deleted',
-      action: 'delete',
+  it.each([
+    ['deleted', 'log', 'transformation_file_deleted'],
+    ['not_found', 'log', 'transformation_file_deleted'],
+    ['retry', 'warn', 'transformation_file_delete_retry'],
+  ] as const)('a deletion that ends in %s: level %s', (result, level, event) => {
+    const report: DeleteReport = {
+      ...ids,
       reason: 'user_deleted',
-      userId: 'u1',
-      count: 3,
-    });
+      size: 42,
+      result,
+      durationMs: 7,
+    };
+
+    audit.deleted(report);
+
+    expect(spies[level]).toHaveBeenCalledWith(
+      expect.objectContaining({ event, action: 'delete', ...report }),
+    );
   });
 
-  it('an expired file that could not be deleted is a warning: the next run tries again', () => {
-    audit.deleteRetried({ ...ids, errorCode: 'EACCES' });
+  it('abandoned copies: how many', () => {
+    audit.abandonedRemoved(2);
 
     expect(spies.warn).toHaveBeenCalledWith({
-      message: 'Expired result not deleted yet',
-      event: 'transformation_file_delete_retry',
-      action: 'delete',
-      ...ids,
-      errorCode: 'EACCES',
+      message: 'Abandoned copies of results removed (2)',
+      event: 'transformation_staging_abandoned_removed',
+      count: 2,
     });
   });
 

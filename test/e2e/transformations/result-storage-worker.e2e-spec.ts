@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { DataSource } from 'typeorm';
 
 import { TransformationsEraser } from '@/modules/transformations/transformations.eraser';
+import { ResultSaveRepository } from '@/modules/transformations/storage/result-save.repository';
 import { ResultStorage } from '@/modules/transformations/storage/result-storage';
 import { ResultStorageUnavailableError } from '@/modules/transformations/storage/result-storage-unavailable.error';
 import { ResultStorageSettings } from '@/modules/transformations/storage/result-storage.settings';
@@ -89,6 +91,30 @@ describe('background save of results (e2e)', () => {
     expect(history.json()).toMatchObject({
       items: [{ storageStatus: 'available', hasStoredFile: true }],
     });
+  });
+
+  it('one broken file does not hold back the rows behind it', async () => {
+    const first = await convertAndSave();
+    const second = await convertAndSave();
+    jest.spyOn(storage, 'save').mockRejectedValueOnce(new ResultStorageUnavailableError('EACCES'));
+
+    await expect(worker.runOnce(new Date())).resolves.toEqual({ saved: 1, expired: 0 });
+
+    const statuses = new Map(
+      (await historyRows(app)).map((row) => [row.id, row.storage_status] as const),
+    );
+    expect(statuses.get(first.id)).toBe('pending');
+    expect(statuses.get(second.id)).toBe('available');
+  });
+
+  it('only a copy of a pending row is still needed', async () => {
+    const saved = await convertAndSave();
+    await worker.runOnce(new Date());
+    const waiting = await convertAndSave();
+
+    await expect(
+      app.get(ResultSaveRepository).findPendingKeys([saved.key, waiting.key, randomUUID()]),
+    ).resolves.toEqual(new Set([waiting.key]));
   });
 
   it('a repeat after a lost database update: available, one object', async () => {

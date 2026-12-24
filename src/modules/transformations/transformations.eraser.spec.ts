@@ -37,6 +37,9 @@ describe('TransformationsEraser', () => {
       eraseUser: async (id: string, beforeDelete: (found: StoredRow[]) => Promise<boolean>) => {
         const deleted = rows.get(id) ?? 0;
         const found = Array.from({ length: deleted }, (_, n) => ({
+          id: `row-${n}`,
+          userId: id,
+          size: 5,
           key: `${id}-${n}`,
           storageStatus: n === 0 ? StorageStatus.Available : StorageStatus.Pending,
         }));
@@ -73,14 +76,16 @@ describe('TransformationsEraser', () => {
     },
   );
 
-  it('deletes the stored files and logs their number', async () => {
+  it('deletes the stored files and logs each of them', async () => {
     await eraser.eraseUserData('user-1', 'job');
 
     expect(storage.delete.mock.calls).toEqual([['user-1-0'], ['user-1-1']]);
     expect(staging.remove.mock.calls).toEqual([['user-1-1']]);
-    expect(audit.deleted.mock.calls).toEqual([
-      [{ reason: 'user_deleted', userId: 'user-1', count: 2 }],
-    ]);
+    expect(audit.deleted.mock.calls).toMatchObject(
+      ['row-0', 'row-1'].map((transformationId) => [
+        { reason: 'user_deleted', userId: 'user-1', transformationId, size: 5, result: 'deleted' },
+      ]),
+    );
   });
 
   it('storage unavailable → retryable failure, nothing deleted', async () => {
@@ -91,7 +96,7 @@ describe('TransformationsEraser', () => {
       code: 'storage_unavailable',
     });
     expect(rows.size).toBe(2);
-    expect(audit.deleted).not.toHaveBeenCalled();
+    expect(audit.deleted.mock.calls).toMatchObject([[{ result: 'retry' }], [{ result: 'retry' }]]);
   });
 
   it('a partial failure keeps the copy of a pending row whose object was deleted', async () => {

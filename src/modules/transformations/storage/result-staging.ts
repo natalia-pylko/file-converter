@@ -1,9 +1,10 @@
 import { constants } from 'node:fs';
-import { copyFile, mkdir, open, rm } from 'node:fs/promises';
+import { copyFile, mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 
 import { Injectable, Logger } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageSettings } from './result-storage.settings';
@@ -41,9 +42,26 @@ export class ResultStaging {
       const handle = await open(join(this.dir, key), 'r');
       return handle.createReadStream();
     } catch (error) {
-      if (fsCode(error) === 'ENOENT') {
+      // A missing folder (a volume not mounted yet) is an outage, not a lost copy.
+      if (fsCode(error) === 'ENOENT' && (await stat(this.dir).catch(() => null))?.isDirectory()) {
         return null;
       }
+      throw new ResultStorageUnavailableError(fsCode(error));
+    }
+  }
+
+  /** Keys of the copies made before `before`. */
+  async listOlderThan(before: Date): Promise<string[]> {
+    try {
+      const keys: string[] = [];
+      for (const name of await readdir(this.dir)) {
+        if (!isUUID(name)) continue;
+        const info = await stat(join(this.dir, name)).catch(() => null);
+        if (info?.isFile() && info.mtimeMs < before.getTime()) keys.push(name);
+      }
+      return keys;
+    } catch (error) {
+      if (fsCode(error) === 'ENOENT') return [];
       throw new ResultStorageUnavailableError(fsCode(error));
     }
   }

@@ -3,11 +3,23 @@ import { deleteStoredFiles, removeStagedCopies } from './delete-stored-files';
 import type { ResultStaging } from './result-staging';
 import type { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import type { ResultStorageAudit } from './result-storage.audit';
 import type { StoredRow } from './result-storage.types';
 
 describe('deleteStoredFiles', () => {
-  const available = (key: string): StoredRow => ({ key, storageStatus: StorageStatus.Available });
-  const pending = (key: string): StoredRow => ({ key, storageStatus: StorageStatus.Pending });
+  const ids = { id: 't1', userId: 'u1', size: 5 };
+  const audit = { deleted: jest.fn() };
+  const log = audit as unknown as ResultStorageAudit;
+  const available = (key: string): StoredRow => ({
+    ...ids,
+    key,
+    storageStatus: StorageStatus.Available,
+  });
+  const pending = (key: string): StoredRow => ({
+    ...ids,
+    key,
+    storageStatus: StorageStatus.Pending,
+  });
 
   /** Keys left in each place. */
   let objects: Set<string>;
@@ -26,12 +38,13 @@ describe('deleteStoredFiles', () => {
       return Promise.resolve();
     },
   } as unknown as ResultStaging;
-  const run = (rows: StoredRow[]) => deleteStoredFiles(storage, rows);
+  const run = (rows: StoredRow[]) => deleteStoredFiles(storage, log, 'history_retention', rows);
 
   beforeEach(() => {
     objects = new Set(['a', 'b', 'p', 'other']);
     copies = new Set(['a', 'p']);
     broken = new Set();
+    audit.deleted.mockClear();
   });
 
   it('deletes the objects of the rows and no other', async () => {
@@ -53,8 +66,8 @@ describe('deleteStoredFiles', () => {
 
   it('does not touch anything for rows without a key', async () => {
     const rows = [
-      { key: null, storageStatus: StorageStatus.NotRequested },
-      { key: null, storageStatus: StorageStatus.Error },
+      { ...ids, key: null, storageStatus: StorageStatus.NotRequested },
+      { ...ids, key: null, storageStatus: StorageStatus.Error },
     ];
 
     await expect(run(rows)).resolves.toEqual(new Set());
@@ -74,6 +87,25 @@ describe('deleteStoredFiles', () => {
     expect([...objects]).toEqual(['a', 'other']);
   });
 
+  it('reports every file with its row and result, never the key', async () => {
+    broken.add('b');
+    const fields = {
+      reason: 'history_retention',
+      userId: 'u1',
+      transformationId: 't1',
+      size: 5,
+      durationMs: expect.any(Number) as number,
+    };
+
+    await run([available('a'), available('gone'), available('b')]);
+
+    expect(audit.deleted.mock.calls).toEqual([
+      [{ ...fields, result: 'deleted' }],
+      [{ ...fields, result: 'not_found' }],
+      [{ ...fields, result: 'retry', errorCode: 'EIO' }],
+    ]);
+  });
+
   it('removes the staged copies of the pending rows only', async () => {
     await removeStagedCopies(staging, [available('a'), pending('p')]);
 
@@ -85,6 +117,8 @@ describe('deleteStoredFiles', () => {
       delete: () => Promise.reject(new TypeError('bug')),
     } as unknown as ResultStorage;
 
-    await expect(deleteStoredFiles(failing, [available('a')])).rejects.toThrow('bug');
+    await expect(
+      deleteStoredFiles(failing, log, 'history_retention', [available('a')]),
+    ).rejects.toThrow('bug');
   });
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -108,5 +108,15 @@ describe('LocalResultStorage', () => {
     expect(logs).toHaveLength(3);
     expect(JSON.stringify(logs)).not.toContain(key);
     expect(JSON.stringify(logs)).not.toContain('results-');
+  });
+
+  it('a start removes the writes a dead process left, and nothing else', async () => {
+    await mkdir(objects, { recursive: true });
+    const names = [key, `${key}.tmp-0123456789abcdef`, 'foreign.tmp-1'];
+    for (const name of names) await writeFile(join(objects, name), 'x');
+
+    await storage.onModuleInit();
+
+    expect((await readdir(objects)).sort()).toEqual([key, 'foreign.tmp-1'].sort());
   });
 });

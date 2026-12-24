@@ -23,20 +23,29 @@ export class ResultStorageAudit {
   }
 
   deleted(report: DeleteReport): void {
+    if (report.result === 'retry') {
+      this.logger.warn({
+        message: 'Stored result not deleted yet',
+        event: 'transformation_file_delete_retry',
+        action: 'delete',
+        ...report,
+      });
+      return;
+    }
     this.logger.log({
-      message: 'Stored results deleted',
+      message: 'Stored result deleted',
       event: 'transformation_file_deleted',
       action: 'delete',
       ...report,
     });
   }
 
-  deleteRetried(report: { userId: string; transformationId: string; errorCode: string }): void {
+  /** Copies that no row was waiting for. */
+  abandonedRemoved(count: number): void {
     this.logger.warn({
-      message: 'Expired result not deleted yet',
-      event: 'transformation_file_delete_retry',
-      action: 'delete',
-      ...report,
+      message: `Abandoned copies of results removed (${count})`,
+      event: 'transformation_staging_abandoned_removed',
+      count,
     });
   }
 

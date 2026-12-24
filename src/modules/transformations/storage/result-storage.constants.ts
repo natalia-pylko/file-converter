@@ -2,6 +2,11 @@
 export const PENDING_TIMEOUT_MS = 15 * 60_000;
 
 export const SAVE_BATCH = 20;
+/** Then the storage itself is down, not one file: the run stops. */
+export const MAX_SAVE_RETRIES = 3;
+/** Far longer than a conversion: a younger copy may still get its row. */
+export const ABANDONED_COPY_AFTER_MS = 3_600_000;
+export const ABANDONED_SWEEP_INTERVAL_MS = 3_600_000;
 export const EXPIRE_BATCH = 100;
 
 export const STORAGE_WORKER_INTERVAL_NAME = 'transformation-result-storage';

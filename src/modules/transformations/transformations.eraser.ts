@@ -38,11 +38,10 @@ export class TransformationsEraser implements UserDataEraser, OnModuleInit {
     if (user?.status !== UserStatus.Deleting && user?.status !== UserStatus.Deleted) {
       return { status: 'permanent_failure', code: 'user_not_deleting' };
     }
-    let objects = 0;
     try {
       await this.transformations.eraseUser(userId, async (rows) => {
-        objects = rows.filter((row) => row.key !== null).length;
-        const cleared = await deleteStoredFiles(this.storage, rows);
+        const objects = rows.filter((row) => row.key !== null).length;
+        const cleared = await deleteStoredFiles(this.storage, this.audit, 'user_deleted', rows);
         if (cleared.size < objects) return false;
         await removeStagedCopies(this.staging, rows);
         return true;
@@ -51,7 +50,6 @@ export class TransformationsEraser implements UserDataEraser, OnModuleInit {
       if (!(error instanceof ResultStorageUnavailableError)) throw error;
       return { status: 'retryable_failure', code: 'storage_unavailable' };
     }
-    if (objects > 0) this.audit.deleted({ reason: 'user_deleted', userId, count: objects });
     return { status: 'succeeded' };
   }
 }

@@ -10,6 +10,7 @@ import { ResultStorageUnavailableError } from './result-storage-unavailable.erro
 import { ResultStorageAudit } from './result-storage.audit';
 import {
   EXPIRE_BATCH,
+  MAX_SAVE_RETRIES,
   SAVE_BATCH,
   STORAGE_WORKER_FIRST_RUN_NAME,
   STORAGE_WORKER_INTERVAL_NAME,
@@ -40,8 +41,12 @@ describe('ResultStorageWorker', () => {
   let expired: ExpiredRow[];
   let expiryOutcomes: ('deleted' | 'retry')[];
 
-  const rows = { processNextPending: jest.fn(), processNextExpired: jest.fn() };
-  const staging = { open: jest.fn(), remove: jest.fn() };
+  const rows = {
+    processNextPending: jest.fn(),
+    processNextExpired: jest.fn(),
+    findPendingKeys: jest.fn(),
+  };
+  const staging = { open: jest.fn(), remove: jest.fn(), listOlderThan: jest.fn() };
   const storage = { save: jest.fn(), delete: jest.fn() };
   const scheduler = {
     addInterval: jest.fn(),
@@ -53,7 +58,7 @@ describe('ResultStorageWorker', () => {
   const audit = {
     saved: jest.fn(),
     deleted: jest.fn(),
-    deleteRetried: jest.fn(),
+    abandonedRemoved: jest.fn(),
     tickFailed: jest.fn(),
   };
 
@@ -78,16 +83,16 @@ describe('ResultStorageWorker', () => {
     outcomes = [];
     pending = [];
     commitError = null;
-    // Like the real one: the oldest pending row; a row left `pending` comes again.
+    // Like the real one: the oldest pending row that is not skipped.
     rows.processNextPending.mockImplementation(
-      async (work: (next: PendingRow) => Promise<SaveOutcome>) => {
-        const next = pending[0];
+      async (skip: readonly string[], work: (next: PendingRow) => Promise<SaveOutcome>) => {
+        const next = pending.find((candidate) => !skip.includes(candidate.id));
         if (!next) return false;
         const outcome = await work(next);
         if (commitError) throw commitError;
         outcomes.push(outcome);
         events.push(`commit ${next.key}`);
-        if (outcome.status !== 'retry') pending.shift();
+        if (outcome.status !== 'retry') pending.splice(pending.indexOf(next), 1);
         return true;
       },
     );
@@ -96,6 +101,7 @@ describe('ResultStorageWorker', () => {
       events.push(`remove ${key}`);
       return Promise.resolve();
     });
+    staging.listOlderThan.mockResolvedValue([]);
     storage.save.mockResolvedValue(undefined);
     storage.delete.mockResolvedValue('deleted');
     expired = [];
@@ -116,7 +122,12 @@ describe('ResultStorageWorker', () => {
     );
   });
 
-  const old = (n: number): ExpiredRow => ({ id: `id-${n}`, userId: 'user-1', key: `old-${n}` });
+  const old = (n: number): ExpiredRow => ({
+    id: `id-${n}`,
+    userId: 'user-1',
+    key: `old-${n}`,
+    size: 20,
+  });
 
   afterEach(() => {
     jest.clearAllTimers();
@@ -136,13 +147,23 @@ describe('ResultStorageWorker', () => {
     );
   });
 
-  it('storage unavailable, a young row: retry, the copy stays, the batch stops', async () => {
-    pending = [row(1, 15), row(2)];
+  it('one broken file does not hold back the rows behind it', async () => {
+    pending = [row(1), row(2)];
+    storage.save.mockRejectedValueOnce(new ResultStorageUnavailableError('EACCES'));
+
+    await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 1, expired: 0 });
+
+    expect(pending).toEqual([row(1)]);
+    expect(staging.remove.mock.calls).toEqual([['key-2']]);
+  });
+
+  it(`storage unavailable: rows stay with their copies, the run stops after ${MAX_SAVE_RETRIES}`, async () => {
+    pending = Array.from({ length: MAX_SAVE_RETRIES + 1 }, (_, n) => row(n, 15));
     storage.save.mockRejectedValue(new ResultStorageUnavailableError('ENOSPC'));
 
     await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 0, expired: 0 });
 
-    expect(outcomes).toEqual([{ status: 'retry' }]);
+    expect(outcomes).toEqual(Array.from({ length: MAX_SAVE_RETRIES }, () => ({ status: 'retry' })));
     expect(staging.remove).not.toHaveBeenCalled();
     expect(audit.saved).toHaveBeenCalledWith(
       expect.objectContaining({ result: 'retry', errorCode: 'ENOSPC' }),
@@ -235,7 +256,16 @@ describe('ResultStorageWorker', () => {
     );
     expect(expiryOutcomes).toEqual(['deleted']);
     expect(audit.deleted.mock.calls).toEqual([
-      [{ reason: 'expired', userId: 'user-1', transformationId: 'id-1' }],
+      [
+        {
+          reason: 'expired',
+          userId: 'user-1',
+          transformationId: 'id-1',
+          size: 20,
+          result: 'deleted',
+          durationMs: 0,
+        },
+      ],
     ]);
   });
 
@@ -256,7 +286,7 @@ describe('ResultStorageWorker', () => {
 
     expect(storage.delete.mock.calls).toEqual([['old-1'], ['old-2']]);
     expect(expired).toHaveLength(2);
-    expect(audit.deleted).not.toHaveBeenCalled();
+    expect(audit.deleted.mock.calls).toMatchObject([[{ result: 'retry' }], [{ result: 'retry' }]]);
   });
 
   it('a stuck file does not block the next expired one', async () => {
@@ -266,9 +296,26 @@ describe('ResultStorageWorker', () => {
     await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 0, expired: 1 });
 
     expect(expired).toEqual([old(1)]);
-    expect(audit.deleteRetried.mock.calls).toEqual([
-      [{ userId: 'user-1', transformationId: 'id-1', errorCode: 'EACCES' }],
+    expect(audit.deleted.mock.calls).toMatchObject([
+      [{ transformationId: 'id-1', result: 'retry', errorCode: 'EACCES' }],
+      [{ transformationId: 'id-2', result: 'deleted' }],
     ]);
+  });
+
+  it('removes old copies no pending row waits for, at most once an hour', async () => {
+    staging.listOlderThan.mockResolvedValue(['needed', 'orphan']);
+    rows.findPendingKeys.mockResolvedValue(new Set(['needed']));
+    const worker = workerWith();
+
+    await worker.runOnce(NOW);
+    await worker.runOnce(new Date(NOW.getTime() + 59 * 60_000));
+
+    expect(staging.listOlderThan.mock.calls).toEqual([[minutesAgo(60)]]);
+    expect(staging.remove.mock.calls).toEqual([['orphan']]);
+    expect(audit.abandonedRemoved.mock.calls).toEqual([[1]]);
+
+    await worker.runOnce(new Date(NOW.getTime() + 60 * 60_000));
+    expect(staging.listOlderThan).toHaveBeenCalledTimes(2);
   });
 
   it(`deletes at most ${EXPIRE_BATCH} expired files in one run`, async () => {

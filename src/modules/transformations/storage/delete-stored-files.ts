@@ -2,25 +2,47 @@ import { StorageStatus } from '../storage-status.enum';
 import type { ResultStaging } from './result-staging';
 import type { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
-import type { StoredRow } from './result-storage.types';
+import type { ResultStorageAudit } from './result-storage.audit';
+import type { DeleteReason, StoredRow } from './result-storage.types';
+
+/**
+ * Deletes one object and reports it; false: the storage failed, the row must stay.
+ * `not_found` is a success too.
+ */
+export async function deleteStoredFile(
+  storage: ResultStorage,
+  audit: ResultStorageAudit,
+  reason: DeleteReason,
+  row: Pick<StoredRow, 'id' | 'userId' | 'size'> & { key: string },
+): Promise<boolean> {
+  const startedAt = Date.now();
+  const fields = { reason, userId: row.userId, transformationId: row.id, size: row.size };
+  try {
+    const result = await storage.delete(row.key);
+    audit.deleted({ ...fields, result, durationMs: Date.now() - startedAt });
+    return true;
+  } catch (error) {
+    if (!(error instanceof ResultStorageUnavailableError)) throw error;
+    const { errorCode } = error;
+    audit.deleted({ ...fields, result: 'retry', errorCode, durationMs: Date.now() - startedAt });
+    return false;
+  }
+}
 
 /**
  * Deletes the objects of rows about to be deleted; returns the keys that are cleared. A row whose
- * key is missing from the result must stay.
+ * key is missing from the result must stay. A `pending` row may already have its object.
  */
 export async function deleteStoredFiles(
   storage: ResultStorage,
+  audit: ResultStorageAudit,
+  reason: DeleteReason,
   rows: readonly StoredRow[],
 ): Promise<Set<string>> {
   const cleared = new Set<string>();
-  for (const { key } of rows) {
-    if (key === null) continue;
-    try {
-      // `not_found` is a success too; a `pending` row may already have its object.
-      await storage.delete(key);
+  for (const { key, ...row } of rows) {
+    if (key !== null && (await deleteStoredFile(storage, audit, reason, { ...row, key }))) {
       cleared.add(key);
-    } catch (error) {
-      if (!(error instanceof ResultStorageUnavailableError)) throw error;
     }
   }
   return cleared;

@@ -46,6 +46,7 @@ import { UserConversionLimiter } from './user-conversion.limiter';
     ResultStorage,
     ResultStaging,
     ResultStorageSettings,
+    ResultStorageAudit,
   ],
 })
 export class TransformationsModule {}

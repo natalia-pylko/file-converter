@@ -1,13 +1,17 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { deleteStoredFile } from './delete-stored-files';
 import { ResultSaveRepository } from './result-save.repository';
 import { ResultStaging } from './result-staging';
 import { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageAudit } from './result-storage.audit';
 import {
+  ABANDONED_COPY_AFTER_MS,
+  ABANDONED_SWEEP_INTERVAL_MS,
   EXPIRE_BATCH,
+  MAX_SAVE_RETRIES,
   PENDING_TIMEOUT_MS,
   SAVE_BATCH,
   STORAGE_WORKER_FIRST_RUN_DELAY_MS,
@@ -32,6 +36,7 @@ const codeOf = (error: unknown): string =>
 export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   /** A tick still running makes the next one skip; shutdown waits for it. */
   private current: Promise<void> | null = null;
+  private sweptAt = 0;
 
   constructor(
     private readonly rows: ResultSaveRepository,
@@ -68,15 +73,19 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
   /** One run: writes a batch of pending results, then deletes a batch of expired files. */
   async runOnce(now = new Date()): Promise<{ saved: number; expired: number }> {
     const saved = await this.savePending(now);
-    return { saved, expired: await this.deleteExpired(now) };
+    const expired = await this.deleteExpired(now);
+    await this.removeAbandonedCopies(now);
+    return { saved, expired };
   }
 
   /** Returns how many rows became `available`. */
   private async savePending(now: Date): Promise<number> {
     let saved = 0;
+    // One broken file must not hold back the rows behind it.
+    const retried: string[] = [];
     for (let taken = 0; taken < SAVE_BATCH; taken += 1) {
       let done: { key: string; report: SaveReport } | undefined;
-      const found = await this.rows.processNextPending(async (row) => {
+      const found = await this.rows.processNextPending(retried, async (row) => {
         const startedAt = Date.now();
         const { outcome, errorCode, causeCode } = await this.save(row, now);
         done = {
@@ -97,8 +106,11 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
 
       // Only after the commit: a failed one needs the copy for the repeat.
       this.audit.saved(done.report);
-      // The row left pending is the oldest one: it would only be taken again.
-      if (done.report.result === 'retry') break;
+      if (done.report.result === 'retry') {
+        retried.push(done.report.transformationId);
+        if (retried.length >= MAX_SAVE_RETRIES) break;
+        continue;
+      }
       if (done.report.result === 'available') saved += 1;
       await this.staging.remove(done.key);
     }
@@ -110,30 +122,31 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
     // A stuck object must not hold back the files behind it.
     const retried: string[] = [];
     for (let taken = 0; taken < EXPIRE_BATCH; taken += 1) {
-      let done: { userId: string; transformationId: string; errorCode?: string } | undefined;
+      let deleted: boolean | undefined;
       const found = await this.rows.processNextExpired(now, retried, async (row) => {
-        done = { userId: row.userId, transformationId: row.id };
-        try {
-          await this.storage.delete(row.key);
-          return 'deleted';
-        } catch (error) {
-          if (!(error instanceof ResultStorageUnavailableError)) throw error;
-          done.errorCode = error.errorCode;
-          return 'retry';
-        }
+        deleted = await deleteStoredFile(this.storage, this.audit, 'expired', row);
+        if (!deleted) retried.push(row.id);
+        return deleted ? 'deleted' : 'retry';
       });
-      if (!found || !done) break;
-
-      const { errorCode, ...ids } = done;
-      if (errorCode === undefined) {
-        this.audit.deleted({ reason: 'expired', ...ids });
-        expired += 1;
-      } else {
-        this.audit.deleteRetried({ ...ids, errorCode });
-        retried.push(ids.transformationId);
-      }
+      if (!found) break;
+      if (deleted) expired += 1;
     }
     return expired;
+  }
+
+  /** Copies left by a crash or a failed removal: no row will ever delete them. */
+  private async removeAbandonedCopies(now: Date): Promise<void> {
+    if (now.getTime() - this.sweptAt < ABANDONED_SWEEP_INTERVAL_MS) return;
+    const keys = await this.staging.listOlderThan(
+      new Date(now.getTime() - ABANDONED_COPY_AFTER_MS),
+    );
+    if (keys.length > 0) {
+      const needed = await this.rows.findPendingKeys(keys);
+      const abandoned = keys.filter((key) => !needed.has(key));
+      for (const key of abandoned) await this.staging.remove(key);
+      if (abandoned.length > 0) this.audit.abandonedRemoved(abandoned.length);
+    }
+    this.sweptAt = now.getTime();
   }
 
   private async save(

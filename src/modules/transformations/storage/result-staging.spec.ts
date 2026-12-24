@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
@@ -52,6 +52,8 @@ describe('ResultStaging', () => {
   });
 
   it('open of a missing copy is null', async () => {
+    await staging.put(randomUUID(), source);
+
     await expect(staging.open(key)).resolves.toBeNull();
   });
 
@@ -62,5 +64,28 @@ describe('ResultStaging', () => {
 
     await expect(readdir(join(root, 'storage', 'staging'))).resolves.toEqual([]);
     await expect(staging.remove(key)).resolves.toBeUndefined();
+  });
+
+  it('a missing folder is an outage, not a missing copy', async () => {
+    await expect(staging.open(key)).rejects.toBeInstanceOf(ResultStorageUnavailableError);
+  });
+
+  it('lists only copies older than the given time', async () => {
+    const old = randomUUID();
+    await staging.put(old, source);
+    await staging.put(key, source);
+    const copies = join(root, 'storage', 'staging');
+    await writeFile(join(copies, 'foreign.txt'), 'x');
+    const hour = 3_600_000;
+    const at = (ms: number) => new Date(Date.UTC(2026, 0, 1) + ms);
+    await utimes(join(copies, old), at(0), at(0));
+    await utimes(join(copies, 'foreign.txt'), at(0), at(0));
+    await utimes(join(copies, key), at(2 * hour), at(2 * hour));
+
+    await expect(staging.listOlderThan(at(hour))).resolves.toEqual([old]);
+  });
+
+  it('no folder yet: nothing to list', async () => {
+    await expect(staging.listOlderThan(new Date())).resolves.toEqual([]);
   });
 });

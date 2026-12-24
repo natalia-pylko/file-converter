@@ -62,7 +62,8 @@ export class TransformationsRepository {
     beforeDelete: (rows: StoredRow[]) => Promise<boolean>,
   ): Promise<number> {
     const found = await this.rows.query<StoredRow[]>(
-      `SELECT "stored_file_key" AS "key", "storage_status" AS "storageStatus"
+      `SELECT "id", "user_id" AS "userId", "output_size" AS "size",
+              "stored_file_key" AS "key", "storage_status" AS "storageStatus"
        FROM "transformations" WHERE "user_id" = $1 FOR UPDATE`,
       [userId],
     );

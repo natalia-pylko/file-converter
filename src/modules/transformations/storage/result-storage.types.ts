@@ -26,17 +26,31 @@ export interface ExpiredRow {
   id: string;
   userId: string;
   key: string;
+  size: number;
 }
 
 /** What decides which files of a row must go before the row itself. */
 export interface StoredRow {
+  id: string;
+  userId: string;
+  size: number | null;
   key: string | null;
   storageStatus: StorageStatus;
 }
 
-export type DeleteReport =
-  | { reason: 'expired'; userId: string; transformationId: string }
-  | { reason: 'user_deleted'; userId: string; count: number };
+export type DeleteReason = 'expired' | 'history_retention' | 'user_deleted';
+
+/** Course 1.5: one report per file. */
+export interface DeleteReport {
+  reason: DeleteReason;
+  userId: string;
+  transformationId: string;
+  size: number | null;
+  /** `retry`: the file and its row stay until the next run. */
+  result: 'deleted' | 'not_found' | 'retry';
+  errorCode?: string;
+  durationMs: number;
+}
 
 export interface SaveReport {
   userId: string;

@@ -4,6 +4,7 @@ import { StorageStatus } from '../../storage-status.enum';
 import type { ResultStaging } from '../../storage/result-staging';
 import type { ResultStorage } from '../../storage/result-storage';
 import { ResultStorageUnavailableError } from '../../storage/result-storage-unavailable.error';
+import type { ResultStorageAudit } from '../../storage/result-storage.audit';
 import type { StoredRow } from '../../storage/result-storage.types';
 import type { HistoryAudit } from '../history.audit';
 import type { HistorySettings } from '../history.settings';
@@ -30,6 +31,12 @@ describe('HistoryRetentionWorker', () => {
   const audit = { retentionDeleted: jest.fn(), retentionFailed: jest.fn() };
   const storage = { delete: jest.fn() };
   const staging = { remove: jest.fn() };
+  const files = { deleted: jest.fn() };
+  const batch = (found: number, kept: string[] = []) => ({
+    found,
+    deleted: found - kept.length,
+    kept,
+  });
   const workerWith = (retentionEnabled = true, retentionIntervalMs = INTERVAL_MS) =>
     new HistoryRetentionWorker(
       rows as unknown as HistoryRetentionRepository,
@@ -42,12 +49,13 @@ describe('HistoryRetentionWorker', () => {
       audit as unknown as HistoryAudit,
       storage as unknown as ResultStorage,
       staging as unknown as ResultStaging,
+      files as unknown as ResultStorageAudit,
     );
 
   beforeEach(() => {
     jest.resetAllMocks();
     jest.useFakeTimers({ now: NOW });
-    rows.deleteOlderThan.mockResolvedValue(0);
+    rows.deleteOlderThan.mockResolvedValue(batch(0));
   });
 
   afterEach(() => {
@@ -56,15 +64,38 @@ describe('HistoryRetentionWorker', () => {
   });
 
   it('takes the next batch after a full one and stops after a partial one', async () => {
-    rows.deleteOlderThan.mockResolvedValueOnce(500).mockResolvedValueOnce(7);
+    rows.deleteOlderThan.mockResolvedValueOnce(batch(500)).mockResolvedValueOnce(batch(7));
 
     await expect(workerWith().runOnce(NOW)).resolves.toBe(507);
 
     expect(rows.deleteOlderThan.mock.calls).toEqual([
-      [CUTOFF, 500, expect.any(Function)],
-      [CUTOFF, 500, expect.any(Function)],
+      [CUTOFF, 500, expect.any(Array), expect.any(Function)],
+      [CUTOFF, 500, expect.any(Array), expect.any(Function)],
     ]);
     expect(audit.retentionDeleted).toHaveBeenCalledWith(507, 0);
+  });
+
+  it('a kept row neither ends the run nor is taken again in it', async () => {
+    rows.deleteOlderThan
+      .mockResolvedValueOnce(batch(500, ['stuck']))
+      .mockResolvedValueOnce(batch(7));
+
+    await expect(workerWith().runOnce(NOW)).resolves.toBe(506);
+
+    expect(rows.deleteOlderThan).toHaveBeenLastCalledWith(
+      CUTOFF,
+      500,
+      ['stuck'],
+      expect.any(Function),
+    );
+  });
+
+  it('stops when nothing of a full batch could be deleted', async () => {
+    rows.deleteOlderThan.mockResolvedValue({ found: 500, deleted: 0, kept: ['stuck'] });
+
+    await expect(workerWith().runOnce(NOW)).resolves.toBe(0);
+
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
   });
 
   describe('rows with stored files', () => {
@@ -74,23 +105,28 @@ describe('HistoryRetentionWorker', () => {
     beforeEach(() => {
       events = [];
       table = [
-        { key: 'a', storageStatus: StorageStatus.Available },
-        { key: 'b', storageStatus: StorageStatus.Pending },
-        { key: null, storageStatus: StorageStatus.NotRequested },
+        { id: 't1', userId: 'u1', size: 5, key: 'a', storageStatus: StorageStatus.Available },
+        { id: 't2', userId: 'u1', size: 5, key: 'b', storageStatus: StorageStatus.Pending },
+        { id: 't3', userId: 'u1', size: 5, key: null, storageStatus: StorageStatus.NotRequested },
       ];
       // Like the real one: a row whose key is not cleared stays.
       rows.deleteOlderThan.mockImplementation(
         async (
           _before: Date,
           _batch: number,
+          _skip: readonly string[],
           beforeDelete: (found: StoredRow[]) => Promise<ReadonlySet<string>>,
         ) => {
           const cleared = await beforeDelete(table);
           const left = table.filter((row) => row.key !== null && !cleared.has(row.key));
-          const deleted = table.length - left.length;
+          const result = {
+            found: table.length,
+            deleted: table.length - left.length,
+            kept: left.map((row) => row.id),
+          };
           table = left;
           events.push('delete rows');
-          return deleted;
+          return result;
         },
       );
       storage.delete.mockImplementation((key: string) => {
@@ -115,13 +151,15 @@ describe('HistoryRetentionWorker', () => {
 
       await expect(workerWith().runOnce(NOW)).resolves.toBe(2);
 
-      expect(table).toEqual([{ key: 'b', storageStatus: StorageStatus.Pending }]);
+      expect(table).toEqual([
+        { id: 't2', userId: 'u1', size: 5, key: 'b', storageStatus: StorageStatus.Pending },
+      ]);
       expect(staging.remove).not.toHaveBeenCalled();
     });
   });
 
   it('deletes at most 20 batches in one run', async () => {
-    rows.deleteOlderThan.mockResolvedValue(500);
+    rows.deleteOlderThan.mockResolvedValue(batch(500));
 
     await expect(workerWith().runOnce(NOW)).resolves.toBe(10_000);
 
@@ -149,7 +187,7 @@ describe('HistoryRetentionWorker', () => {
 
   it('a failure after a full batch: the deleted rows are logged as well as the error', async () => {
     rows.deleteOlderThan
-      .mockResolvedValueOnce(500)
+      .mockResolvedValueOnce(batch(500))
       .mockRejectedValueOnce(Object.assign(new Error('private'), { code: 'ECONNREFUSED' }));
     workerWith().onApplicationBootstrap();
 

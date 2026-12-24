@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { link, mkdir, open, rm, stat, unlink } from 'node:fs/promises';
+import { link, mkdir, open, readdir, rm, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -17,6 +17,8 @@ import type { StoredFileDelete, StoredFileRead } from './result-storage.types';
 const fsCode = (error: unknown): string =>
   typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'unknown';
 
+const UNFINISHED = /^[0-9a-f-]{36}\.tmp-[0-9a-f]{16}$/;
+
 /** Local storage: files of one folder on this machine (single instance only). */
 @Injectable()
 export class LocalResultStorage extends ResultStorage implements OnModuleInit {
@@ -32,8 +34,16 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     try {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
+      await this.removeUnfinished();
     } catch (error) {
       this.unavailable('init', error);
+    }
+  }
+
+  /** Writes a dead process left. No age check: this storage has a single instance. */
+  private async removeUnfinished(): Promise<void> {
+    for (const name of await readdir(this.dir)) {
+      if (UNFINISHED.test(name)) await rm(join(this.dir, name), { force: true });
     }
   }
 
