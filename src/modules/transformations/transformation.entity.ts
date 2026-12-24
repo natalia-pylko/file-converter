@@ -13,6 +13,7 @@ export const TRANSFORMATIONS_USER_ID_FK = 'fk_transformations_user_id';
 /** History of finished conversions: one row per attempt with a known pair of formats, never updated. */
 @Entity('transformations')
 @Index('idx_transformations_user_id_created_at_id', ['userId', 'createdAt', 'id'])
+@Index('idx_transformations_created_at', ['createdAt'])
 @Check(
   TRANSFORMATIONS_RESULT_CHECK,
   `("status" = 'success' AND "output_size" IS NOT NULL AND "error_code" IS NULL) OR ("status" = 'error' AND "output_size" IS NULL AND "error_code" IS NOT NULL)`,

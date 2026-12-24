@@ -9,7 +9,7 @@ import {
   RequirePermission,
 } from '@/modules/authorization/require-permission.decorator';
 
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { DeletionKeyPipe } from './deletion-key.pipe';
 import {
   SelfConfirmationRequiredException,

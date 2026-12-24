@@ -6,7 +6,7 @@ import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
 import { SafeProfileDto } from '../common/safe-profile.dto';
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { UserReadAccess } from './user-read.access';
 import { ApiGetPhotoDocs, ApiGetProfileDocs } from './user-view.docs';
 import { UserViewService } from './user-view.service';

@@ -98,6 +98,13 @@ export interface Config {
   THROTTLE_USER_LIST_LIMIT: number;
   THROTTLE_USER_LIST_IP_LIMIT: number;
 
+  // Conversion history (5.2.3): pages per user, how long rows are kept
+  THROTTLE_HISTORY_TTL: number;
+  THROTTLE_HISTORY_LIMIT: number;
+  TRANSFORM_HISTORY_RETENTION_DAYS: number;
+  TRANSFORM_RETENTION_ENABLED: boolean;
+  TRANSFORM_RETENTION_INTERVAL_MS: number;
+
   // Background workers
   STORAGE_CLEANUP_ENABLED: boolean;
   STORAGE_CLEANUP_INTERVAL_MS: number;

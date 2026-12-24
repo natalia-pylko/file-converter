@@ -4,7 +4,7 @@ import { StrictBodyPipe } from './strict-body.pipe';
 import {
   START_EMAIL_CHANGE_FIELDS,
   StartEmailChangeDto,
-} from '../email-change/dto/start-email-change.dto';
+} from '@/modules/users/email-change/dto/start-email-change.dto';
 
 describe('StrictBodyPipe', () => {
   const pipe = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS);

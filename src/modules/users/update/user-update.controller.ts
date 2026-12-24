@@ -4,7 +4,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator';
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { updateUserBodyPipe } from './dto/update-user-body';
 import type { UpdateUserBody } from './dto/update-user.dto';

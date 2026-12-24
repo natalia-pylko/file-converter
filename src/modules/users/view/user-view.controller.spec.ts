@@ -4,7 +4,7 @@ import { StreamableFile } from '@nestjs/common';
 import { validateSync } from 'class-validator';
 import type { FastifyReply } from 'fastify';
 
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { UserReadAccess } from './user-read.access';
 import { UserViewController } from './user-view.controller';
 import { UserViewService } from './user-view.service';
