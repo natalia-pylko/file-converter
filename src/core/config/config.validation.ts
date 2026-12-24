@@ -99,6 +99,9 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_DELETION_STATUS_TTL: Joi.number().optional().default(60000),
   THROTTLE_DELETION_STATUS_LIMIT: Joi.number().optional().default(60),
 
+  // Receiving one request. Not below the 60 s Node gives the headers: a smaller value has no effect.
+  HTTP_REQUEST_TIMEOUT_MS: Joi.number().integer().min(60000).optional().default(120000),
+
   // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
     .allow('')

@@ -17,6 +17,9 @@ import { setupOpenApi } from '@/core/openapi/setup-openapi';
 export async function configureApp(app: NestFastifyApplication): Promise<void> {
   const configService = app.get(ConfigService);
 
+  // A client that sends its request too slowly gets 408; the handler's own time is not limited.
+  app.getHttpServer().requestTimeout = configService.get('HTTP_REQUEST_TIMEOUT_MS');
+
   // First, so the request id and access log cover everything after it.
   registerRequestLogging(app);
 

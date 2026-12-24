@@ -30,6 +30,7 @@ export interface Config {
 
   // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY: string;
+  HTTP_REQUEST_TIMEOUT_MS: number;
 
   // Registration confirmation
   REGISTRATION_CONFIRMATION_ENABLED: boolean;

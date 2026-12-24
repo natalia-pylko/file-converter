@@ -476,6 +476,8 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
     let port: number;
 
     beforeAll(async () => {
+      // Read once at listen: the default 30 s would outlast the test of a slow upload.
+      Object.assign(app.getHttpServer(), { connectionsCheckingInterval: 100 });
       await app.listen(0, '127.0.0.1');
       ({ port } = app.getHttpServer().address() as { port: number });
     });
@@ -530,6 +532,31 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
 
       socket.destroy();
 
+      await until(async () => (await world.tempFiles()).length === 0);
+      expect(await historyRows(app)).toEqual([]);
+    });
+
+    it('the client never finishes the upload → 408, no files left, no row', async () => {
+      const server = app.getHttpServer();
+      const { requestTimeout, headersTimeout } = server;
+      Object.assign(server, { requestTimeout: 1000, headersTimeout: 1000 });
+      const body = formBody(convertForm('csv', 'json', HEAVY_CSV));
+      const socket = connect(port, '127.0.0.1');
+      let answer = '';
+      socket.on('data', (chunk) => (answer += chunk.toString('latin1')));
+      const closed = new Promise((resolve) => socket.once('close', resolve));
+
+      try {
+        socket.write(requestHead(body.length));
+        socket.write(body.subarray(0, 100_000));
+        await until(async () => (await world.tempFiles()).length > 0);
+        await closed;
+      } finally {
+        Object.assign(server, { requestTimeout, headersTimeout });
+        socket.destroy();
+      }
+
+      expect(answer).toMatch(/^HTTP\/1\.1 408 /);
       await until(async () => (await world.tempFiles()).length === 0);
       expect(await historyRows(app)).toEqual([]);
     });

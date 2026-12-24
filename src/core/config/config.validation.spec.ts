@@ -49,6 +49,7 @@ describe('configValidationSchema', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.value).toMatchObject({
+      HTTP_REQUEST_TIMEOUT_MS: 120000,
       POSTGRES_CONNECT_TIMEOUT_MS: 5000,
       POSTGRES_STATEMENT_TIMEOUT_MS: 15000,
       POSTGRES_LOCK_TIMEOUT_MS: 5000,
@@ -153,6 +154,7 @@ describe('configValidationSchema', () => {
     ['THROTTLE_USER_UPDATE_LIMIT', '2.5'],
     ['THROTTLE_USER_UPDATE_TTL', '-1'],
     ['THROTTLE_USER_UPDATE_TTL', 'hour'],
+    ['HTTP_REQUEST_TIMEOUT_MS', '59999'],
     ['POSTGRES_CONNECT_TIMEOUT_MS', '0'],
     ['POSTGRES_STATEMENT_TIMEOUT_MS', '-1'],
     ['POSTGRES_LOCK_TIMEOUT_MS', '500.5'],
