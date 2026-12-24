@@ -85,7 +85,7 @@ describe('CORS (e2e)', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('exposes X-Request-Id and the headers of a converted file to browser code', async () => {
+  it('exposes X-Request-Id, the headers of a converted file and Retry-After to browser code', async () => {
     const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
 
     const res = await app.inject({
@@ -99,6 +99,14 @@ describe('CORS (e2e)', () => {
       'content-disposition',
       'x-transformation-id',
       'x-save-status',
+      'retry-after',
+      'retry-after-register',
+      'retry-after-resend',
+      'retry-after-confirm',
+      'retry-after-login',
+      'retry-after-refresh',
+      'retry-after-deletionstatus',
+      'retry-after-userlist',
     ]);
   });
 });

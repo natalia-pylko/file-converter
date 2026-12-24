@@ -12,6 +12,7 @@ import { REQUEST_ID_HEADER } from '@/core/http/request/request-id';
 import { registerRequestLogging } from '@/core/http/request/request-logging';
 import { registerStrictJsonParser } from '@/core/http/request/strict-json-parser';
 import { setupOpenApi } from '@/core/openapi/setup-openapi';
+import { RETRY_AFTER_HEADERS } from '@/core/throttler/retry-after-headers.constants';
 
 /** Shared by main.ts and e2e, so tests run the same setup as production. Call before init/listen. */
 export async function configureApp(app: NestFastifyApplication): Promise<void> {
@@ -53,12 +54,13 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
       'idempotency-key',
       'deletion-receipt',
     ],
-    // Browser code sees no other headers: the id for a bug report, the rest about a converted file.
+    // Browser code sees no other headers: the id for a bug report, a converted file, when to retry.
     exposedHeaders: [
       REQUEST_ID_HEADER,
       'content-disposition',
       'x-transformation-id',
       'x-save-status',
+      ...RETRY_AFTER_HEADERS,
     ],
     preflightContinue: false,
     optionsSuccessStatus: 204,
