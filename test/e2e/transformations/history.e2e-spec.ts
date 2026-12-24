@@ -6,10 +6,13 @@ import { DataSource } from 'typeorm';
 import { runInTransaction } from 'typeorm-transactional';
 
 import { CreateTransformations1797971878368 } from '@/database/migrations/1797971878368-CreateTransformations';
+import { AddTransformationsStorage1798141359526 } from '@/database/migrations/1798141359526-AddTransformationsStorage';
 import { TransformationType } from '@/modules/transformations/transformation-type.enum';
 import {
   TRANSFORMATIONS_RESULT_CHECK,
   TRANSFORMATIONS_SIZES_CHECK,
+  TRANSFORMATIONS_STORAGE_CHECK,
+  TRANSFORMATIONS_STORAGE_SUCCESS_CHECK,
 } from '@/modules/transformations/transformation.entity';
 import { TransformationsEraser } from '@/modules/transformations/transformations.eraser';
 import { TransformationsRepository } from '@/modules/transformations/transformations.repository';
@@ -117,6 +120,74 @@ describe('transformations: history table, repository and eraser (e2e)', () => {
       });
     });
 
+    it('a new row is not_requested and has no storage data', async () => {
+      await insert({});
+
+      expect(
+        await query(
+          app,
+          'SELECT storage_status, stored_file_key, stored_file_until, storage_error_code FROM transformations',
+        ),
+      ).toEqual([
+        {
+          storage_status: 'not_requested',
+          stored_file_key: null,
+          stored_file_until: null,
+          storage_error_code: null,
+        },
+      ]);
+    });
+
+    it.each([
+      ['pending', { stored_file_key: 'key' }],
+      ['available', { stored_file_key: 'key', stored_file_until: COMPLETED }],
+      ['error', { storage_error_code: 'storage_unavailable' }],
+    ])('accepts a complete %s row', async (status, columns) => {
+      await expect(insert({ storage_status: status, ...columns })).resolves.toBeDefined();
+    });
+
+    it.each([
+      ['not_requested with a key', { stored_file_key: 'key' }],
+      ['pending without a key', { storage_status: 'pending' }],
+      ['available without until', { storage_status: 'available', stored_file_key: 'key' }],
+      ['error without a code', { storage_status: 'error' }],
+      [
+        'pending with until',
+        { storage_status: 'pending', stored_file_key: 'key', stored_file_until: COMPLETED },
+      ],
+      [
+        'available with an error code',
+        {
+          storage_status: 'available',
+          stored_file_key: 'key',
+          stored_file_until: COMPLETED,
+          storage_error_code: 'storage_unavailable',
+        },
+      ],
+      [
+        'error with a key',
+        {
+          storage_status: 'error',
+          storage_error_code: 'storage_unavailable',
+          stored_file_key: 'key',
+        },
+      ],
+    ])('rejects %s', async (_case, columns) => {
+      await expect(insert(columns)).rejects.toMatchObject({
+        driverError: { code: '23514', constraint: TRANSFORMATIONS_STORAGE_CHECK },
+      });
+    });
+
+    it('rejects a stored file for a failed conversion', async () => {
+      const failed = { status: 'error', output_size: null, error_code: 'invalid_syntax' };
+
+      await expect(
+        insert({ ...failed, storage_status: 'pending', stored_file_key: 'key' }),
+      ).rejects.toMatchObject({
+        driverError: { code: '23514', constraint: TRANSFORMATIONS_STORAGE_SUCCESS_CHECK },
+      });
+    });
+
     it('ON DELETE CASCADE: the history goes with the user row', async () => {
       await insert({});
 
@@ -145,6 +216,27 @@ describe('transformations: history table, repository and eraser (e2e)', () => {
         await runner.release();
       }
     });
+
+    it('the storage migration goes down and up again', async () => {
+      const runner = app.get(DataSource).createQueryRunner();
+      const exists = async () => {
+        const [found] = (await runner.query(
+          `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'transformations' AND column_name = 'storage_status') AS "column", to_regtype('public.transformation_storage_status') IS NOT NULL AS "type"`,
+        )) as { column: boolean; type: boolean }[];
+        return found;
+      };
+      const migration = new AddTransformationsStorage1798141359526();
+      await runner.startTransaction();
+      try {
+        await migration.down(runner);
+        expect(await exists()).toEqual({ column: false, type: false });
+        await migration.up(runner);
+        expect(await exists()).toEqual({ column: true, type: true });
+      } finally {
+        await runner.rollbackTransaction();
+        await runner.release();
+      }
+    });
   });
 
   describe('record', () => {
@@ -167,6 +259,10 @@ describe('transformations: history table, repository and eraser (e2e)', () => {
           error_code: null,
           created_at: STARTED,
           completed_at: COMPLETED,
+          storage_status: 'not_requested',
+          stored_file_key: null,
+          stored_file_until: null,
+          storage_error_code: null,
         },
       ]);
     });

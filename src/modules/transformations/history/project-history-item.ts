@@ -1,3 +1,4 @@
+import { StorageStatus } from '../storage-status.enum';
 import type { HistoryItemDto } from './dto/history-item.dto';
 import type { HistoryRow } from './history.types';
 
@@ -15,7 +16,7 @@ export function projectHistoryItem(row: HistoryRow): HistoryItemDto {
     errorCode: row.errorCode,
     createdAt: row.createdAt.toISOString(),
     // Constant until results can be stored (12b).
-    storageStatus: 'not_requested',
+    storageStatus: StorageStatus.NotRequested,
     hasStoredFile: false,
     fileExpiresAt: null,
   };

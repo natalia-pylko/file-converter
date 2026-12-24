@@ -13,9 +13,6 @@ export const HISTORY_PARAMS = [
   'createdAtTo',
 ] as const;
 
-/** Course 5.2.3; only `not_requested` until results can be stored (12b). */
-export const STORAGE_STATUSES = ['not_requested', 'pending', 'available', 'error'] as const;
-
 export const HISTORY_DEFAULT_LIMIT = 20;
 export const HISTORY_MAX_LIMIT = 100;
 

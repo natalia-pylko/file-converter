@@ -1,6 +1,5 @@
 import type { TransformationStatus } from '../transformation-status.enum';
 import type { TransformationType } from '../transformation-type.enum';
-import type { STORAGE_STATUSES } from './history.constants';
 
 /** The canonical set: an absent filter is null. */
 export interface HistoryQuery {
@@ -28,8 +27,6 @@ export interface HistoryPosition {
 export type HistoryScope = 'self' | 'admin';
 
 export type CursorProblem = 'format' | 'version' | 'position' | 'query_mismatch';
-
-export type StorageStatus = (typeof STORAGE_STATUSES)[number];
 
 /** One history row as the SQL returns it. */
 export interface HistoryRow {
