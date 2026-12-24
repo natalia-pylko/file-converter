@@ -1,0 +1,267 @@
+import { Readable } from 'node:stream';
+
+import { Logger } from '@nestjs/common';
+import type { SchedulerRegistry } from '@nestjs/schedule';
+
+import type { ResultSaveRepository } from './result-save.repository';
+import type { ResultStaging } from './result-staging';
+import type { ResultStorage } from './result-storage';
+import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { ResultStorageAudit } from './result-storage.audit';
+import {
+  SAVE_BATCH,
+  STORAGE_WORKER_FIRST_RUN_NAME,
+  STORAGE_WORKER_INTERVAL_NAME,
+} from './result-storage.constants';
+import type { ResultStorageSettings } from './result-storage.settings';
+import type { PendingRow, SaveOutcome } from './result-storage.types';
+import { ResultStorageWorker } from './result-storage.worker';
+
+describe('ResultStorageWorker', () => {
+  const NOW = new Date('2026-06-01T12:00:00Z');
+  const UNTIL = new Date('2026-08-30T12:00:00Z');
+  const INTERVAL_MS = 1000;
+  const FIRST_RUN_MS = 10_000;
+  const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
+  const row = (n: number, ageMinutes = 1): PendingRow => ({
+    id: `id-${n}`,
+    userId: 'user-1',
+    key: `key-${n}`,
+    completedAt: minutesAgo(ageMinutes),
+    outputSize: 20,
+  });
+
+  // What happened, in order: the copy must go only after the outcome is committed.
+  let events: string[];
+  let outcomes: SaveOutcome[];
+  let pending: PendingRow[];
+  let commitError: Error | null;
+
+  const rows = { processNextPending: jest.fn() };
+  const staging = { open: jest.fn(), remove: jest.fn() };
+  const storage = { save: jest.fn() };
+  const scheduler = {
+    addInterval: jest.fn(),
+    addTimeout: jest.fn(),
+    doesExist: jest.fn(),
+    deleteInterval: jest.fn(),
+    deleteTimeout: jest.fn(),
+  };
+  const audit = { saved: jest.fn(), tickFailed: jest.fn() };
+
+  const workerWith = (
+    workerEnabled = true,
+    workerIntervalMs = INTERVAL_MS,
+    log = audit as unknown as ResultStorageAudit,
+  ) =>
+    new ResultStorageWorker(
+      rows as unknown as ResultSaveRepository,
+      staging as unknown as ResultStaging,
+      storage as unknown as ResultStorage,
+      { fileRetentionDays: 90, workerEnabled, workerIntervalMs } as ResultStorageSettings,
+      scheduler as unknown as SchedulerRegistry,
+      log,
+    );
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now: NOW });
+    events = [];
+    outcomes = [];
+    pending = [];
+    commitError = null;
+    // Like the real one: the oldest pending row; a row left `pending` comes again.
+    rows.processNextPending.mockImplementation(
+      async (work: (next: PendingRow) => Promise<SaveOutcome>) => {
+        const next = pending[0];
+        if (!next) return false;
+        const outcome = await work(next);
+        if (commitError) throw commitError;
+        outcomes.push(outcome);
+        events.push(`commit ${next.key}`);
+        if (outcome.status !== 'retry') pending.shift();
+        return true;
+      },
+    );
+    staging.open.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
+    staging.remove.mockImplementation((key: string) => {
+      events.push(`remove ${key}`);
+      return Promise.resolve();
+    });
+    storage.save.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('writes the object: available for 90 days, the copy goes after the commit', async () => {
+    pending = [row(1)];
+
+    await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 1 });
+
+    expect(storage.save).toHaveBeenCalledWith('key-1', expect.any(Readable));
+    expect(outcomes).toEqual([{ status: 'available', until: UNTIL }]);
+    expect(events).toEqual(['commit key-1', 'remove key-1']);
+    expect(audit.saved).toHaveBeenCalledWith(
+      expect.objectContaining({ transformationId: 'id-1', result: 'available', size: 20 }),
+    );
+  });
+
+  it('storage unavailable, a young row: retry, the copy stays, the batch stops', async () => {
+    pending = [row(1, 15), row(2)];
+    storage.save.mockRejectedValue(new ResultStorageUnavailableError('ENOSPC'));
+
+    await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 0 });
+
+    expect(outcomes).toEqual([{ status: 'retry' }]);
+    expect(staging.remove).not.toHaveBeenCalled();
+    expect(audit.saved).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'retry', errorCode: 'ENOSPC' }),
+    );
+  });
+
+  it('storage unavailable for more than 15 minutes: storage_timeout, the copy goes', async () => {
+    pending = [row(1, 16)];
+    storage.save.mockRejectedValue(new ResultStorageUnavailableError('ENOSPC'));
+
+    await workerWith().runOnce(NOW);
+
+    expect(outcomes).toEqual([{ status: 'error', code: 'storage_timeout' }]);
+    expect(events).toEqual(['commit key-1', 'remove key-1']);
+  });
+
+  it('no copy: staging_missing, the storage is not called', async () => {
+    pending = [row(1)];
+    staging.open.mockResolvedValue(null);
+
+    await workerWith().runOnce(NOW);
+
+    expect(outcomes).toEqual([{ status: 'error', code: 'staging_missing' }]);
+    expect(storage.save).not.toHaveBeenCalled();
+  });
+
+  it('an unexpected failure: storage_failed, the next row is still processed', async () => {
+    pending = [row(1), row(2)];
+    storage.save.mockRejectedValueOnce(new TypeError('private'));
+
+    await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 1 });
+
+    expect(outcomes).toEqual([
+      { status: 'error', code: 'storage_failed' },
+      { status: 'available', until: UNTIL },
+    ]);
+  });
+
+  it.each([
+    ['its code', Object.assign(new Error('private /srv/key-1'), { code: 'EBADF' }), 'EBADF'],
+    ['its class name', new TypeError('private /srv/key-1'), 'TypeError'],
+  ])('the log of storage_failed names the cause by %s only', async (_case, failure, cause) => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    pending = [row(1)];
+    storage.save.mockRejectedValue(failure);
+
+    await workerWith(true, INTERVAL_MS, new ResultStorageAudit()).runOnce(NOW);
+
+    expect(error.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          event: 'transformation_file_save_failed',
+          errorCode: 'storage_failed',
+          causeCode: cause,
+        }),
+      ],
+    ]);
+    expect(JSON.stringify(error.mock.calls)).not.toMatch(/private|srv|key-1/);
+    error.mockRestore();
+  });
+
+  it('the outcome is not committed: the copy stays for the repeat', async () => {
+    pending = [row(1)];
+    commitError = new Error('db down');
+
+    await expect(workerWith().runOnce(NOW)).rejects.toThrow('db down');
+
+    expect(staging.remove).not.toHaveBeenCalled();
+    expect(audit.saved).not.toHaveBeenCalled();
+  });
+
+  it(`takes at most ${SAVE_BATCH} rows in one run`, async () => {
+    pending = Array.from({ length: SAVE_BATCH + 5 }, (_, n) => row(n));
+
+    await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: SAVE_BATCH });
+
+    expect(pending).toHaveLength(5);
+  });
+
+  it('runs 10 seconds after bootstrap and then on the interval', async () => {
+    workerWith(true, 6 * FIRST_RUN_MS).onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(FIRST_RUN_MS - 1);
+    expect(rows.processNextPending).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(rows.processNextPending).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(5 * FIRST_RUN_MS);
+    expect(rows.processNextPending).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failing tick is reported by its code and the next one tries again', async () => {
+    rows.processNextPending.mockRejectedValue(
+      Object.assign(new Error('private'), { code: 'ECONNREFUSED' }),
+    );
+    workerWith().onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+
+    expect(audit.tickFailed.mock.calls).toEqual([['ECONNREFUSED'], ['ECONNREFUSED']]);
+  });
+
+  it('skips a tick while the previous one is still running', async () => {
+    let finish: (found: boolean) => void = () => undefined;
+    rows.processNextPending.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    workerWith().onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
+    expect(rows.processNextPending).toHaveBeenCalledTimes(1);
+
+    finish(false);
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(rows.processNextPending).toHaveBeenCalledTimes(2);
+  });
+
+  it('shutdown removes the timers and waits for the running tick', async () => {
+    let finish: (found: boolean) => void = () => undefined;
+    rows.processNextPending.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    scheduler.doesExist.mockReturnValue(true);
+    const worker = workerWith();
+    worker.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
+
+    let stopped = false;
+    const shutdown = Promise.resolve(worker.onApplicationShutdown()).then(() => (stopped = true));
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(scheduler.deleteInterval).toHaveBeenCalledWith(STORAGE_WORKER_INTERVAL_NAME);
+    expect(scheduler.deleteTimeout).toHaveBeenCalledWith(STORAGE_WORKER_FIRST_RUN_NAME);
+    expect(stopped).toBe(false);
+    finish(false);
+    await shutdown;
+    expect(stopped).toBe(true);
+  });
+
+  it('starts no timer when disabled', async () => {
+    pending = [row(1)];
+    workerWith(false).onApplicationBootstrap();
+
+    await jest.advanceTimersByTimeAsync(FIRST_RUN_MS);
+
+    expect(scheduler.addInterval).not.toHaveBeenCalled();
+    expect(scheduler.addTimeout).not.toHaveBeenCalled();
+    expect(rows.processNextPending).not.toHaveBeenCalled();
+  });
+});
