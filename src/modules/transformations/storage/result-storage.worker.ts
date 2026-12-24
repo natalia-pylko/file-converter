@@ -31,6 +31,12 @@ const codeOf = (error: unknown): string =>
       ? error.name
       : 'unknown';
 
+interface SaveAttempt {
+  outcome: SaveOutcome;
+  errorCode?: string;
+  causeCode?: string;
+}
+
 /** Writes staged results and drops expired files; safe with several instances (SKIP LOCKED). */
 @Injectable()
 export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -143,23 +149,17 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
     if (keys.length > 0) {
       const needed = await this.rows.findPendingKeys(keys);
       const abandoned = keys.filter((key) => !needed.has(key));
-      for (const key of abandoned) await this.staging.remove(key);
-      if (abandoned.length > 0) this.audit.abandonedRemoved(abandoned.length);
+      let removed = 0;
+      for (const key of abandoned) if (await this.staging.remove(key)) removed += 1;
+      if (removed > 0) this.audit.abandonedRemoved(removed);
     }
     this.sweptAt = now.getTime();
   }
 
-  private async save(
-    row: PendingRow,
-    now: Date,
-  ): Promise<{ outcome: SaveOutcome; errorCode?: string; causeCode?: string }> {
-    const failed = (code: string) => ({
-      outcome: { status: 'error' as const, code },
-      errorCode: code,
-    });
+  private async save(row: PendingRow, now: Date): Promise<SaveAttempt> {
     try {
       const content = await this.staging.open(row.key);
-      if (!content) return failed('staging_missing');
+      if (!content) return this.giveUp(row.key, 'staging_missing');
       try {
         await this.storage.save(row.key, content);
       } finally {
@@ -169,12 +169,24 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       return { outcome: { status: 'available', until } };
     } catch (error) {
       if (!(error instanceof ResultStorageUnavailableError)) {
-        return { ...failed('storage_failed'), causeCode: codeOf(error) };
+        return { ...(await this.giveUp(row.key, 'storage_failed')), causeCode: codeOf(error) };
       }
       if (now.getTime() - row.completedAt.getTime() > PENDING_TIMEOUT_MS) {
-        return failed('storage_timeout');
+        return this.giveUp(row.key, 'storage_timeout');
       }
       return { outcome: { status: 'retry' }, errorCode: error.errorCode };
+    }
+  }
+
+  /** An earlier run may have written the object and lost its commit: without the key it is lost. */
+  private async giveUp(key: string, code: string): Promise<SaveAttempt> {
+    try {
+      await this.storage.delete(key);
+      return { outcome: { status: 'error', code }, errorCode: code };
+    } catch (error) {
+      const errorCode =
+        error instanceof ResultStorageUnavailableError ? error.errorCode : codeOf(error);
+      return { outcome: { status: 'retry' }, errorCode };
     }
   }
 

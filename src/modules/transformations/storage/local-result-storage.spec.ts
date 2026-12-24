@@ -9,6 +9,7 @@ import { Logger } from '@nestjs/common';
 
 import { LocalResultStorage } from './local-result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { STORAGE_MARKER } from './result-storage.constants';
 import type { ResultStorageSettings } from './result-storage.settings';
 
 const content = (text: string): Readable => Readable.from([Buffer.from(text)]);
@@ -27,7 +28,7 @@ describe('LocalResultStorage', () => {
     });
     root = await mkdtemp(join(tmpdir(), 'results-'));
     objects = join(root, 'objects');
-    storage = new LocalResultStorage({ dir: root } as ResultStorageSettings);
+    storage = new LocalResultStorage({ dir: root, createMarker: true } as ResultStorageSettings);
     await storage.onModuleInit();
     key = randomUUID();
   });
@@ -81,7 +82,7 @@ describe('LocalResultStorage', () => {
     await expect(storage.read(bad)).rejects.toMatchObject({ errorCode: 'invalid_key' });
     await expect(storage.delete(bad)).rejects.toMatchObject({ errorCode: 'invalid_key' });
 
-    await expect(readdir(root)).resolves.toEqual(['objects']);
+    await expect(readdir(root)).resolves.toEqual([STORAGE_MARKER, 'objects']);
     await expect(readdir(objects)).resolves.toEqual([]);
   });
 
@@ -108,6 +109,49 @@ describe('LocalResultStorage', () => {
     expect(logs).toHaveLength(3);
     expect(JSON.stringify(logs)).not.toContain(key);
     expect(JSON.stringify(logs)).not.toContain('results-');
+  });
+
+  it('without the marker nothing is "already gone": every operation is unavailable', async () => {
+    await storage.save(key, content('x'));
+    await rm(join(root, STORAGE_MARKER));
+    const absent = randomUUID();
+    const source = content('y');
+
+    await expect(storage.save(absent, source)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    await expect(storage.read(absent)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    await expect(storage.delete(absent)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+
+    expect(source.destroyed).toBe(true);
+    await expect(readdir(objects)).resolves.toEqual([key]);
+  });
+
+  it('production start on an unmounted volume: logged, nothing is created', async () => {
+    const mountPoint = join(root, 'mount');
+    await mkdir(mountPoint);
+    const production = new LocalResultStorage({
+      dir: mountPoint,
+      createMarker: false,
+    } as ResultStorageSettings);
+
+    await expect(production.onModuleInit()).resolves.toBeUndefined();
+
+    await expect(readdir(mountPoint)).resolves.toEqual([]);
+    expect(logs).toEqual([
+      expect.objectContaining({ operation: 'init', errorCode: 'not_mounted' }),
+    ]);
+  });
+
+  it('production start with the marker creates the objects folder', async () => {
+    const volume = join(root, 'volume');
+    await mkdir(volume);
+    await writeFile(join(volume, STORAGE_MARKER), '');
+
+    await new LocalResultStorage({
+      dir: volume,
+      createMarker: false,
+    } as ResultStorageSettings).onModuleInit();
+
+    await expect(readdir(volume)).resolves.toEqual([STORAGE_MARKER, 'objects']);
   });
 
   it('a start removes the writes a dead process left, and nothing else', async () => {

@@ -6,12 +6,10 @@ import type { Readable } from 'node:stream';
 import { Injectable, Logger } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
+import { fsCode } from './fs-error-code';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageSettings } from './result-storage.settings';
-
-// Not `errorCodeOf`: it needs `instanceof Error`, which fs errors fail under Jest.
-const fsCode = (error: unknown): string =>
-  typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'unknown';
+import { requireStorageMarker } from './storage-marker';
 
 // Windows: a file stays busy for a moment after its stream was closed.
 const REMOVE = { force: true, maxRetries: 5, retryDelay: 100 };
@@ -22,11 +20,12 @@ export class ResultStaging {
   private readonly logger = new Logger('Transformations');
   private readonly dir: string;
 
-  constructor(settings: ResultStorageSettings) {
+  constructor(private readonly settings: ResultStorageSettings) {
     this.dir = join(settings.dir, 'staging');
   }
 
   async put(key: string, fromPath: string): Promise<void> {
+    await requireStorageMarker(this.settings.dir);
     try {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       // A copy, not `link`: the conversion's temporary folder may be on another disk.
@@ -42,9 +41,10 @@ export class ResultStaging {
       const handle = await open(join(this.dir, key), 'r');
       return handle.createReadStream();
     } catch (error) {
-      // A missing folder (a volume not mounted yet) is an outage, not a lost copy.
-      if (fsCode(error) === 'ENOENT' && (await stat(this.dir).catch(() => null))?.isDirectory()) {
-        return null;
+      // A missing marker or folder is an outage, not a lost copy.
+      if (fsCode(error) === 'ENOENT') {
+        await requireStorageMarker(this.settings.dir);
+        if ((await stat(this.dir).catch(() => null))?.isDirectory()) return null;
       }
       throw new ResultStorageUnavailableError(fsCode(error));
     }
@@ -66,15 +66,18 @@ export class ResultStaging {
     }
   }
 
-  async remove(key: string): Promise<void> {
+  /** False: the copy may still be there. */
+  async remove(key: string): Promise<boolean> {
     try {
       await rm(join(this.dir, key), REMOVE);
+      return true;
     } catch (error) {
       this.logger.warn({
         message: 'Staged result was not removed',
         event: 'transformation_staging_cleanup_failed',
         errorCode: fsCode(error),
       });
+      return false;
     }
   }
 }

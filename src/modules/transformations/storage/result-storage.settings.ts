@@ -10,6 +10,8 @@ import { ConfigService } from '@/core/config/config.service';
 export class ResultStorageSettings {
   readonly driver: Config['TRANSFORM_STORAGE_DRIVER'];
   readonly dir: string;
+  /** False in production: there a missing marker means a volume that is not mounted. */
+  readonly createMarker: boolean;
   readonly fileRetentionDays: number;
   readonly workerEnabled: boolean;
   readonly workerIntervalMs: number;
@@ -17,6 +19,7 @@ export class ResultStorageSettings {
   constructor(config: ConfigService) {
     this.driver = config.get('TRANSFORM_STORAGE_DRIVER');
     this.dir = resolve(config.get('TRANSFORM_STORAGE_DIR'));
+    this.createMarker = config.get('NODE_ENV') !== 'production';
     this.fileRetentionDays = config.get('TRANSFORM_FILE_RETENTION_DAYS');
     this.workerEnabled = config.get('TRANSFORM_STORAGE_WORKER_ENABLED');
     this.workerIntervalMs = config.get('TRANSFORM_STORAGE_WORKER_INTERVAL_MS');

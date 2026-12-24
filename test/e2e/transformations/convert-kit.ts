@@ -56,6 +56,7 @@ export async function startConvertApp(overrides: ProviderOverride[] = []): Promi
   const storage = {
     driver: 'local' as const,
     dir: join(root, 'storage'),
+    createMarker: true,
     fileRetentionDays: 90,
     workerEnabled: false,
     workerIntervalMs: 5000,

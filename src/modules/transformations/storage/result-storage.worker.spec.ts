@@ -99,7 +99,7 @@ describe('ResultStorageWorker', () => {
     staging.open.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
     staging.remove.mockImplementation((key: string) => {
       events.push(`remove ${key}`);
-      return Promise.resolve();
+      return Promise.resolve(true);
     });
     staging.listOlderThan.mockResolvedValue([]);
     storage.save.mockResolvedValue(undefined);
@@ -188,6 +188,45 @@ describe('ResultStorageWorker', () => {
 
     expect(outcomes).toEqual([{ status: 'error', code: 'staging_missing' }]);
     expect(storage.save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'storage_timeout',
+      16,
+      () => storage.save.mockRejectedValue(new ResultStorageUnavailableError('EIO')),
+    ],
+    ['staging_missing', 1, () => staging.open.mockResolvedValue(null)],
+    ['storage_failed', 1, () => storage.save.mockRejectedValue(new TypeError('private'))],
+  ])('%s: the object goes before the key', async (code, ageMinutes, breakIt) => {
+    pending = [row(1, ageMinutes)];
+    breakIt();
+    storage.delete.mockImplementation((key: string) => {
+      events.push(`delete ${key}`);
+      return Promise.resolve('deleted');
+    });
+
+    await workerWith().runOnce(NOW);
+
+    expect(outcomes).toEqual([{ status: 'error', code }]);
+    expect(events).toEqual(['delete key-1', 'commit key-1', 'remove key-1']);
+  });
+
+  it.each([
+    ['EACCES', new ResultStorageUnavailableError('EACCES')],
+    ['TypeError', new TypeError('private')],
+  ])('the object cannot be deleted (%s): the row keeps its key and copy', async (code, failure) => {
+    pending = [row(1, 16)];
+    storage.save.mockRejectedValue(new ResultStorageUnavailableError('EIO'));
+    storage.delete.mockRejectedValue(failure);
+
+    await workerWith().runOnce(NOW);
+
+    expect(outcomes).toEqual([{ status: 'retry' }]);
+    expect(staging.remove).not.toHaveBeenCalled();
+    expect(audit.saved).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'retry', errorCode: code }),
+    );
   });
 
   it('an unexpected failure: storage_failed, the next row is still processed', async () => {
@@ -316,6 +355,17 @@ describe('ResultStorageWorker', () => {
 
     await worker.runOnce(new Date(NOW.getTime() + 60 * 60_000));
     expect(staging.listOlderThan).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts only the abandoned copies that were removed', async () => {
+    staging.listOlderThan.mockResolvedValue(['stuck', 'orphan']);
+    rows.findPendingKeys.mockResolvedValue(new Set());
+    staging.remove.mockResolvedValueOnce(false);
+
+    await workerWith().runOnce(NOW);
+
+    expect(staging.remove.mock.calls).toEqual([['stuck'], ['orphan']]);
+    expect(audit.abandonedRemoved.mock.calls).toEqual([[1]]);
   });
 
   it(`deletes at most ${EXPIRE_BATCH} expired files in one run`, async () => {

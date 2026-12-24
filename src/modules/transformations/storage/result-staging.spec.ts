@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 
+import { Logger } from '@nestjs/common';
+
 import { ResultStaging } from './result-staging';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { STORAGE_MARKER } from './result-storage.constants';
 import type { ResultStorageSettings } from './result-storage.settings';
+import { createStorageMarker } from './storage-marker';
 
 describe('ResultStaging', () => {
   let root: string;
@@ -19,6 +23,7 @@ describe('ResultStaging', () => {
     source = join(root, 'output');
     await writeFile(source, 'converted');
     staging = new ResultStaging({ dir: join(root, 'storage') } as ResultStorageSettings);
+    await createStorageMarker(join(root, 'storage'));
     key = randomUUID();
   });
 
@@ -60,10 +65,33 @@ describe('ResultStaging', () => {
   it('remove deletes the copy and does not throw on a repeat', async () => {
     await staging.put(key, source);
 
-    await staging.remove(key);
+    await expect(staging.remove(key)).resolves.toBe(true);
 
     await expect(readdir(join(root, 'storage', 'staging'))).resolves.toEqual([]);
-    await expect(staging.remove(key)).resolves.toBeUndefined();
+    await expect(staging.remove(key)).resolves.toBe(true);
+  });
+
+  it('remove reports a copy it could not delete, the log has no key', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    // `rm` without `recursive` refuses a folder.
+    await mkdir(join(root, 'storage', 'staging', key), { recursive: true });
+
+    await expect(staging.remove(key)).resolves.toBe(false);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(key);
+    warn.mockRestore();
+  });
+
+  it('without the marker put creates nothing and open is an outage', async () => {
+    await staging.put(randomUUID(), source);
+    await rm(join(root, 'storage', STORAGE_MARKER));
+    const before = await readdir(join(root, 'storage', 'staging'));
+
+    await expect(staging.put(key, source)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    await expect(staging.open(key)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+
+    await expect(readdir(join(root, 'storage', 'staging'))).resolves.toEqual(before);
   });
 
   it('a missing folder is an outage, not a missing copy', async () => {

@@ -9,6 +9,9 @@ export const ABANDONED_COPY_AFTER_MS = 3_600_000;
 export const ABANDONED_SWEEP_INTERVAL_MS = 3_600_000;
 export const EXPIRE_BATCH = 100;
 
+/** A file in the root of the storage folder: without it the volume is not mounted. */
+export const STORAGE_MARKER = '.result-storage';
+
 export const STORAGE_WORKER_INTERVAL_NAME = 'transformation-result-storage';
 export const STORAGE_WORKER_FIRST_RUN_NAME = 'transformation-result-storage-first';
 export const STORAGE_WORKER_FIRST_RUN_DELAY_MS = 10_000;
