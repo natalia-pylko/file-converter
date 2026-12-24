@@ -1,6 +1,6 @@
 import { Injectable, PipeTransform } from '@nestjs/common';
 
-import { StrictBodyPipe } from '../common/strict-body.pipe';
+import { StrictBodyPipe } from '@/core/validation/strict-body.pipe';
 import { UserListQueryDto } from './dto/user-list-query.dto';
 import { normalizeSearch } from './normalize-search';
 import {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { FixedWindowLimiter } from '../fixed-window.limiter';
-import type { FixedWindowHit } from '../fixed-window.types';
+import { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
+import type { FixedWindowHit } from '@/core/throttler/fixed-window.types';
 
 /** At most 5 letters per user per hour in one flow, start and resend together. */
 export const LETTER_LIMIT = 5;

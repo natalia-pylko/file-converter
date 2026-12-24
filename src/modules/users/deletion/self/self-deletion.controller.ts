@@ -16,8 +16,8 @@ import {
   RESEND_CHALLENGE_FIELDS,
   ResendChallengeDto,
 } from '../../common/challenge/dto/resend-challenge.dto';
-import { UserIdParamDto } from '../../common/dto/user-id-param.dto';
-import { StrictBodyPipe } from '../../common/strict-body.pipe';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
+import { StrictBodyPipe } from '@/core/validation/strict-body.pipe';
 import { DeletionKeyPipe } from '../deletion-key.pipe';
 import type { AcceptedDeletion } from '../deletion.types';
 import { DeletionAcceptedDto } from '../dto/deletion-accepted.dto';

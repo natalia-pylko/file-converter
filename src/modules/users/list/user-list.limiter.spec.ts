@@ -1,6 +1,6 @@
 import { RedisUnavailableException } from '@/core/redis/redis-unavailable.exception';
 
-import type { FixedWindowLimiter } from '../common/fixed-window.limiter';
+import type { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
 import { UserListRateLimitedException } from './user-list.exceptions';
 import { UserListLimiter } from './user-list.limiter';
 import type { UserListSettings } from './user-list.settings';

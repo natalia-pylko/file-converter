@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { LetterLimiter } from './common/challenge/letter-limiter';
-import { FixedWindowLimiter } from './common/fixed-window.limiter';
+import { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
 import { LocalPhotoStorage } from './common/local-photo-storage';
 import { PhotoStorage } from './common/photo-storage';
 import { UsersSettings } from './common/users-settings';

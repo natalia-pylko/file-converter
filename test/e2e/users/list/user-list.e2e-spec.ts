@@ -3,7 +3,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { QueryFailedError } from 'typeorm';
 
 import { RedisUnavailableException } from '@/core/redis/redis-unavailable.exception';
-import { FixedWindowLimiter } from '@/modules/users/common/fixed-window.limiter';
+import { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
 import { UserListCursorCodec } from '@/modules/users/list/cursor/user-list-cursor.codec';
 import { UserListLimiter } from '@/modules/users/list/user-list.limiter';

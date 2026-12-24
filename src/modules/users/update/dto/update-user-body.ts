@@ -1,4 +1,4 @@
-import { StrictBodyPipe } from '../../common/strict-body.pipe';
+import { StrictBodyPipe } from '@/core/validation/strict-body.pipe';
 import { UpdateUserDto } from './update-user.dto';
 
 /** Explicit list, not DTO metadata: `id`, `password`, `photoUrl`, roles are always a 400. */

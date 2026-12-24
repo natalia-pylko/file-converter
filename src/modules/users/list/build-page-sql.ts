@@ -1,3 +1,5 @@
+import { utcText } from '@/core/database/utc-text';
+
 import type {
   UserListOrder,
   UserListPosition,
@@ -5,10 +7,6 @@ import type {
   UserListSearchField,
   UserListSort,
 } from './user-list.types';
-
-/** RFC 3339 UTC with the microseconds a JS Date would drop. */
-export const utcText = (expression: string): string =>
-  `to_char(${expression} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 /** The only SQL that depends on the query: chosen from these maps, never taken from the client. */
 const SORT_COLUMNS: Record<UserListSort, string> = {
