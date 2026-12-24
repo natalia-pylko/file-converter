@@ -265,6 +265,8 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_SVG_MAX_BYTES: maxInputBytes(),
   TRANSFORM_IMAGE_PROCESSES: Joi.number().integer().min(1).max(32).optional().default(2),
   TRANSFORM_IMAGE_QUEUE: Joi.number().integer().min(0).optional().default(8),
+  // Conversions of one user at once, text and images together (11c).
+  TRANSFORM_USER_CONCURRENCY: Joi.number().integer().min(1).max(32).optional().default(2),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),

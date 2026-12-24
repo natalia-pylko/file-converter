@@ -20,6 +20,7 @@ import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 
 import {
   ConversionBusyException,
+  ConversionLimitException,
   ConversionTimeoutException,
   HistoryUnavailableException,
   TempAreaUnavailableException,
@@ -101,7 +102,11 @@ export const ApiConversion = ({
         },
       },
     }),
-    ApiTooManyRequests(GLOBAL_THROTTLER),
+    ApiTooManyRequests(GLOBAL_THROTTLER, {
+      description:
+        'Rate limit exceeded, or this user already runs the maximum number of conversions',
+      examples: { limit: example('Conversions in progress', new ConversionLimitException()) },
+    }),
     ApiServiceUnavailableResponse({
       type: ErrorResponseDto,
       description: 'Too many conversions, or the disk, the history or the limit store is down',

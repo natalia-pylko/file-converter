@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   GatewayTimeoutException,
+  HttpException,
+  HttpStatus,
   PayloadTooLargeException,
   ServiceUnavailableException,
   UnsupportedMediaTypeException,
@@ -192,6 +194,21 @@ export class ConversionBusyException extends ServiceUnavailableException {
         'Too many conversions right now, try again later',
         'conversion_busy',
       ),
+    );
+  }
+}
+
+/** 429: this user already runs the maximum number of conversions. */
+export class ConversionLimitException extends HttpException {
+  constructor() {
+    super(
+      codedErrorBody(
+        429,
+        'Too Many Requests',
+        'Too many conversions in progress, wait for one to finish',
+        'conversion_limit',
+      ),
+      HttpStatus.TOO_MANY_REQUESTS,
     );
   }
 }

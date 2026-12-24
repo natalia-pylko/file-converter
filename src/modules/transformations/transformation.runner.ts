@@ -18,6 +18,7 @@ import type { TransformationType } from './transformation-type.enum';
 import { TransformationsAudit } from './transformations.audit';
 import {
   ConversionBusyException,
+  ConversionLimitException,
   HistoryUnavailableException,
   TempAreaUnavailableException,
   UnsupportedFormatException,
@@ -30,6 +31,7 @@ import type {
   NewTransformation,
   ReceivedInput,
 } from './transformations.types';
+import { UserConversionLimiter } from './user-conversion.limiter';
 
 /** A converted file, already open: it cannot disappear between the history row and the answer. */
 type OpenedOutcome =
@@ -45,23 +47,30 @@ export class TransformationRunner {
     private readonly history: TransformationsRepository,
     private readonly settings: TransformationsSettings,
     private readonly audit: TransformationsAudit,
+    private readonly limiter: UserConversionLimiter,
   ) {}
 
-  /** The temporary files are gone after any failure and, on success, when the result stream closes. */
+  /** The temporary files and the user's slot are held until the result stream closes; any failure frees both. */
   async run(
     userId: string,
     type: TransformationType,
     receive: (inputPath: string) => Promise<ReceivedInput>,
   ): Promise<FinishedTransformation> {
     const attempt: AttemptFields = { transformationId: randomUUID(), userId, type };
+    const release = this.limiter.tryAcquire(userId);
     let files: TempPair | undefined;
     try {
+      if (!release) throw new ConversionLimitException();
       const pair = await this.temp.create();
       files = pair;
       const finished = await this.process(attempt, pair, await receive(pair.inputPath));
-      finished.stream.once('close', () => void pair.dispose());
+      finished.stream.once('close', () => {
+        release();
+        void pair.dispose();
+      });
       return finished;
     } catch (error) {
+      release?.();
       await files?.dispose();
       throw this.report(error, attempt);
     }

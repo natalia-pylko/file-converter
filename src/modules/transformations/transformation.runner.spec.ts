@@ -1,7 +1,9 @@
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 
 import { HttpException, Logger } from '@nestjs/common';
@@ -17,6 +19,7 @@ import { TransformationsAudit } from './transformations.audit';
 import type { TransformationsRepository } from './transformations.repository';
 import type { TransformationsSettings } from './transformations.settings';
 import type { NewTransformation, ReceivedInput } from './transformations.types';
+import { UserConversionLimiter } from './user-conversion.limiter';
 
 // The real functions; `open` also remembers the handles it gave out.
 jest.mock('node:fs/promises', () => {
@@ -32,6 +35,7 @@ describe('TransformationRunner', () => {
   let record: jest.Mock<Promise<boolean>, [NewTransformation]>;
   let convert: jest.Mock<ReturnType<Converter['convert']>, [ConversionTask]>;
   let runner: TransformationRunner;
+  let settings: { -readonly [K in keyof TransformationsSettings]: TransformationsSettings[K] };
   let log: jest.SpyInstance;
   const input: ReceivedInput = { source: 'a', target: 'b', inputSize: 5 };
 
@@ -39,7 +43,18 @@ describe('TransformationRunner', () => {
     await writeFile(inputPath, 'input');
     return input;
   };
-  const run = (receiver = receive) => runner.run('user-1', TransformationType.File, receiver);
+  const run = (receiver = receive, userId = 'user-1') =>
+    runner.run(userId, TransformationType.File, receiver);
+  /** A conversion that holds its slot inside `receive` until `finish` is called. */
+  const hold = () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    const running = run(async (path) => {
+      await gate;
+      return receive(path);
+    });
+    return { running, finish };
+  };
   const codeOf = async (running: Promise<unknown>): Promise<unknown> => {
     const error: unknown = await running.catch((caught: unknown) => caught);
     if (!(error instanceof HttpException)) throw new Error(`not an HTTP error: ${String(error)}`);
@@ -72,13 +87,18 @@ describe('TransformationRunner', () => {
       target: 'b',
       convert: (task) => convert(task),
     });
-    const settings = { tempDir, timeoutMs: 30_000 } as TransformationsSettings;
+    settings = {
+      tempDir,
+      timeoutMs: 30_000,
+      maxConcurrentPerUser: 2,
+    } as TransformationsSettings;
     runner = new TransformationRunner(
       registry,
       new TempFiles(settings),
       { record } as unknown as TransformationsRepository,
       settings,
       new TransformationsAudit(),
+      new UserConversionLimiter(settings),
     );
   });
 
@@ -261,6 +281,116 @@ describe('TransformationRunner', () => {
     convert.mockResolvedValue({ ok: true, contentType: 'text/b', extension: 'b', size: 6 });
 
     expect(await codeOf(run())).toBe('temp_area_unavailable');
+  });
+
+  describe('the per-user limit', () => {
+    const LIMIT = { status: 429, response: { code: 'conversion_limit' } };
+    const readToEnd = async ({ stream }: { stream: Readable }) => {
+      const closed = once(stream, 'close');
+      await buffer(stream);
+      await closed;
+    };
+
+    it('a third conversion of the user → 429 conversion_limit, nothing received or recorded', async () => {
+      const first = hold();
+      const second = hold();
+      const third = jest.fn(receive);
+
+      await expect(run(third)).rejects.toMatchObject(LIMIT);
+      expect(third).not.toHaveBeenCalled();
+      expect(rows).toEqual([]);
+
+      first.finish();
+      second.finish();
+      for (const finished of await Promise.all([first.running, second.running])) {
+        await readToEnd(finished);
+      }
+      expect(rows).toHaveLength(2);
+      await until(async () => (await leftFiles()).length === 0);
+    });
+
+    it('the slot is held until the result stream closes, then a new conversion passes', async () => {
+      settings.maxConcurrentPerUser = 1;
+      const finished = await run();
+
+      await expect(run()).rejects.toMatchObject(LIMIT);
+      await readToEnd(finished);
+
+      (await run()).stream.destroy();
+    });
+
+    it('a result destroyed without reading (the client went away) frees the slot', async () => {
+      settings.maxConcurrentPerUser = 1;
+      const { stream } = await run();
+      const closed = once(stream, 'close');
+
+      stream.destroy();
+      await closed;
+
+      (await run()).stream.destroy();
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['an unknown pair', () => run(async (path) => ({ ...(await receive(path)), target: 'c' }))],
+      ['a rejected upload', () => run(() => Promise.reject(new HttpException('no', 400)))],
+      [
+        'a failed conversion',
+        () => {
+          convert.mockResolvedValueOnce({ ok: false, code: 'invalid_syntax' });
+          return run();
+        },
+      ],
+      [
+        'a timeout',
+        () => {
+          convert.mockResolvedValueOnce({ ok: false, code: 'timeout' });
+          return run();
+        },
+      ],
+      [
+        'an unavailable temporary area',
+        () => {
+          jest
+            .spyOn(TempFiles.prototype, 'create')
+            .mockRejectedValueOnce(new TempAreaUnavailableError('ENOSPC'));
+          return run();
+        },
+      ],
+      [
+        'a full pool',
+        () => {
+          convert.mockRejectedValueOnce(new ConversionPoolBusyError());
+          return run();
+        },
+      ],
+      [
+        'an unavailable history',
+        () => {
+          record.mockRejectedValueOnce(new Error('db down'));
+          return run();
+        },
+      ],
+    ])('the slot is free after %s', async (_case, failing) => {
+      settings.maxConcurrentPerUser = 1;
+
+      await expect(failing()).rejects.toBeInstanceOf(HttpException);
+
+      const finished = await run();
+      expect((await buffer(finished.stream)).toString()).toBe('result');
+    });
+
+    it('another user is not limited by the first one', async () => {
+      settings.maxConcurrentPerUser = 1;
+      const first = hold();
+
+      await expect(run()).rejects.toMatchObject(LIMIT);
+      const other = await run(receive, 'user-2');
+      expect(other.size).toBe(6);
+      other.stream.destroy();
+
+      first.finish();
+      (await first.running).stream.destroy();
+    });
   });
 });
 

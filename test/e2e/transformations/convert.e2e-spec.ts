@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { ConversionPoolBusyError } from '@/modules/transformations/conversion-pool-busy.error';
+import { ImageConversionProcesses } from '@/modules/transformations/image/process/image-conversion.processes';
 import { TextConversionPool } from '@/modules/transformations/text/pool/text-conversion.pool';
 import { TransformationsRepository } from '@/modules/transformations/transformations.repository';
 
@@ -15,6 +16,8 @@ import {
   ConvertApp,
   convertForm,
   historyRows,
+  imageForm,
+  IMAGES_URL,
   postConvert,
   resetConvertWorld,
   sourceFile,
@@ -181,6 +184,71 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
       }
       expect((await send(parts, { origin, 'x-csrf-protection': '1' })).statusCode).toBe(200);
       expect(await historyRows(app)).toHaveLength(1);
+    });
+  });
+
+  describe('per-user limit', () => {
+    const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
+
+    /** The next run of the pool waits for `open`; `reached` resolves when a request gets there. */
+    const holdNext = (service: object) => {
+      const pool = service as { run(...args: unknown[]): Promise<unknown> };
+      let arrive!: () => void;
+      let open!: () => void;
+      const reached = new Promise<void>((resolve) => (arrive = resolve));
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      const original = pool.run.bind(pool) as typeof pool.run;
+      jest.spyOn(pool, 'run').mockImplementationOnce(async (...args: unknown[]) => {
+        arrive();
+        await gate;
+        return original(...args);
+      });
+      return { reached, open };
+    };
+    // Released when the result stream closes, which may be just after the answer.
+    const slotsFreed = () => until(async () => (await world.tempFiles()).length === 0);
+
+    it('one text and one image conversion running: the next is 429, another user passes', async () => {
+      const other = await signIn(app, 'other@example.com');
+      const text = holdNext(app.get(TextConversionPool));
+      const image = holdNext(app.get(ImageConversionProcesses));
+      // `then` starts the injected request.
+      const running = [
+        convert('csv', 'json', CSV).then((res) => res),
+        postConvert(app, imageForm('svg', 'png', SVG), actor, {}, IMAGES_URL).then((res) => res),
+      ];
+      try {
+        await Promise.all([text.reached, image.reached]);
+
+        const third = await convert('csv', 'json', CSV);
+
+        expect(third.statusCode).toBe(429);
+        expect(third.json()).toMatchObject({ statusCode: 429, code: 'conversion_limit' });
+        expect((await postConvert(app, convertForm('csv', 'json', CSV), other)).statusCode).toBe(
+          200,
+        );
+      } finally {
+        text.open();
+        image.open();
+      }
+      expect((await Promise.all(running)).map((res) => res.statusCode)).toEqual([200, 200]);
+      // The two held ones and the other user's: nothing for the refused one.
+      expect((await historyRows(app)).filter((row) => row.user_id === actor.id)).toHaveLength(2);
+      expect(await historyRows(app)).toHaveLength(3);
+      await slotsFreed();
+
+      expect((await convert('csv', 'json', CSV)).statusCode).toBe(200);
+    });
+
+    it('a failed conversion frees the slot', async () => {
+      await withSettings({ maxConcurrentPerUser: 1 }, async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const res = await convert('json', 'csv', '{"broken');
+
+          expect(res.statusCode).toBe(400);
+          expect(res.json()).toMatchObject({ code: 'invalid_syntax' });
+        }
+      });
     });
   });
 
