@@ -181,6 +181,36 @@ describe('configValidationSchema', () => {
     ).toBeUndefined();
   });
 
+  describe.each(['POSTGRES_SYNCHRONIZE', 'POSTGRES_LOGGING'])('%s=true', (key) => {
+    const production = {
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+      PUBLIC_API_BASE_URL: 'https://api.example.com',
+    };
+
+    it('stops the start in production, where false is fine', () => {
+      expect(errorFor({ ...production, [key]: 'true' })).toContain(`"${key}"`);
+      expect(errorFor({ ...production, [key]: 'false' })).toBeUndefined();
+    });
+
+    it('is allowed in development', () => {
+      expect(errorFor({ ...baseEnv, NODE_ENV: 'development', [key]: 'true' })).toBeUndefined();
+    });
+  });
+
+  it.each(
+    ['GLOBAL', 'REGISTER', 'RESEND', 'CONFIRM', 'LOGIN', 'REFRESH', 'DELETION_STATUS'].flatMap(
+      (name) => [`THROTTLE_${name}_TTL`, `THROTTLE_${name}_LIMIT`],
+    ),
+  )('rejects %s=0', (key) => {
+    expect(errorFor({ ...baseEnv, [key]: '0' })).toContain(`"${key}"`);
+  });
+
+  it.each(['-1', '1.5'])('rejects THROTTLE_LOGIN_LIMIT=%s', (limit) => {
+    expect(errorFor({ ...baseEnv, THROTTLE_LOGIN_LIMIT: limit })).toContain('THROTTLE_LOGIN_LIMIT');
+  });
+
   it('accepts a list of origins', () => {
     expect(
       errorFor({ ...baseEnv, CORS_ORIGINS: 'https://app.example.com, http://localhost:4200' }),
