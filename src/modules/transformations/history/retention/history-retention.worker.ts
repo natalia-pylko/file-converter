@@ -6,6 +6,8 @@ import { HistorySettings } from '../history.settings';
 import {
   MAX_BATCHES_PER_TICK,
   RETENTION_BATCH,
+  RETENTION_FIRST_RUN_DELAY_MS,
+  RETENTION_FIRST_RUN_NAME,
   RETENTION_INTERVAL_NAME,
 } from './history-retention.constants';
 import { HistoryRetentionRepository } from './history-retention.repository';
@@ -39,11 +41,18 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
       RETENTION_INTERVAL_NAME,
       setInterval(() => void this.tick(), this.settings.retentionIntervalMs),
     );
+    this.scheduler.addTimeout(
+      RETENTION_FIRST_RUN_NAME,
+      setTimeout(() => void this.tick(), RETENTION_FIRST_RUN_DELAY_MS),
+    );
   }
 
   onApplicationShutdown(): void {
     if (this.scheduler.doesExist('interval', RETENTION_INTERVAL_NAME)) {
       this.scheduler.deleteInterval(RETENTION_INTERVAL_NAME);
+    }
+    if (this.scheduler.doesExist('timeout', RETENTION_FIRST_RUN_NAME)) {
+      this.scheduler.deleteTimeout(RETENTION_FIRST_RUN_NAME);
     }
   }
 

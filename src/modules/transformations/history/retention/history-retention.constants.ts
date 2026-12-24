@@ -4,3 +4,6 @@ export const RETENTION_BATCH = 500;
 export const MAX_BATCHES_PER_TICK = 20;
 
 export const RETENTION_INTERVAL_NAME = 'transformation-history-retention';
+export const RETENTION_FIRST_RUN_NAME = 'transformation-history-retention-first';
+/** An instance restarted more often than the interval would otherwise never clean up. */
+export const RETENTION_FIRST_RUN_DELAY_MS = 10_000;
