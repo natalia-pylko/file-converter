@@ -161,9 +161,15 @@ export class UsersService {
     );
   }
 
-  /** Pending → active. Runs inside the caller's transaction. */
-  async activate(id: string): Promise<User> {
-    await this.users.update({ id }, { status: UserStatus.Active });
+  /** Pending → active; null for any other status. Runs inside the caller's transaction. */
+  async activatePending(id: string): Promise<User | null> {
+    const { affected } = await this.users.update(
+      { id, status: UserStatus.Pending },
+      { status: UserStatus.Active },
+    );
+    if (affected !== 1) {
+      return null;
+    }
     return this.users.findOneByOrFail({ id });
   }
 }
