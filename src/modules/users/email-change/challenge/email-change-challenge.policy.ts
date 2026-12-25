@@ -1,5 +1,5 @@
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { confirmationExpired } from '@/core/email-challenge/email-challenge.policy';
+import { isConfirmationExpired } from '@/core/email-challenge/email-challenge.policy';
 
 import type { EmailChangeRejection } from '../email-change.types';
 import { EmailChangeConsumedReason } from './email-change-consumed-reason.enum';
@@ -43,7 +43,7 @@ export function rejectionOf(
   if (challenge.method !== method) {
     return { kind: 'invalid', reason: 'method_mismatch' };
   }
-  if (confirmationExpired(challenge.lastSentAt, now)) {
+  if (isConfirmationExpired(challenge.lastSentAt, now)) {
     return { kind: 'invalid', reason: 'expired' };
   }
   return null;

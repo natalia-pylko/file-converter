@@ -143,7 +143,7 @@ export class EmailChangeService {
   async resend(userId: string, challengeId: string): Promise<ChallengeAcceptedDto> {
     const outcome = await this.resendInTransaction(userId, challengeId);
     if (outcome.kind !== 'resent') {
-      throw this.refused(outcome);
+      throw this.reject(outcome);
     }
     const { challenge, secret } = outcome;
     this.audit.resent(fieldsOf(challenge));
@@ -187,7 +187,7 @@ export class EmailChangeService {
   async confirm(userId: string, body: ConfirmChallengeBody): Promise<SafeProfileDto> {
     const outcome = await this.confirmInTransaction(userId, toConfirmInput(body));
     if (outcome.kind !== 'confirmed') {
-      throw this.refused(outcome);
+      throw this.reject(outcome);
     }
     this.audit.confirmed(outcome.fields);
     return projectSafeProfile(outcome.row, this.usersSettings.publicApiBaseUrl);
@@ -280,7 +280,7 @@ export class EmailChangeService {
   }
 
   /** Logs the refusal and picks its answer: 400, 429, 409, or 401 for a user no longer active. */
-  private refused(refusal: EmailChangeRefusal): HttpException {
+  private reject(refusal: EmailChangeRefusal): HttpException {
     this.audit.rejected(refusal.reason, refusal.fields);
     switch (refusal.kind) {
       case 'invalid':

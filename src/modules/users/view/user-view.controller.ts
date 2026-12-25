@@ -28,7 +28,7 @@ export class UserViewController {
     @Param() { userId }: UserIdParamDto,
   ): Promise<SafeProfileDto> {
     const operation = 'UserViewController.getProfile';
-    const kind = await this.access.assert(actorUserId, userId, operation);
+    const kind = await this.access.checkAccess(actorUserId, userId, operation);
     return this.view.getProfile(userId, { actorUserId, operation, kind });
   }
 
@@ -41,7 +41,7 @@ export class UserViewController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile> {
     const operation = 'UserViewController.getPhoto';
-    const kind = await this.access.assert(actorUserId, userId, operation);
+    const kind = await this.access.checkAccess(actorUserId, userId, operation);
     const stream = await this.view.openPhoto(userId, { actorUserId, operation, kind });
     // Set only now: an error answer above must not carry image headers.
     reply.header('X-Content-Type-Options', 'nosniff');

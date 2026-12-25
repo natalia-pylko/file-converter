@@ -15,8 +15,8 @@ describe('TargetAccessCheck', () => {
   const onRateLimited = jest.fn();
   const check = new TargetAccessCheck(permissions as unknown as UserPermissionCheck);
 
-  const assert = (overrides: Partial<TargetAccessRequest> = {}) =>
-    check.assert({
+  const checkAccess = (overrides: Partial<TargetAccessRequest> = {}) =>
+    check.checkAccess({
       actorUserId: 'u1',
       targetUserId: 'u1',
       operation: 'Op.run',
@@ -40,13 +40,13 @@ describe('TargetAccessCheck', () => {
   });
 
   it('own account: only the limit, no extra right', async () => {
-    await expect(assert()).resolves.toBe('own');
+    await expect(checkAccess()).resolves.toBe('own');
 
     expect(calls).toEqual([['limit', 'own']]);
   });
 
   it('own account with requireAny: the right first, then the limit', async () => {
-    await expect(assert({ requireAny: true })).resolves.toBe('own');
+    await expect(checkAccess({ requireAny: true })).resolves.toBe('own');
 
     expect(calls).toEqual([
       ['permission', 'u1', 'Op.run', 'delete_any'],
@@ -55,7 +55,7 @@ describe('TargetAccessCheck', () => {
   });
 
   it('someone else: the right first, then the limit, the target id stays out', async () => {
-    await expect(assert({ targetUserId: 'target-secret-id' })).resolves.toBe('foreign');
+    await expect(checkAccess({ targetUserId: 'target-secret-id' })).resolves.toBe('foreign');
 
     expect(calls).toEqual([
       ['permission', 'u1', 'Op.run', 'delete_any'],
@@ -68,7 +68,7 @@ describe('TargetAccessCheck', () => {
     async (failure) => {
       permissions.require.mockRejectedValue(failure);
 
-      await expect(assert({ targetUserId: 'u2' })).rejects.toBe(failure);
+      await expect(checkAccess({ targetUserId: 'u2' })).rejects.toBe(failure);
       expect(hitLimit).not.toHaveBeenCalled();
     },
   );
@@ -77,7 +77,7 @@ describe('TargetAccessCheck', () => {
     const failure = new RetryAfterException('slow down', 5);
     hitLimit.mockRejectedValue(failure);
 
-    await expect(assert({ targetUserId: 'u2' })).rejects.toBe(failure);
+    await expect(checkAccess({ targetUserId: 'u2' })).rejects.toBe(failure);
     expect(onRateLimited.mock.calls).toEqual([['foreign']]);
   });
 
@@ -85,7 +85,7 @@ describe('TargetAccessCheck', () => {
     const failure = new Error('redis down');
     hitLimit.mockRejectedValue(failure);
 
-    await expect(assert()).rejects.toBe(failure);
+    await expect(checkAccess()).rejects.toBe(failure);
     expect(onRateLimited).not.toHaveBeenCalled();
   });
 });

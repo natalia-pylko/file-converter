@@ -8,7 +8,7 @@ export const RESEND_COOLDOWN_SECONDS = 60;
 export const MAX_ATTEMPTS = 5;
 
 /** The code or link of the last letter no longer works: TTL counts from the last send. */
-export function confirmationExpired(lastSentAt: Date, now: Date): boolean {
+export function isConfirmationExpired(lastSentAt: Date, now: Date): boolean {
   return lastSentAt.getTime() + CONFIRMATION_TTL_SECONDS * 1000 <= now.getTime();
 }
 

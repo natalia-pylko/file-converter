@@ -155,7 +155,7 @@ export class LoginConfirmationService {
       this.confirmInTransaction(userId, input),
     );
     if (outcome.kind !== 'confirmed') {
-      throw this.rejected(outcome);
+      throw this.reject(outcome);
     }
     this.audit.challengeConfirmed(outcome.ref);
     this.audit.loginSucceeded(outcome.ref.userId);
@@ -192,7 +192,7 @@ export class LoginConfirmationService {
       this.resendInTransaction(userId, attemptId),
     );
     if (outcome.kind !== 'resent') {
-      throw this.rejected(outcome);
+      throw this.reject(outcome);
     }
     const { challenge, email, secret } = outcome;
     this.audit.challengeResent(refOf(challenge));
@@ -259,7 +259,7 @@ export class LoginConfirmationService {
   }
 
   /** Logs the refusal and picks its exception; an inactive user gets the login 401 (course 1.4). */
-  private rejected(outcome: Rejected): HttpException {
+  private reject(outcome: Rejected): HttpException {
     this.audit.challengeRejected(outcome.reason, outcome.ref);
     switch (outcome.kind) {
       case 'exhausted':

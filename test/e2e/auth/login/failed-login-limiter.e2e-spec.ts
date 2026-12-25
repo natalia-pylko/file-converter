@@ -24,7 +24,7 @@ describe('FailedLoginLimiter in Redis (integration)', () => {
   const attempt = async (times: number, e = email, i = ip): Promise<string[]> => {
     const ids: string[] = [];
     for (let n = 0; n < times; n++) {
-      const slot = await limiter.tryBegin(e, i);
+      const slot = await limiter.reserveAttempt(e, i);
       expect(slot).toHaveProperty('attemptId');
       ids.push((slot as { attemptId: string }).attemptId);
     }
@@ -71,11 +71,11 @@ describe('FailedLoginLimiter in Redis (integration)', () => {
   it('allows 5 attempts, then blocks until the oldest one leaves the 15-minute window', async () => {
     await attempt(LOGIN_FAILURE_LIMIT);
 
-    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toEqual({
       blockedForSeconds: LOGIN_FAILURE_WINDOW_SECONDS,
     });
     advance(MINUTE);
-    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toEqual({
       blockedForSeconds: LOGIN_FAILURE_WINDOW_SECONDS - 60,
     });
   });
@@ -88,7 +88,7 @@ describe('FailedLoginLimiter in Redis (integration)', () => {
 
     // Only the first attempt left the window: one slot, not five.
     await attempt(1);
-    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toEqual({
       blockedForSeconds: LOGIN_FAILURE_WINDOW_SECONDS - 2,
     });
   });
@@ -96,7 +96,7 @@ describe('FailedLoginLimiter in Redis (integration)', () => {
   it('a blocked attempt is not counted and does not extend the block', async () => {
     await attempt(LOGIN_FAILURE_LIMIT);
     advance((LOGIN_FAILURE_WINDOW_SECONDS - 1) * 1000);
-    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({ blockedForSeconds: 1 });
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toEqual({ blockedForSeconds: 1 });
 
     advance(1000);
     await attempt(LOGIN_FAILURE_LIMIT);
@@ -111,25 +111,25 @@ describe('FailedLoginLimiter in Redis (integration)', () => {
 
   it('a success clears the pair', async () => {
     await attempt(LOGIN_FAILURE_LIMIT - 1);
-    await limiter.succeeded(email, ip);
+    await limiter.clearFailures(email, ip);
 
     await attempt(LOGIN_FAILURE_LIMIT);
   });
 
-  it('release gives back only its own attempt', async () => {
+  it('releaseAttempt gives back only its own attempt', async () => {
     const [first] = await attempt(LOGIN_FAILURE_LIMIT);
-    await limiter.release(email, ip, first);
+    await limiter.releaseAttempt(email, ip, first);
 
     await attempt(1);
-    await expect(limiter.tryBegin(email, ip)).resolves.toHaveProperty('blockedForSeconds');
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toHaveProperty('blockedForSeconds');
     // A second release of the same id frees nothing.
-    await limiter.release(email, ip, first);
-    await expect(limiter.tryBegin(email, ip)).resolves.toHaveProperty('blockedForSeconds');
+    await limiter.releaseAttempt(email, ip, first);
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toHaveProperty('blockedForSeconds');
   });
 
   it('parallel attempts: exactly 5 get a slot (count and add are atomic)', async () => {
     const slots: LoginAttemptSlot[] = await Promise.all(
-      Array.from({ length: 10 }, () => limiter.tryBegin(email, ip)),
+      Array.from({ length: 10 }, () => limiter.reserveAttempt(email, ip)),
     );
 
     expect(slots.filter((slot) => 'attemptId' in slot)).toHaveLength(LOGIN_FAILURE_LIMIT);

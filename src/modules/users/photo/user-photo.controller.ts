@@ -31,7 +31,7 @@ export class UserPhotoController {
   ): Promise<SafeProfileDto> {
     const operation = 'UserPhotoController.replace';
     // Before the body is read: without the right the file is never parsed.
-    const kind = await this.access.assert(actorUserId, userId, [], operation);
+    const kind = await this.access.checkAccess(actorUserId, userId, [], operation);
     return this.photos.replace(userId, () => readPhotoUpload(request), {
       actorUserId,
       operation,
@@ -48,7 +48,7 @@ export class UserPhotoController {
     @Param() { userId }: UserIdParamDto,
   ): Promise<void> {
     const operation = 'UserPhotoController.clear';
-    const kind = await this.access.assert(actorUserId, userId, [], operation);
+    const kind = await this.access.checkAccess(actorUserId, userId, [], operation);
     await this.photos.clear(userId, { actorUserId, operation, kind });
   }
 }

@@ -11,7 +11,8 @@ import { UserPermissionCheck } from './user-permission.check';
 export class TargetAccessCheck {
   constructor(private readonly permissions: UserPermissionCheck) {}
 
-  async assert(request: TargetAccessRequest): Promise<TargetKind> {
+  /** Each call also spends one try of the user's limit. */
+  async checkAccess(request: TargetAccessRequest): Promise<TargetKind> {
     const { actorUserId, targetUserId, operation, anyAction, requireAny } = request;
     const kind = resolveTargetKind(actorUserId, targetUserId);
     if (kind === 'foreign' || requireAny) {
