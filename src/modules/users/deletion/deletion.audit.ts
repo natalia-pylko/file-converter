@@ -173,24 +173,6 @@ export class DeletionAudit {
     });
   }
 
-  tickHung(): void {
-    this.logger.error({
-      message: 'User deletion tick runs longer than the lease, later ticks are skipped',
-      event: 'users_deletion_tick_hung',
-      operation: JOB_OPERATION,
-      result: 'hung',
-    });
-  }
-
-  shutdownTimedOut(): void {
-    this.logger.warn({
-      message: 'Shutdown does not wait for the deletion tick any longer',
-      event: 'users_deletion_shutdown_timeout',
-      operation: JOB_OPERATION,
-      result: 'timeout',
-    });
-  }
-
   inconsistent(operation: DeletionOperation): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',

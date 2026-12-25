@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AccessModule } from '@/core/access/access.module';
+import { BackgroundModule } from '@/core/background/background.module';
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
 import { ErasureModule } from '@/core/erasure/erasure.module';
@@ -33,6 +34,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
   imports: [
     ConfigModule,
     ScheduleModule.forRoot(),
+    BackgroundModule,
     DatabaseModule,
     RedisModule,
     HealthModule.register({ imports: [RbacModule] }),

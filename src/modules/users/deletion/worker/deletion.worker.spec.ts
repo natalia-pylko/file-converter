@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
-import type { SchedulerRegistry } from '@nestjs/schedule';
+import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { BackgroundTasks } from '@/core/background/background-tasks';
 import type { ConfigService } from '@/core/config/config.service';
 import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import type { UserDataEraser } from '@/core/erasure/erasure.types';
@@ -30,10 +31,11 @@ describe('DeletionWorker', () => {
   };
   const anonymizer = { finalize: jest.fn() };
   const coverage = { problems: jest.fn<string[], []>() };
-  const scheduler = { addInterval: jest.fn(), doesExist: jest.fn(), deleteInterval: jest.fn() };
   const config = { get: () => 'db' } as unknown as ConfigService;
   let calls: string[];
   let logged: unknown[];
+  let scheduler: SchedulerRegistry;
+  let tasks: BackgroundTasks;
 
   const claimed = (attempts = 1, id = JOB_ID) => ({
     id,
@@ -56,7 +58,7 @@ describe('DeletionWorker', () => {
       registry,
       anonymizer as unknown as UserAnonymizer,
       { enabled, intervalMs: 1000, leaseMs: 300_000 } as DeletionWorkerSettings,
-      scheduler as unknown as SchedulerRegistry,
+      tasks,
       new DeletionAudit(new DatabaseOutageCheck(config)),
       coverage as unknown as UserDataCoverageCheck,
     );
@@ -70,6 +72,8 @@ describe('DeletionWorker', () => {
     jest.restoreAllMocks();
     jest.resetAllMocks();
     jest.useFakeTimers({ now: NOW });
+    scheduler = new SchedulerRegistry();
+    tasks = new BackgroundTasks(scheduler);
     calls = [];
     logged = [];
     for (const level of ['log', 'warn', 'error'] as const) {
@@ -294,115 +298,49 @@ describe('DeletionWorker', () => {
   });
 
   describe('timer and shutdown', () => {
-    const intervals: NodeJS.Timeout[] = [];
-    beforeEach(() => {
-      scheduler.addInterval.mockImplementation((_name, timer: NodeJS.Timeout) => {
-        intervals.push(timer);
-      });
-      scheduler.doesExist.mockReturnValue(true);
-      scheduler.deleteInterval.mockImplementation(() => intervals.splice(0).forEach(clearInterval));
-    });
-    afterEach(() => intervals.splice(0).forEach(clearInterval));
+    afterEach(() => tasks.beforeApplicationShutdown());
 
-    /** A finalize that runs until `finish` is called. */
-    const slowFinalize = () => {
-      let finish: () => void = () => undefined;
-      anonymizer.finalize.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            finish = () => resolve('done');
-          }),
-      );
-      return () => finish();
-    };
-
-    it('no timer when disabled', () => {
+    it('no timer when disabled', async () => {
       workerWith([]).onApplicationBootstrap();
+      await jest.advanceTimersByTimeAsync(5000);
 
-      expect(scheduler.addInterval).not.toHaveBeenCalled();
+      expect(scheduler.getIntervals()).toEqual([]);
+      expect(jobs.failExhausted).not.toHaveBeenCalled();
     });
 
-    it('ticks never overlap; a failed tick is logged and the next one runs', async () => {
+    it('enabled: runs on the interval, logs a failed run, reports one longer than the lease', async () => {
       jobs.failExhausted.mockRejectedValueOnce(new Error('db down'));
       queue(claimed());
-      const finish = slowFinalize();
+      let finish: () => void = () => undefined;
+      anonymizer.finalize.mockImplementation(
+        () => new Promise((resolve) => (finish = () => resolve('done'))),
+      );
       workerWith([], true).onApplicationBootstrap();
 
       await jest.advanceTimersByTimeAsync(1000);
       expect(events()).toContain('users_deletion_tick_failed');
-      await jest.advanceTimersByTimeAsync(3000);
-      expect(jobs.failExhausted).toHaveBeenCalledTimes(2);
-
-      finish();
-      await jest.advanceTimersByTimeAsync(1000);
-      expect(jobs.failExhausted).toHaveBeenCalledTimes(3);
-    });
-
-    it('shutdown stops the timer, waits for the running job and claims no more', async () => {
-      queue(claimed(), claimed());
-      const finish = slowFinalize();
-      const worker = workerWith([], true);
-      worker.onApplicationBootstrap();
-      await jest.advanceTimersByTimeAsync(1000);
-      let stopped = false;
-
-      const shutdown = worker.beforeApplicationShutdown().then(() => {
-        stopped = true;
-      });
-      await jest.advanceTimersByTimeAsync(5000);
-      expect(stopped).toBe(false);
-
-      finish();
-      await shutdown;
-      expect(jobs.claimNext).toHaveBeenCalledTimes(1);
-      expect(jobs.failExhausted).toHaveBeenCalledTimes(1);
-      expect(events()).not.toContain('users_deletion_shutdown_timeout');
-      // Neither the interval nor the shutdown timeout is left behind.
-      expect(jest.getTimerCount()).toBe(0);
-    });
-
-    it('shutdown gives up on a hung tick after 8 seconds', async () => {
-      queue(claimed());
-      slowFinalize();
-      const worker = workerWith([], true);
-      worker.onApplicationBootstrap();
-      await jest.advanceTimersByTimeAsync(1000);
-      let stopped = false;
-
-      void worker.beforeApplicationShutdown().then(() => {
-        stopped = true;
-      });
-      await jest.advanceTimersByTimeAsync(7999);
-      expect(stopped).toBe(false);
+      // The second run starts at 2 s and hangs for longer than the 300 s lease.
+      await jest.advanceTimersByTimeAsync(300_999);
+      expect(events()).not.toContain('background_task_hung');
       await jest.advanceTimersByTimeAsync(1);
 
-      expect(stopped).toBe(true);
-      expect(events()).toContain('users_deletion_shutdown_timeout');
-      expect(events()).not.toContain(JOB_ID);
+      expect(events()).toContain('background_task_hung');
+      expect(events()).toContain('"task":"user-deletion"');
+      finish();
     });
 
-    it('a tick running longer than the lease is reported once per hung tick', async () => {
-      const hung = () => events().match(/users_deletion_tick_hung/g) ?? [];
-      queue(claimed());
-      const finish = slowFinalize();
-      workerWith([], true).onApplicationBootstrap();
+    it('aborted: the running job ends and the next one is not taken', async () => {
+      queue(claimed(), claimed());
+      const stop = new AbortController();
+      anonymizer.finalize.mockImplementation(() => {
+        stop.abort();
+        return Promise.resolve('done');
+      });
 
-      // The tick starts at 1 s; at 301 s it is exactly one lease old.
-      await jest.advanceTimersByTimeAsync(301_000);
-      expect(hung()).toHaveLength(0);
-      await jest.advanceTimersByTimeAsync(10_000);
+      await expect(workerWith([]).runDue(NOW, stop.signal)).resolves.toBe(1);
 
-      expect(hung()).toHaveLength(1);
-      expect(jobs.failExhausted).toHaveBeenCalledTimes(1);
-
-      finish();
-      // Let the first tick end, or it would take the next job itself.
-      await jest.advanceTimersByTimeAsync(0);
-      queue(claimed());
-      const finishSecond = slowFinalize();
-      await jest.advanceTimersByTimeAsync(310_000);
-      expect(hung()).toHaveLength(2);
-      finishSecond();
+      expect(jobs.claimNext).toHaveBeenCalledTimes(1);
+      expect(events()).toContain('users_deletion_job_succeeded');
     });
   });
 });
