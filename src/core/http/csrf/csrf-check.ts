@@ -51,7 +51,7 @@ export class CsrfCheck {
   }
 }
 
-/** No Origin: curl and server clients pass; a browser saying cross-site lost it on the way (decision 7). */
+/** No Origin: curl and server clients pass; a browser saying cross-site lost it on the way. */
 const rejectWithoutOrigin = (secFetchSite: unknown): CsrfRejectReason | null =>
   secFetchSite === 'cross-site' ? 'cross_site_without_origin' : null;
 

@@ -17,11 +17,7 @@ export interface TooManyRequestsDocs {
   headers?: ApiResponseCommonMetadata['headers'];
 }
 
-/**
- * The one 429 response of a route: the global limit (`Retry-After`) applies to every route,
- * a named one (`Retry-After-<name>`) only with `@UseThrottler(name)`.
- * One decorator per route: a second `@ApiTooManyRequestsResponse` would replace this one.
- */
+/** One decorator per route: a second `@ApiTooManyRequestsResponse` would replace this one. */
 export const ApiTooManyRequests = (
   name: ThrottlerName | typeof GLOBAL_THROTTLER,
   docs: TooManyRequestsDocs = { description: 'Rate limit exceeded' },

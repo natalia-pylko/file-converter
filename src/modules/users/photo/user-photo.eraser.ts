@@ -10,9 +10,8 @@ import { UsersService } from '../users.service';
 import { StorageCleanupJobsRepository } from './cleanup/storage-cleanup-jobs.repository';
 
 /**
- * The current photo and the replaced ones still waiting for cleanup. No transaction or row lock
- * around file I/O: `deleting` is final and refuses new uploads. A repeat finishes what is left and
- * succeeds also after the anonymization (course §1.3.5).
+ * No transaction or row lock around file I/O: `deleting` is final and refuses new uploads.
+ * A repeat finishes what is left and succeeds also after the anonymization (course §1.3.5).
  */
 @Injectable()
 export class UserPhotoEraser implements UserDataEraser, OnModuleInit {

@@ -23,7 +23,6 @@ export function consumedRejection(challenge: Consumed): DeletionChallengeRejecti
 }
 
 /**
- * Why the challenge can't be confirmed, before the user and the secret are checked; null = go on.
  * Order matters: a closed one keeps its own answer, and an expired one must not count a wrong code.
  */
 export function rejectionOf(

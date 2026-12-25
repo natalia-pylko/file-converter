@@ -30,9 +30,8 @@ export function consumedRejection(
 }
 
 /**
- * Why the attempt itself can't be confirmed, before the user and the secret are checked; null = go on.
- * Order matters: an exhausted attempt stays 429 even with the right code, and an expired or
- * used one must not count a wrong code.
+ * Order matters: an exhausted attempt stays 429 even with the right code, and an expired or used
+ * one must not count a wrong code.
  */
 export function rejectionOf(
   attempt: AttemptState,

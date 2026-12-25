@@ -28,7 +28,6 @@ export function consumedRejection(challenge: Consumed): EmailChangeRejection | n
 }
 
 /**
- * Why the challenge itself can't be confirmed, before the user and the secret are checked; null = go on.
  * Order matters: a closed one keeps its own answer even with the right code, and an expired one
  * must not count a wrong code.
  */

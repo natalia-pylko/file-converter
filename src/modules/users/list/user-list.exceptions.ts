@@ -19,7 +19,7 @@ export class InvalidCursorException extends BadRequestException {
   }
 }
 
-/** 429 of the per-user list limit (not the per-IP throttler); `Retry-After` is set by HttpExceptionFilter. */
+/** 429 of the per-user list limit (not the per-IP throttler). */
 export class UserListRateLimitedException extends RetryAfterException {
   constructor(retryAfterSeconds: number) {
     super(

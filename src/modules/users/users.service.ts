@@ -112,11 +112,8 @@ export class UsersService {
   }
 
   /**
-   * Email change confirm, inside the caller's transaction: a SAVEPOINT around the UPDATE. A taken
-   * address rolls back only this write, so the caller can still close its challenge as
-   * `email_conflict` and commit that. `manager.transaction` on the transaction's own query runner
-   * becomes SAVEPOINT; `@Transactional(NESTED)` would open a second connection instead.
-   * Called without an outer transaction it would run as its own transaction (no savepoint).
+   * SAVEPOINT: a taken address rolls back only this UPDATE, so the caller can still close its
+   * challenge. `@Transactional(NESTED)` would open a second connection.
    */
   async changeEmail(id: string, email: string): Promise<void> {
     try {

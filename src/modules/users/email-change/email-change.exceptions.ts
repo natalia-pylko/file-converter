@@ -24,7 +24,7 @@ export class SameEmailException extends ConflictException {
   }
 }
 
-/** 429: 5 letters per user per hour (course 1.6); `Retry-After` is set by HttpExceptionFilter. */
+/** 429: 5 letters per user per hour. */
 export class EmailChangeMailLimitException extends RetryAfterException {
   constructor(retryAfterSeconds: number) {
     super(

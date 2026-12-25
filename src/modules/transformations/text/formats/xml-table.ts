@@ -10,7 +10,6 @@ const ROW = 'row';
 const FIELD = 'field';
 const NAME = `${XML_ATTRIBUTE_PREFIX}name`;
 
-/** The content of `<rows>`. */
 export const toXmlRows = (columns: string[], rows: string[][]): Record<string, unknown> => ({
   [ROW]: rows.map((row) => ({
     [FIELD]: columns.map((name, i) => ({ [NAME]: name, [XML_TEXT_KEY]: row[i] })),

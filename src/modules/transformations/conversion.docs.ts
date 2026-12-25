@@ -33,7 +33,6 @@ interface ConversionDocs {
   contentTypes: readonly string[];
   /** Schemas of the form fields that only this route has. */
   fields?: Record<string, { type: string; description: string; example?: string }>;
-  /** Further 503 examples. */
   unavailable?: Record<string, ApiResponseExamples>;
 }
 
