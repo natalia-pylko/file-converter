@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { SchedulerRegistry } from '@nestjs/schedule';
 
 import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import type { UserDataEraser } from '@/core/erasure/erasure.types';
 import type { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { UserDataErasers } from '@/core/erasure/user-data-erasers';
@@ -56,7 +57,7 @@ describe('DeletionWorker', () => {
       anonymizer as unknown as UserAnonymizer,
       { enabled, intervalMs: 1000, leaseMs: 300_000 } as DeletionWorkerSettings,
       scheduler as unknown as SchedulerRegistry,
-      new DeletionAudit(config),
+      new DeletionAudit(new DatabaseOutageCheck(config)),
       coverage as unknown as UserDataCoverageCheck,
     );
   };

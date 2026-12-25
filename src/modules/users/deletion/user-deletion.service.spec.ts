@@ -5,6 +5,7 @@ import type { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.ch
 import { AccountChallenges } from '@/modules/auth/account-challenges';
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 
@@ -73,9 +74,11 @@ describe('UserDeletionService.acceptByAdmin', () => {
       jobs as unknown as DeletionJobsRepository,
     ),
     jobs as unknown as DeletionJobsRepository,
-    new DeletionAudit({
-      get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
-    } as unknown as ConfigService),
+    new DeletionAudit(
+      new DatabaseOutageCheck({
+        get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
+      } as unknown as ConfigService),
+    ),
     coverage as unknown as UserDataCoverageCheck,
   );
   let logged: unknown[];

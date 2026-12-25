@@ -4,8 +4,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { readRouteAccess } from '@/core/access/read-route-access';
 import type { PermissionRequirement, RouteHandler } from '@/core/access/route-access.types';
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { CsrfCheck } from '@/core/http/csrf/csrf-check';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { SessionService } from '@/modules/auth/session/session.service';
@@ -29,8 +28,6 @@ declare module 'fastify' {
 /** Course 2.1.2, 1.3.1: access → active user → CSRF → policy, in this order, for every route. */
 @Injectable()
 export class AuthorizationGuard implements CanActivate {
-  private readonly db: DatabaseEndpoint;
-
   constructor(
     private readonly reflector: Reflector,
     private readonly sessions: SessionService,
@@ -38,10 +35,8 @@ export class AuthorizationGuard implements CanActivate {
     private readonly csrf: CsrfCheck,
     private readonly permissions: PermissionCheck,
     private readonly audit: AuthorizationAudit,
-    config: ConfigService,
-  ) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+    private readonly database: DatabaseOutageCheck,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
@@ -135,7 +130,7 @@ export class AuthorizationGuard implements CanActivate {
       return await this.sessions.authenticate(this.cookies.read(request, 'access'), 'access');
     } catch (error) {
       // The users table is down: HttpExceptionFilter answers 503. Other errors are bugs (500), not 'users'.
-      if (!(error instanceof HttpException) && isDatabaseUnavailable(error, this.db)) {
+      if (!(error instanceof HttpException) && this.database.isUnavailable(error)) {
         this.audit.unavailable('users', operation);
       }
       throw error;

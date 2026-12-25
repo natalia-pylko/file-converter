@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { LoginChallengeRevoker } from '@/modules/auth/login/confirmation/challenge/login-challenge.revoker';
 import { PolicyChangeRunner } from '@/modules/rbac/admin/common/policy-change.runner';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
@@ -64,7 +65,7 @@ describe('UserUpdateService', () => {
     deletionChallenges as unknown as DeletionChallengeRevoker,
     { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
     audit as unknown as UserUpdateAudit,
-    config as unknown as ConfigService,
+    new DatabaseOutageCheck(config as unknown as ConfigService),
   );
 
   const body = (fields: Partial<UpdateUserDto>) => fields as UpdateUserDto;

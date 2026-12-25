@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { Public } from '@/core/access/public.decorator';
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { CsrfCheck } from '@/core/http/csrf/csrf-check';
 import { CsrfRejectedException } from '@/core/http/csrf/csrf-rejected.exception';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
@@ -62,7 +63,9 @@ describe('AuthorizationGuard', () => {
       audit as unknown as AuthorizationAudit,
     ),
     audit as unknown as AuthorizationAudit,
-    { get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432) } as ConfigService,
+    new DatabaseOutageCheck({
+      get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432),
+    } as ConfigService),
   );
 
   const run = (method: keyof Routes, headers: Record<string, string> = {}) => {
