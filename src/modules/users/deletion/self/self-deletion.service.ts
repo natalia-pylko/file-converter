@@ -3,11 +3,12 @@ import { Transactional } from 'typeorm-transactional';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { MAX_ATTEMPTS } from '@/core/email-challenge/email-challenge.policy';
-import { parseLinkToken } from '@/core/email-challenge/link-token';
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
+import type { ChallengeConfirmInput } from '../../common/challenge/challenge.types';
 import type { ConfirmChallengeBody } from '../../common/challenge/dto/confirm-challenge-body';
+import { toConfirmInput } from '../../common/challenge/to-confirm-input';
 import { UserStatus } from '../../user-status.enum';
 import { DeletionChallenge } from '../challenge/deletion-challenge.entity';
 import { rejectionOf } from '../challenge/deletion-challenge.policy';
@@ -30,12 +31,6 @@ import type { SelfDeletionRefusal } from './self-deletion.types';
 import { toRefusalException } from './to-refusal-exception';
 
 const OPERATION = 'self_deletion';
-
-interface ConfirmInput {
-  challengeId: string;
-  secret: string;
-  method: ConfirmationMethod;
-}
 
 interface Accepted extends AcceptedDeletion {
   kind: 'accepted';
@@ -97,7 +92,7 @@ export class SelfDeletionService {
   private async confirmDeletionInTransaction(
     userId: string,
     jobId: string,
-    input: ConfirmInput,
+    input: ChallengeConfirmInput,
   ): Promise<Accepted | SelfDeletionRefusal> {
     const user = await this.acceptance.lockTarget(userId);
     await this.acceptance.assertKeyFree(jobId, userId);
@@ -139,7 +134,7 @@ export class SelfDeletionService {
   /** The same right secret under two keys at once: the second gets the job of the first, not a 400. */
   private isSameCodeAlreadyConfirmed(
     challenge: DeletionChallenge,
-    { method, secret }: ConfirmInput,
+    { method, secret }: ChallengeConfirmInput,
   ): boolean {
     return (
       challenge.consumedReason === DeletionConsumedReason.Confirmed &&
@@ -193,11 +188,4 @@ export class SelfDeletionService {
       throw failure;
     }
   }
-}
-
-function toConfirmInput(body: ConfirmChallengeBody): ConfirmInput {
-  if ('token' in body) {
-    return { ...parseLinkToken(body.token), method: ConfirmationMethod.MagicLink };
-  }
-  return { challengeId: body.challengeId, secret: body.code, method: ConfirmationMethod.Otp };
 }

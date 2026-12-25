@@ -9,7 +9,6 @@ import {
 } from '@/core/email-challenge/email-challenge.exceptions';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import { MAX_ATTEMPTS, secondsUntilResend } from '@/core/email-challenge/email-challenge.policy';
-import { parseLinkToken } from '@/core/email-challenge/link-token';
 import { errorCodeOf } from '@/core/logging/error-code';
 import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
@@ -17,7 +16,9 @@ import { LoginChallengeRevoker } from '@/modules/auth/login/confirmation/challen
 
 import { ChallengeNotSentException } from '../common/challenge/challenge-not-sent.exception';
 import { ChallengeAcceptedDto } from '../common/challenge/dto/challenge-accepted.dto';
+import type { ChallengeConfirmInput } from '../common/challenge/challenge.types';
 import type { ConfirmChallengeBody } from '../common/challenge/dto/confirm-challenge-body';
+import { toConfirmInput } from '../common/challenge/to-confirm-input';
 import { LetterLimiter } from '../common/challenge/letter-limiter';
 import { projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
@@ -52,12 +53,6 @@ interface LockedChallenge {
   kind: 'locked';
   challenge: EmailChangeChallenge;
   now: Date;
-}
-
-interface ConfirmInput {
-  challengeId: string;
-  secret: string;
-  method: ConfirmationMethod;
 }
 
 interface Confirmed {
@@ -190,7 +185,7 @@ export class EmailChangeService {
 
   /** Code or link with the same session (course 1.3.3): the email changes in this transaction. */
   async confirm(userId: string, body: ConfirmChallengeBody): Promise<SafeProfileDto> {
-    const outcome = await this.confirmInTransaction(userId, inputOf(body));
+    const outcome = await this.confirmInTransaction(userId, toConfirmInput(body));
     if (outcome.kind !== 'confirmed') {
       throw this.refused(outcome);
     }
@@ -202,7 +197,7 @@ export class EmailChangeService {
   @Transactional()
   private async confirmInTransaction(
     userId: string,
-    input: ConfirmInput,
+    input: ChallengeConfirmInput,
   ): Promise<Confirmed | EmailChangeRefusal> {
     const locked = await this.lockChallenge(userId, input.challengeId, (challenge, now) =>
       rejectionOf(challenge, input.method, now),
@@ -340,11 +335,4 @@ export class EmailChangeService {
 
 function fieldsOf(challenge: EmailChangeChallenge): EmailChangeLogFields {
   return { userId: challenge.userId, challengeId: challenge.id, method: challenge.method };
-}
-
-function inputOf(body: ConfirmChallengeBody): ConfirmInput {
-  if ('token' in body) {
-    return { ...parseLinkToken(body.token), method: ConfirmationMethod.MagicLink };
-  }
-  return { challengeId: body.challengeId, secret: body.code, method: ConfirmationMethod.Otp };
 }
