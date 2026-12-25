@@ -36,12 +36,16 @@ describe('Authorization: the access check (e2e)', () => {
 
   const withAccess = (token: string = accessToken) => call({ cookies: { access_token: token } });
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     policy = new FakeAuthorizationPolicy();
     app = await createTestApp({
       imports: [AuthorizationTestModule],
       overrides: [{ provide: AuthorizationPolicy, useValue: policy }],
     });
+  });
+
+  beforeEach(async () => {
+    policy.reset();
     await truncateTables(app, 'email_confirmations', 'users');
     await app.inject({ method: 'POST', url: '/auth/register', payload: valid });
     const login = await app.inject({ method: 'POST', url: '/auth/login', payload: valid });
@@ -53,10 +57,11 @@ describe('Authorization: the access check (e2e)', () => {
     policy.grant(userId, 'test', 'read');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await app?.close();
   });
+
+  afterAll(() => app?.close());
 
   it('200: the handler gets the id of the authenticated user', async () => {
     const res = await withAccess();

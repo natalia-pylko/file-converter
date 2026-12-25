@@ -23,6 +23,8 @@ describe('POST /auth/login, POST /auth/logout (e2e)', () => {
   const logout = (cookies?: Record<string, string>) =>
     app.inject({ method: 'POST', url: '/auth/logout', cookies });
 
+  // A fresh app per test: closing the second instance (429 test) leaves the shared
+  // typeorm-transactional DataSource closed for an app that lives on.
   beforeEach(async () => {
     app = await createTestApp();
     await truncateTables(app, 'email_confirmations', 'users');

@@ -61,8 +61,7 @@ describe.each([
         [seconds],
       );
 
-  // A fresh app per test: rate limit counters live in memory.
-  beforeEach(async () => {
+  beforeAll(async () => {
     mail = new FakeMailService();
     const settings: LoginConfirmationSettings = { enabled: true, method, confirmUrl: CONFIRM_URL };
     app = await createTestApp({
@@ -71,15 +70,20 @@ describe.each([
         { provide: LoginConfirmationSettings, useValue: settings },
       ],
     });
+  });
+
+  beforeEach(async () => {
+    mail.reset();
     await truncateTables(app, 'users');
     // Registration confirmation is off in e2e env: the user is active at once.
     await app.inject({ method: 'POST', url: '/auth/register', payload: valid });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await app?.close();
   });
+
+  afterAll(() => app?.close());
 
   it('202: attempt and pause in the body, a letter, no cookies', async () => {
     const res = await login();

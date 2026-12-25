@@ -27,17 +27,21 @@ describe('POST /auth/register (e2e)', () => {
     return row.password_hash;
   };
 
-  // A fresh app per test: rate limit counters live in memory.
-  beforeEach(async () => {
+  // One app for the file: limit counters are in Redis, flushed before every test.
+  beforeAll(async () => {
     app = await createTestApp();
+  });
+
+  beforeEach(async () => {
     await truncateTables(app, 'users');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     // Also runs when an expect fails, so no spy leaks into the next test.
     jest.restoreAllMocks();
-    await app?.close();
   });
+
+  afterAll(() => app?.close());
 
   describe('201 Created', () => {
     it('returns id, normalized email and active status, nothing else', async () => {

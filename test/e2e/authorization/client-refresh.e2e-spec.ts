@@ -42,12 +42,16 @@ describe('Client scenario: refresh only after 401 invalid_session (e2e)', () => 
     );
   };
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     policy = new FakeAuthorizationPolicy();
     app = await createTestApp({
       imports: [AuthorizationTestModule],
       overrides: [{ provide: AuthorizationPolicy, useValue: policy }],
     });
+  });
+
+  beforeEach(async () => {
+    policy.reset();
     await truncateTables(app, 'email_confirmations', 'users');
     await app.inject({ method: 'POST', url: '/auth/register', payload: valid });
     const login = await app.inject({ method: 'POST', url: '/auth/login', payload: valid });
@@ -58,9 +62,7 @@ describe('Client scenario: refresh only after 401 invalid_session (e2e)', () => 
       .query<{ id: string }[]>('SELECT id FROM users WHERE email = $1', [valid.email]);
   });
 
-  afterEach(async () => {
-    await app?.close();
-  });
+  afterAll(() => app?.close());
 
   it('control: the same helper with a future exp is accepted, so only expiry causes the 401', async () => {
     policy.grant(userId, 'test', 'read');
