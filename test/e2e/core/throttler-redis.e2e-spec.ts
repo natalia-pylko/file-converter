@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 
 import { ConfigService } from '@/core/config/config.service';
 import { REDIS_COMMAND_TIMEOUT_MS } from '@/core/redis/redis.client';
+import { REDIS_CLIENT } from '@/core/redis/redis.constants';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
@@ -57,10 +58,11 @@ describe('Throttler in Redis (e2e)', () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
     apps.push(await createTestApp());
-    const admin = new Redis(process.env.REDIS_URL ?? '');
+    // Only this app's connection stalls: commands are sent, answers are not read.
+    // Not CLIENT PAUSE: it stalls the whole server, i.e. the e2e files of the other workers too.
+    const { stream } = apps[0].get<Redis>(REDIS_CLIENT);
+    stream.pause();
     try {
-      // Stalls every client of the server: commands are accepted but not answered.
-      await admin.call('CLIENT', 'PAUSE', String(REDIS_COMMAND_TIMEOUT_MS + 1000), 'ALL');
       const started = Date.now();
 
       const res = await logout(apps[0]);
@@ -68,8 +70,7 @@ describe('Throttler in Redis (e2e)', () => {
       expect(res.statusCode).toBe(503);
       expect(Date.now() - started).toBeLessThan(REDIS_COMMAND_TIMEOUT_MS + 900);
     } finally {
-      await admin.call('CLIENT', 'UNPAUSE');
-      await admin.quit();
+      stream.resume();
     }
   });
 });

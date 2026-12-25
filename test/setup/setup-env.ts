@@ -1,12 +1,11 @@
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { initializeTransactionalContext, StorageDriver } from 'typeorm-transactional';
 
-import { TEST_DB } from './test-db';
+import { workerResources } from './worker-resources';
+
+const worker = workerResources(process.env.JEST_WORKER_ID);
 
 // Real env vars win over .env in @nestjs/config, so these override the local .env.
-process.env.POSTGRES_DB = TEST_DB;
+process.env.POSTGRES_DB = worker.database;
 process.env.POSTGRES_MIGRATIONS_RUN = 'false';
 process.env.HEALTH_CHECK_ENABLED = 'true';
 process.env.COOKIE_SECRET = 'test-cookie-secret-of-at-least-32-characters';
@@ -35,8 +34,8 @@ process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
 process.env.SMTP_FROM = 'no-reply@file-converter.local';
 process.env.TRUST_PROXY = '';
-// DB 1 of the docker-compose Redis: flushed before every test (flush-redis.ts), dev data in DB 0 stays.
-process.env.REDIS_URL = 'redis://localhost:6380/1';
+// Own DB of the docker-compose Redis per worker: flushed before every test (flush-redis.ts), dev data in DB 0 stays.
+process.env.REDIS_URL = `redis://localhost:6380/${worker.redisDb}`;
 // Above every named limit (user list: 120/min per IP), so e2e can reach each of them; default is 10.
 process.env.THROTTLE_GLOBAL_LIMIT = '150';
 // No timers in e2e: cleanup tests call the worker by hand with their own clock.
@@ -47,9 +46,8 @@ process.env.TRANSFORM_STORAGE_WORKER_ENABLED = 'false';
 process.env.CHALLENGE_RETENTION_ENABLED = 'false';
 process.env.DELETION_WORKER_INTERVAL_MS = '10000';
 process.env.DELETION_WORKER_LEASE_SECONDS = '300';
-// Outside the project: a dev server cleans and uses ./storage/tmp.
-process.env.TRANSFORM_TEMP_DIR = join(tmpdir(), 'file-converter-e2e');
-process.env.TRANSFORM_STORAGE_DIR = join(tmpdir(), 'file-converter-e2e-storage');
+process.env.TRANSFORM_TEMP_DIR = worker.tempDir;
+process.env.TRANSFORM_STORAGE_DIR = worker.storageDir;
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
