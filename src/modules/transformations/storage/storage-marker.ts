@@ -1,7 +1,8 @@
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { fsCode } from './fs-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { STORAGE_MARKER } from './result-storage.constants';
 
@@ -16,7 +17,7 @@ export async function requireStorageMarker(root: string): Promise<void> {
   try {
     await stat(join(root, STORAGE_MARKER));
   } catch (error) {
-    const code = fsCode(error);
+    const code = errorCodeOrName(error);
     throw new ResultStorageUnavailableError(code === 'ENOENT' ? 'not_mounted' : code);
   }
 }

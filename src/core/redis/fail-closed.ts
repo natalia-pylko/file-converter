@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
-import { redisErrorCode } from './redis-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { RedisUnavailableException } from './redis-unavailable.exception';
 
 const logger = new Logger('Redis');
@@ -10,7 +11,7 @@ export async function failClosed<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    logger.warn({ message: 'Redis call failed', errorCode: redisErrorCode(error) });
+    logger.warn({ message: 'Redis call failed', errorCode: errorCodeOrName(error) });
     throw new RedisUnavailableException(error);
   }
 }

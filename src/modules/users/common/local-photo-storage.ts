@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
+import { errorCodeOf, errorCodeOrName } from '@/core/logging/error-code';
+
 import { PhotoStorage } from './photo-storage';
 import {
   type PhotoDeleteResult,
@@ -19,11 +21,6 @@ const TEMP_MARK = '.tmp-';
 
 const isKey = (key: string): boolean =>
   KEY_PATTERN.test(key) && key !== '.' && key !== '..' && !key.includes(TEMP_MARK);
-
-const errorCode = (error: unknown): string =>
-  typeof error === 'object' && error !== null && 'code' in error
-    ? String((error as { code: unknown }).code)
-    : 'unknown';
 
 /** Local storage: files of one folder on this machine (single instance only). */
 @Injectable()
@@ -70,11 +67,11 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       }
       return { status: 'found', stream: handle.createReadStream() };
     } catch (error) {
-      if (errorCode(error) === 'ENOENT' && (await this.dirExists(dir))) {
+      if (errorCodeOf(error) === 'ENOENT' && (await this.dirExists(dir))) {
         return { status: 'not_found' };
       }
       // Only the code: a path or message could carry the key or the folder.
-      this.logger.warn({ message: 'Photo storage read failed', errorCode: errorCode(error) });
+      this.logger.warn({ message: 'Photo storage read failed', errorCode: errorCodeOrName(error) });
       return { status: 'unavailable' };
     }
   }
@@ -105,7 +102,7 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       await unlink(join(dir, key));
       return 'deleted';
     } catch (error) {
-      if (errorCode(error) === 'ENOENT' && (await this.dirExists(dir))) {
+      if (errorCodeOf(error) === 'ENOENT' && (await this.dirExists(dir))) {
         return 'not_found';
       }
       throw this.unavailable('delete', error);
@@ -130,7 +127,7 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
   }
 
   private unavailable(operation: string, error: unknown): PhotoStorageUnavailableError {
-    const code = errorCode(error);
+    const code = errorCodeOrName(error);
     this.logger.warn({ message: 'Photo storage operation failed', operation, errorCode: code });
     return new PhotoStorageUnavailableError(code);
   }

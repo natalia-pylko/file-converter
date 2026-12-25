@@ -1,6 +1,8 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { PhotoStorage } from '../../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../../common/photo-storage.types';
 import {
@@ -17,14 +19,7 @@ import { StorageCleanupSettings } from './storage-cleanup.settings';
 import type { ClaimedCleanupJob } from './storage-cleanup.types';
 
 const codeOf = (error: unknown): string =>
-  error instanceof PhotoStorageUnavailableError
-    ? error.errorCode
-    : typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code: unknown }).code)
-      : // A bug has no code: its class name still points somewhere (never a message: it may hold a path).
-        error instanceof Error
-        ? error.name
-        : 'unknown';
+  error instanceof PhotoStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
 
 /**
  * Course 3.1.5 §1.6. In-process timers; safe with several instances: a claimed job is locked

@@ -1,6 +1,8 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { deleteStoredFile } from './delete-stored-files';
 import { ResultSaveRepository } from './result-save.repository';
 import { ResultStaging } from './result-staging';
@@ -22,14 +24,6 @@ import { ResultStorageSettings } from './result-storage.settings';
 import type { PendingRow, SaveOutcome, SaveReport } from './result-storage.types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const codeOf = (error: unknown): string =>
-  typeof error === 'object' && error !== null && 'code' in error
-    ? String(error.code)
-    : // Never a message: it may hold a path or a query.
-      error instanceof Error
-      ? error.name
-      : 'unknown';
 
 interface SaveAttempt {
   outcome: SaveOutcome;
@@ -169,7 +163,10 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       return { outcome: { status: 'available', until } };
     } catch (error) {
       if (!(error instanceof ResultStorageUnavailableError)) {
-        return { ...(await this.giveUp(row.key, 'storage_failed')), causeCode: codeOf(error) };
+        return {
+          ...(await this.giveUp(row.key, 'storage_failed')),
+          causeCode: errorCodeOrName(error),
+        };
       }
       if (now.getTime() - row.completedAt.getTime() > PENDING_TIMEOUT_MS) {
         return this.giveUp(row.key, 'storage_timeout');
@@ -185,7 +182,7 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       return { outcome: { status: 'error', code }, errorCode: code };
     } catch (error) {
       const errorCode =
-        error instanceof ResultStorageUnavailableError ? error.errorCode : codeOf(error);
+        error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
       return { outcome: { status: 'retry' }, errorCode };
     }
   }
@@ -196,7 +193,7 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       // A timer must never throw: the next tick tries again.
       .then(
         () => undefined,
-        (error: unknown) => this.audit.tickFailed(codeOf(error)),
+        (error: unknown) => this.audit.tickFailed(errorCodeOrName(error)),
       )
       .finally(() => {
         this.current = null;

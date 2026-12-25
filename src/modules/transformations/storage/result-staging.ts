@@ -6,7 +6,8 @@ import type { Readable } from 'node:stream';
 import { Injectable, Logger } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
-import { fsCode } from './fs-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageSettings } from './result-storage.settings';
 import { requireStorageMarker } from './storage-marker';
@@ -31,7 +32,7 @@ export class ResultStaging {
       // A copy, not `link`: the conversion's temporary folder may be on another disk.
       await copyFile(fromPath, join(this.dir, key), constants.COPYFILE_EXCL);
     } catch (error) {
-      throw new ResultStorageUnavailableError(fsCode(error));
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -42,11 +43,11 @@ export class ResultStaging {
       return handle.createReadStream();
     } catch (error) {
       // A missing marker or folder is an outage, not a lost copy.
-      if (fsCode(error) === 'ENOENT') {
+      if (errorCodeOrName(error) === 'ENOENT') {
         await requireStorageMarker(this.settings.dir);
         if ((await stat(this.dir).catch(() => null))?.isDirectory()) return null;
       }
-      throw new ResultStorageUnavailableError(fsCode(error));
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -61,8 +62,8 @@ export class ResultStaging {
       }
       return keys;
     } catch (error) {
-      if (fsCode(error) === 'ENOENT') return [];
-      throw new ResultStorageUnavailableError(fsCode(error));
+      if (errorCodeOrName(error) === 'ENOENT') return [];
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -75,7 +76,7 @@ export class ResultStaging {
       this.logger.warn({
         message: 'Staged result was not removed',
         event: 'transformation_staging_cleanup_failed',
-        errorCode: fsCode(error),
+        errorCode: errorCodeOrName(error),
       });
       return false;
     }

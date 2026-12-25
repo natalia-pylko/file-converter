@@ -8,7 +8,8 @@ import { pipeline } from 'node:stream/promises';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
-import { fsCode } from './fs-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { ResultStorageSettings } from './result-storage.settings';
@@ -59,7 +60,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
       // `link` never overwrites an existing object, and readers never see half a file.
       await link(temp, join(this.dir, key));
     } catch (error) {
-      if (fsCode(error) !== 'EEXIST') {
+      if (errorCodeOrName(error) !== 'EEXIST') {
         throw this.unavailable('save', error);
       }
     } finally {
@@ -113,7 +114,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
 
   /** Null: only the object is missing. A missing marker or folder is a broken storage. */
   private async failureBehind(error: unknown): Promise<unknown> {
-    if (fsCode(error) !== 'ENOENT') {
+    if (errorCodeOrName(error) !== 'ENOENT') {
       return error;
     }
     try {
@@ -126,7 +127,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
 
   private unavailable(operation: string, error: unknown): ResultStorageUnavailableError {
     const errorCode =
-      error instanceof ResultStorageUnavailableError ? error.errorCode : fsCode(error);
+      error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
     this.logger.warn({
       message: 'Result storage operation failed',
       event: 'transformation_storage_failed',

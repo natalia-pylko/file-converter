@@ -1,6 +1,8 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { deleteStoredFiles, removeStagedCopies } from '../../storage/delete-stored-files';
 import { ResultStaging } from '../../storage/result-staging';
 import { ResultStorage } from '../../storage/result-storage';
@@ -17,14 +19,6 @@ import {
 import { HistoryRetentionRepository } from './history-retention.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const codeOf = (error: unknown): string =>
-  typeof error === 'object' && error !== null && 'code' in error
-    ? String((error as { code: unknown }).code)
-    : // Never a message: it may hold the query or its values.
-      error instanceof Error
-      ? error.name
-      : 'unknown';
 
 /** Course 5.2.3: history older than the retention period goes, in small batches, on a timer. */
 @Injectable()
@@ -107,7 +101,7 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
       await this.runOnce();
     } catch (error) {
       // A timer must never throw: the next tick tries again.
-      this.audit.retentionFailed(codeOf(error));
+      this.audit.retentionFailed(errorCodeOrName(error));
     } finally {
       this.running = false;
     }
