@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsString, Matches, ValidateIf } from 'class-validator';
+import { IsIn, IsNotEmpty, IsString, Matches } from 'class-validator';
+
+import { IfPresent } from '@/core/validation/if-present.decorator';
 
 import { UserStatus } from '../../user-status.enum';
 import {
@@ -17,9 +19,6 @@ import {
   USER_LIST_SORTS,
 } from '../user-list.constants';
 import type { UserListOrder, UserListSearchField, UserListSort } from '../user-list.types';
-
-/** Present means checked: `?status=` is a 400, not "no filter". */
-const IfPresent = () => ValidateIf((_object, value) => value !== undefined);
 
 /** Raw query strings; a repeated parameter arrives as an array and fails every check below. */
 export class UserListQueryDto {
