@@ -8,7 +8,7 @@ import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
 import { projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UsersSettings } from '../common/users-settings';
-import { UserStatus } from '../user-status.enum';
+import { EDITABLE_USER_STATUSES } from '../user-status.constants';
 import { UserNotEditableException, UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import type { ProfileRow } from '../users.types';
@@ -25,8 +25,6 @@ import {
   UnsupportedPhotoTypeException,
 } from './user-photo.exceptions';
 import type { PhotoContext, PhotoLogFields, PhotoRejection } from './user-photo.types';
-
-const EDITABLE: readonly UserStatus[] = [UserStatus.Active, UserStatus.Blocked];
 
 /**
  * Course 3.1.5 §1.3.4: the new object is written before the database changes; one transaction then
@@ -144,7 +142,7 @@ export class UserPhotoService {
     if (!row) {
       throw new UserNotFoundException();
     }
-    if (!EDITABLE.includes(row.status)) {
+    if (!EDITABLE_USER_STATUSES.includes(row.status)) {
       throw new UserNotEditableException();
     }
     return row;

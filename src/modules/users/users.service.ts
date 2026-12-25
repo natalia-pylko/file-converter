@@ -59,8 +59,11 @@ export class UsersService {
     });
   }
 
-  /** For the per-request session check: only the two columns it needs. */
+  /** For the per-request session check: only the two columns it needs. A non-UUID id is no user: no query. */
   findStatusById(id: string): Promise<Pick<User, 'id' | 'status'> | null> {
+    if (!isUUID(id)) {
+      return Promise.resolve(null);
+    }
     return this.users.findOne({ where: { id }, select: { id: true, status: true } });
   }
 

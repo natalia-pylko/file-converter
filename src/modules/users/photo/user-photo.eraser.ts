@@ -5,7 +5,7 @@ import { UserDataErasers } from '@/core/erasure/user-data-erasers';
 
 import { PhotoStorage } from '../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
-import { UserStatus } from '../user-status.enum';
+import { isBeingDeleted } from '../is-being-deleted';
 import { UsersService } from '../users.service';
 import { StorageCleanupJobsRepository } from './cleanup/storage-cleanup-jobs.repository';
 
@@ -36,7 +36,7 @@ export class UserPhotoEraser implements UserDataEraser, OnModuleInit {
   ): Promise<EraseResult> {
     const user = await this.users.findPhotoRefById(userId);
     // Irreversible: never touch the photo of a user who is not being deleted.
-    if (user?.status !== UserStatus.Deleting && user?.status !== UserStatus.Deleted) {
+    if (!user || !isBeingDeleted(user.status)) {
       return { status: 'permanent_failure', code: 'user_not_deleting' };
     }
     let left = false;

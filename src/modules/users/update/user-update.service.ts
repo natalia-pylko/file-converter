@@ -10,6 +10,7 @@ import { projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UsersSettings } from '../common/users-settings';
 import { DeletionChallengeRevoker } from '../deletion/challenge/deletion-challenge.revoker';
+import { EDITABLE_USER_STATUSES } from '../user-status.constants';
 import { UserStatus } from '../user-status.enum';
 import {
   EmailTakenException,
@@ -28,8 +29,6 @@ import {
   UpdateOutcome,
   UpdateRejection,
 } from './user-update.types';
-
-const EDITABLE: readonly UserStatus[] = [UserStatus.Active, UserStatus.Blocked];
 
 /**
  * Course 3.1.5 PATCH after the access checks. Lock order: policy (only for `blocked`) → user row →
@@ -85,7 +84,7 @@ export class UserUpdateService {
     if (!row) {
       throw new UserNotFoundException();
     }
-    if (!EDITABLE.includes(row.status)) {
+    if (!EDITABLE_USER_STATUSES.includes(row.status)) {
       throw new UserNotEditableException();
     }
 

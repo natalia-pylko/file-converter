@@ -5,7 +5,7 @@ import { Transactional } from 'typeorm-transactional';
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
-import { UserStatus } from '../user-status.enum';
+import { isBeingDeleted } from '../is-being-deleted';
 import { UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import { DeletionAcceptance } from './deletion-acceptance';
@@ -95,7 +95,7 @@ export class UserDeletionService {
     if (job) {
       return toStatusView(job);
     }
-    if (user?.status === UserStatus.Deleting || user?.status === UserStatus.Deleted) {
+    if (isBeingDeleted(user?.status)) {
       this.audit.inconsistent(OPERATION);
       throw new DeletionInconsistentException();
     }
@@ -118,7 +118,7 @@ export class UserDeletionService {
     if (job) {
       return { jobId: job.id, status: job.status, result: 'already_accepted' };
     }
-    if (user.status === UserStatus.Deleting || user.status === UserStatus.Deleted) {
+    if (isBeingDeleted(user.status)) {
       throw new DeletionInconsistentException();
     }
 
