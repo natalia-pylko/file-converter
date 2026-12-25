@@ -1,5 +1,7 @@
 import { ConsoleLogger, LogLevel } from '@nestjs/common';
 
+import { activeTraceIds } from '@/core/telemetry/active-trace-ids';
+
 import { isLogEvent } from './log-event';
 import { requestContext } from './request-context';
 
@@ -41,11 +43,11 @@ export class AppLogger extends ConsoleLogger {
       : (super.stringifyMessage(message, logLevel) as string);
   }
 
-  /** Inside a request every JSON line gets its id, so all lines of one request can be found. */
+  /** Inside a request every JSON line gets its id and trace ids, so all lines of one request can be found. */
   protected getJsonLogObject(message: unknown, options: JsonLogOptions): JsonLogObject {
     const base = super.getJsonLogObject(message, options);
     const requestId = requestContext.requestId();
-    const withRequest = requestId ? { ...base, requestId } : base;
+    const withRequest = { ...base, ...(requestId && { requestId }), ...activeTraceIds() };
 
     return isLogEvent(message) ? { ...withRequest, ...message } : withRequest;
   }
