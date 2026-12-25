@@ -5,7 +5,6 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiExtraModels,
-  ApiForbiddenResponse,
   ApiHeader,
   ApiOperation,
   ApiServiceUnavailableResponse,
@@ -25,9 +24,9 @@ import {
 } from '@/core/http/errors/error-response.dto';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
-import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
+import { ApiSelfOnly } from '../../common/api-self-only.decorator';
 import { ChallengeNotSentException } from '../../common/challenge/challenge-not-sent.exception';
 import { ChallengeAcceptedDto } from '../../common/challenge/dto/challenge-accepted.dto';
 import { ChallengeNotSentResponseDto } from '../../common/challenge/dto/challenge-not-sent-response.dto';
@@ -59,27 +58,6 @@ const NOT_READY = {
   summary: 'Some user data has no eraser, nothing is written or sent',
   value: errorExample(new DeletionNotReadyException()),
 };
-
-/** Shared by the self deletion routes: CSRF header, Self-only 403. */
-const SelfOnly = (): MethodDecorator =>
-  applyDecorators(
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
-    ApiForbiddenResponse({
-      type: ErrorResponseDto,
-      description: 'Only for your own userId, checked before any lookup; an admin uses DELETE',
-      examples: {
-        ownershipDenied: {
-          summary: 'Someone else’s userId',
-          value: errorExample(new OwnershipDeniedException()),
-        },
-      },
-    }),
-  );
 
 const ATTEMPTS_EXHAUSTED = {
   summary: '5 wrong codes closed the challenge, start again',
@@ -148,7 +126,7 @@ export const ApiStartSelfDeletionDocs = (): MethodDecorator =>
         'session → CSRF → users@delete → userId and body (400) → own userId (403) → every ' +
         'module can erase its data (503) → a deletion already started (409) → 60 s pause and 5 letters/hour (429).',
     }),
-    SelfOnly(),
+    ApiSelfOnly('DELETE'),
     ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
@@ -175,7 +153,7 @@ export const ApiResendSelfDeletionDocs = (): MethodDecorator =>
         'Same challenge and method, a new code or link to your current email; attempts back to 0, ' +
         'the old secret stops working at once. 60 s pause and 5 letters/hour as for start.',
     }),
-    SelfOnly(),
+    ApiSelfOnly('DELETE'),
     ApiBody({ type: ResendChallengeDto }),
     ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
@@ -210,7 +188,7 @@ export const ApiConfirmSelfDeletionDocs = (): MethodDecorator =>
         'Without a session a new key is 401. 5 wrong codes close the challenge (the 5th answer is ' +
         'still 400, then 429). Read the progress with the key as `Deletion-Receipt`.',
     }),
-    SelfOnly(),
+    ApiSelfOnly('DELETE'),
     ApiHeader({
       name: 'Idempotency-Key',
       required: true,
