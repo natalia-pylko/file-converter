@@ -6,21 +6,21 @@ import {
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
 
-/** A real tracer for unit tests: finished spans land in `exporter`. Call `stop()` in afterAll. */
-export function startInMemoryTracing() {
+/** A real tracer for the calling describe block only: finished spans land in `exporter`. */
+export function useInMemoryTracing() {
   const exporter = new InMemorySpanExporter();
   const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
-  const contextManager = new AsyncLocalStorageContextManager().enable();
-  context.setGlobalContextManager(contextManager);
-  trace.setGlobalTracerProvider(provider);
 
-  return {
-    exporter,
-    tracer: trace.getTracer('test'),
-    async stop(): Promise<void> {
-      await provider.shutdown();
-      trace.disable();
-      context.disable();
-    },
-  };
+  beforeAll(() => {
+    context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+    trace.setGlobalTracerProvider(provider);
+  });
+  beforeEach(() => exporter.reset());
+  afterAll(async () => {
+    await provider.shutdown();
+    trace.disable();
+    context.disable();
+  });
+
+  return { exporter, tracer: () => trace.getTracer('test') };
 }

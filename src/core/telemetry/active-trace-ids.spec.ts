@@ -1,6 +1,6 @@
 import { INVALID_SPAN_CONTEXT, context, trace } from '@opentelemetry/api';
 
-import { startInMemoryTracing } from '../../../test/support/in-memory-tracing';
+import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
 import { activeTraceIds } from './active-trace-ids';
 
 describe('activeTraceIds', () => {
@@ -9,11 +9,10 @@ describe('activeTraceIds', () => {
   });
 
   describe('with a tracer', () => {
-    const tracing = startInMemoryTracing();
-    afterAll(() => tracing.stop());
+    const tracing = useInMemoryTracing();
 
     it('gives the ids of the current span', () => {
-      tracing.tracer.startActiveSpan('work', (span) => {
+      tracing.tracer().startActiveSpan('work', (span) => {
         const { traceId, spanId } = span.spanContext();
         expect(activeTraceIds()).toEqual({ traceId, spanId });
         span.end();

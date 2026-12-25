@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { errorCodeOf } from '@/core/logging/error-code';
+import { withSpan } from '@/core/telemetry/with-span';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
 import { ConversionPoolBusyError } from './conversion-pool-busy.error';
@@ -63,24 +64,27 @@ export class TransformationRunner {
     type: TransformationType,
     receive: (inputPath: string) => Promise<ReceivedInput>,
   ): Promise<FinishedTransformation> {
-    const attempt: AttemptFields = { transformationId: randomUUID(), userId, type };
-    const release = this.limiter.tryAcquire(userId);
-    let files: TempPair | undefined;
-    try {
-      if (!release) throw new ConversionLimitException();
-      const pair = await this.temp.create();
-      files = pair;
-      const finished = await this.convertAndRecord(attempt, pair, await receive(pair.inputPath));
-      finished.stream.once('close', () => {
-        release();
-        void pair.dispose();
-      });
-      return finished;
-    } catch (error) {
-      release?.();
-      await files?.dispose();
-      throw this.report(error, attempt);
-    }
+    // The span covers receiving, the worker and the history row; sending the stream comes after it.
+    return withSpan('transformation.run', { 'transformation.type': type }, async () => {
+      const attempt: AttemptFields = { transformationId: randomUUID(), userId, type };
+      const release = this.limiter.tryAcquire(userId);
+      let files: TempPair | undefined;
+      try {
+        if (!release) throw new ConversionLimitException();
+        const pair = await this.temp.create();
+        files = pair;
+        const finished = await this.convertAndRecord(attempt, pair, await receive(pair.inputPath));
+        finished.stream.once('close', () => {
+          release();
+          void pair.dispose();
+        });
+        return finished;
+      } catch (error) {
+        release?.();
+        await files?.dispose();
+        throw this.report(error, attempt);
+      }
+    });
   }
 
   /** One log line per attempt; returns what the client gets. */

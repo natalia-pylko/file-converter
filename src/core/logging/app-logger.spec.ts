@@ -1,4 +1,4 @@
-import { startInMemoryTracing } from '../../../test/support/in-memory-tracing';
+import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
 import { AppLogger } from './app-logger';
 import { requestContext } from './request-context';
 
@@ -76,11 +76,10 @@ describe('AppLogger', () => {
 
   describe('production with tracing', () => {
     const logger = AppLogger.create('production');
-    const tracing = startInMemoryTracing();
-    afterAll(() => tracing.stop());
+    const tracing = useInMemoryTracing();
 
     it('adds the trace and span id of the current span', () => {
-      tracing.tracer.startActiveSpan('work', (span) => {
+      tracing.tracer().startActiveSpan('work', (span) => {
         const { traceId, spanId } = span.spanContext();
         const output = captureStdout(() => logger.log(event, 'Auth'));
         span.end();
