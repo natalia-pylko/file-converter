@@ -67,7 +67,7 @@ export class ImageConversionProcesses implements OnApplicationShutdown {
     } catch (error) {
       return { ok: false, code: 'converter_unavailable', errorName: errorCodeOf(error) ?? 'fork' };
     }
-    const ended = endOf(child);
+    const ended = waitForExit(child);
     let done = () => {};
     const result = await new Promise<ImageConversionResult>((resolve) => {
       child.on('message', (message: WorkerMessage) => {
@@ -122,7 +122,7 @@ export class ImageConversionProcesses implements OnApplicationShutdown {
 }
 
 /** Resolves when there is no process any more, with a name of the reason for the log. */
-const endOf = (child: ChildProcess): Promise<string> =>
+const waitForExit = (child: ChildProcess): Promise<string> =>
   new Promise((resolve) => {
     child.once('exit', (code, signal) => resolve(`exit ${code ?? signal}`));
     child.on('error', (error) => {

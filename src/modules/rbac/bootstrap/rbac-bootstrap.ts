@@ -86,7 +86,7 @@ export class RbacBootstrap implements OnApplicationBootstrap {
       return false;
     }
     const assigned = await this.repository.assignRole(userId, ROLE_ADMIN);
-    // The `admin` role may be missing or stripped of rbac@manage (05b edits): still no manager.
+    // The `admin` role may be missing or stripped of rbac@manage by an admin: still no manager.
     if (!(await this.repository.hasActiveRbacManager())) {
       this.audit.bootstrapAdminSkipped('admin_role_lacks_manage', userId);
       return assigned;

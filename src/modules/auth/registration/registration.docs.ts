@@ -41,7 +41,6 @@ const LETTER_NOT_SENT = {
   value: errorExample(new ConfirmationEmailNotSentException()),
 };
 
-/** OpenAPI for `POST /auth/register`. */
 export const ApiRegisterDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({
@@ -85,7 +84,7 @@ export const ApiRegisterDocs = (): MethodDecorator =>
     }),
   );
 
-/** OpenAPI for `POST /auth/register/confirm`; the class needs `@ApiExtraModels` for both body DTOs. */
+/** The class needs `@ApiExtraModels` for both body DTOs. */
 export const ApiConfirmDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({
@@ -152,7 +151,6 @@ export const ApiConfirmDocs = (): MethodDecorator =>
     }),
   );
 
-/** OpenAPI for `POST /auth/register/resend`. */
 export const ApiResendDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({

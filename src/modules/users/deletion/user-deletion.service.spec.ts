@@ -48,7 +48,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     markDeleting: jest.fn(),
   };
   const confirmations = { findByUserIdWithLock: jest.fn() };
-  const access = { lockPolicy: jest.fn(), revokeAll: jest.fn() };
+  const access = { lockPolicy: jest.fn(), revokeAllRoles: jest.fn() };
   const accountChallenges = { revokeAll: jest.fn() };
   const emailChanges = { revokeForInactiveUser: jest.fn() };
   const deletionChallenges = { revokeForExistingJob: jest.fn() };
@@ -60,7 +60,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     create: jest.fn(),
     requeueFailed: jest.fn(),
   };
-  const coverage = { problems: jest.fn() };
+  const coverage = { tablesWithoutEraser: jest.fn() };
   const service = new UserDeletionService(
     users as unknown as UsersService,
     // The real one: the order of locks and writes is what these tests are about.
@@ -94,7 +94,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
   const nothingWritten = () => {
     for (const write of [
       users.markDeleting,
-      access.revokeAll,
+      access.revokeAllRoles,
       accountChallenges.revokeAll,
       emailChanges.revokeForInactiveUser,
       deletionChallenges.revokeForExistingJob,
@@ -114,7 +114,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     }
     confirmations.findByUserIdWithLock.mockImplementation(step('lockConfirmation'));
     access.lockPolicy.mockImplementation(step('lockPolicy'));
-    access.revokeAll.mockImplementation(step('revokeRoles'));
+    access.revokeAllRoles.mockImplementation(step('revokeRoles'));
     users.markDeleting.mockImplementation(step('markDeleting'));
     accountChallenges.revokeAll.mockImplementation(step('revokeAccountChallenges'));
     emailChanges.revokeForInactiveUser.mockImplementation(step('revokeEmailChange'));
@@ -122,7 +122,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     jobs.create.mockImplementation(step('createJob'));
     jobs.findById.mockResolvedValue(null);
     jobs.findByUserIdWithLock.mockResolvedValue(null);
-    coverage.problems.mockReturnValue([]);
+    coverage.tablesWithoutEraser.mockReturnValue([]);
     userIs(UserStatus.Active);
   });
 
@@ -161,7 +161,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
   );
 
   it('user data without an eraser → 503 before any lock or write, no table names in the log', async () => {
-    coverage.problems.mockReturnValue(['secret_table']);
+    coverage.tablesWithoutEraser.mockReturnValue(['secret_table']);
 
     await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(DeletionNotReadyException);
 
@@ -213,7 +213,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
     expect(result).toEqual({ jobId: oldJobId, status: 'queued' });
     expect(jobs.requeueFailed).toHaveBeenCalledWith(oldJobId, expect.any(Date));
     expect(jobs.create).not.toHaveBeenCalled();
-    expect(access.revokeAll).not.toHaveBeenCalled();
+    expect(access.revokeAllRoles).not.toHaveBeenCalled();
   });
 
   it.each([UserStatus.Deleting, UserStatus.Deleted])(
@@ -231,7 +231,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
   );
 
   it('the last manager → the exception passes through, no job, no accepted event', async () => {
-    access.revokeAll.mockRejectedValue(new LastRbacManagerException());
+    access.revokeAllRoles.mockRejectedValue(new LastRbacManagerException());
 
     await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(LastRbacManagerException);
 
@@ -274,7 +274,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
       [target],
       Object.assign(new Error(`deadlock on ${target}`), { code: '40P01' }),
     );
-    access.revokeAll.mockRejectedValue(error);
+    access.revokeAllRoles.mockRejectedValue(error);
 
     const failure = await service.acceptByAdmin(target, jobId).catch((e: unknown) => e);
 
@@ -307,7 +307,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
       ),
     ],
   ])('%s: the log has the stack frames, no id and no SQL', async (name, error) => {
-    access.revokeAll.mockRejectedValue(error);
+    access.revokeAllRoles.mockRejectedValue(error);
     const written = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
     await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(
@@ -323,7 +323,7 @@ describe('UserDeletionService.acceptByAdmin', () => {
   });
 
   it('a lost connection without a code → category database_unavailable', async () => {
-    access.revokeAll.mockRejectedValue(new Error('Connection terminated unexpectedly'));
+    access.revokeAllRoles.mockRejectedValue(new Error('Connection terminated unexpectedly'));
 
     await expect(service.acceptByAdmin(target, jobId)).rejects.toThrow(
       DeletionUnavailableException,

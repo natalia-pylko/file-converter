@@ -73,7 +73,7 @@ const tokensUnavailable = (description: string): MethodDecorator =>
     },
   });
 
-/** OpenAPI for `POST /auth/login`; kept out of the controller so the handler stays readable. */
+/** Kept out of the controller so the handler stays readable. */
 export const ApiLoginDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({
@@ -158,7 +158,6 @@ export const ApiLoginDocs = (): MethodDecorator =>
     }),
   );
 
-/** OpenAPI for `POST /auth/login/confirm`. */
 export const ApiLoginConfirmDocs = (): MethodDecorator =>
   applyDecorators(
     ApiExtraModels(LoginConfirmOtpDto, LoginConfirmMagicLinkDto),
@@ -236,7 +235,6 @@ export const ApiLoginConfirmDocs = (): MethodDecorator =>
     ),
   );
 
-/** OpenAPI for `POST /auth/login/resend`. */
 export const ApiLoginResendDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({
@@ -319,7 +317,6 @@ export const ApiLoginResendDocs = (): MethodDecorator =>
     }),
   );
 
-/** OpenAPI for `POST /auth/refresh`. */
 export const ApiRefreshDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({
@@ -348,7 +345,6 @@ export const ApiRefreshDocs = (): MethodDecorator =>
     ),
   );
 
-/** OpenAPI for `POST /auth/logout`. */
 export const ApiLogoutDocs = (): MethodDecorator =>
   applyDecorators(
     ApiOperation({

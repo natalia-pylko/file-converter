@@ -59,11 +59,7 @@ export class TransformationDownloadService {
 
   private async openFile(request: DownloadRequest): Promise<DownloadedFile> {
     const { actorUserId, targetUserId, itemId } = request;
-    // A non-UUID id is no user; asking Postgres for it would be a 500.
-    if (
-      targetUserId !== undefined &&
-      !(isUUID(targetUserId) && (await this.users.findStatusById(targetUserId)))
-    ) {
+    if (targetUserId !== undefined && !(await this.users.findStatusById(targetUserId))) {
       throw new UserNotFoundException();
     }
     const row = isUUID(itemId)

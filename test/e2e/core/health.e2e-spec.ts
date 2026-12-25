@@ -81,14 +81,14 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     await app
       .get(DataSource)
       .query('UPDATE rbac_policy_state SET version = version + 1 WHERE id = 1');
-    await expect(store.current()).rejects.toThrow();
+    await expect(store.freshSnapshot()).rejects.toThrow();
 
     const down = await app.inject({ method: 'GET', url: '/health/ready' });
     expect(down.statusCode).toBe(503);
     expect(down.json()).toMatchObject({ details: { rbac: { status: 'down' } } });
 
     failing.mockRestore();
-    await store.current();
+    await store.freshSnapshot();
     const up = await app.inject({ method: 'GET', url: '/health/ready' });
     expect(up.statusCode).toBe(200);
   });

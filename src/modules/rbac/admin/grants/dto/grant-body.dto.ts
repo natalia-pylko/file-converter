@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsUUID, ValidateIf } from 'class-validator';
+import { IsUUID } from 'class-validator';
+
+import { IfPresent } from '@/core/validation/if-present.decorator';
 
 import { RBAC_ACTIONS_MAX } from '../../common/rbac-admin.constants';
 import { RbacNames } from '../../common/rbac-name.decorator';
@@ -33,7 +35,7 @@ export class GrantBodyDto {
       'actions of this permission (another permission’s action is 400).',
   })
   // Only a missing key means «all»; null is a malformed body (400).
-  @ValidateIf((_body, value) => value !== undefined)
+  @IfPresent()
   @RbacNames(0)
   actions?: string[];
 }

@@ -53,7 +53,7 @@ export class RbacGrantsService {
   async create(body: GrantBodyDto): Promise<GrantDto> {
     try {
       return await this.runner.run(async () => {
-        const actions = await this.resolve(body);
+        const actions = await this.resolveGrantActions(body);
         const grant = await this.grants.save(
           this.grants.create({
             roleId: body.roleId,
@@ -65,7 +65,7 @@ export class RbacGrantsService {
         return GrantDto.from(grant, actions.all ? [] : actions.names);
       });
     } catch (error) {
-      throw translate(error);
+      throw mapUniqueViolation(error);
     }
   }
 
@@ -74,7 +74,7 @@ export class RbacGrantsService {
     try {
       return await this.runner.run(async () => {
         await this.findOrFail(id);
-        const actions = await this.resolve(body);
+        const actions = await this.resolveGrantActions(body);
         await this.grants.update(
           { id },
           {
@@ -89,7 +89,7 @@ export class RbacGrantsService {
         return GrantDto.from(await this.findOrFail(id), actions.all ? [] : actions.names);
       });
     } catch (error) {
-      throw translate(error);
+      throw mapUniqueViolation(error);
     }
   }
 
@@ -111,7 +111,7 @@ export class RbacGrantsService {
    * Inside the runner (after the lock): the FK cannot tell that an action belongs to this
    * permission, and the snapshot rejects a foreign one, so this check is the guard.
    */
-  private async resolve(body: GrantBodyDto): Promise<ResolvedActions> {
+  private async resolveGrantActions(body: GrantBodyDto): Promise<ResolvedActions> {
     if (!(await this.roles.existsBy({ id: body.roleId }))) throw new RbacRoleNotFoundException();
     if (!(await this.permissions.existsBy({ id: body.permissionId }))) {
       throw new RbacPermissionNotFoundException();
@@ -132,7 +132,7 @@ export class RbacGrantsService {
   }
 }
 
-function translate(error: unknown): unknown {
+function mapUniqueViolation(error: unknown): unknown {
   return isUniqueViolation(error, GRANTS_ROLE_PERMISSION_UNIQUE)
     ? new RbacGrantExistsException()
     : error;

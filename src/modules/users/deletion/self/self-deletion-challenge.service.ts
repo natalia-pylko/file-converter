@@ -69,7 +69,7 @@ export class SelfDeletionChallengeService {
     this.assertReady();
     const { method } = this.settings;
     const secret = generateSecret(method);
-    const created = await this.safely(() =>
+    const created = await this.writeSafely(() =>
       this.replaceOpenChallenge(userId, method, this.secrets.hash(secret)),
     );
     this.audit.created(method);
@@ -112,7 +112,7 @@ export class SelfDeletionChallengeService {
   /** Same challenge and method, a new secret to the current address. */
   async resend(userId: string, challengeId: string): Promise<ChallengeAcceptedDto> {
     this.assertReady();
-    const outcome = await this.safely(() => this.resendInTransaction(userId, challengeId));
+    const outcome = await this.writeSafely(() => this.resendInTransaction(userId, challengeId));
     if (outcome.kind !== 'resent') {
       this.audit.rejected(outcome.reason);
       throw toRefusalException(outcome.kind);
@@ -160,7 +160,7 @@ export class SelfDeletionChallengeService {
 
   /** Before the letter: a deletion that no eraser set can finish must not be offered. */
   private assertReady(): void {
-    if (this.coverage.problems().length > 0) {
+    if (this.coverage.tablesWithoutEraser().length > 0) {
       this.deletionAudit.notReady('self_deletion');
       throw new DeletionNotReadyException();
     }
@@ -184,7 +184,7 @@ export class SelfDeletionChallengeService {
     }
   }
 
-  private async safely<T>(write: () => Promise<T>): Promise<T> {
+  private async writeSafely<T>(write: () => Promise<T>): Promise<T> {
     try {
       return await write();
     } catch (error) {

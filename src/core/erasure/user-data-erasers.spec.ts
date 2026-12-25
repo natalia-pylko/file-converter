@@ -35,7 +35,7 @@ describe('UserDataErasers', () => {
 
   it('covers the tables of the erasers and the explicitly covered ones', () => {
     erasers.register(eraser('photo', ['photos']));
-    erasers.cover(['roles', 'codes']);
+    erasers.markCovered(['roles', 'codes']);
 
     expect([...erasers.coveredTables()].sort()).toEqual(['codes', 'photos', 'roles']);
   });

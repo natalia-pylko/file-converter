@@ -17,7 +17,7 @@ export class RbacAuthorizationPolicy extends AuthorizationPolicy {
     permission: string,
     action: string,
   ): Promise<AuthorizationDecision> {
-    const snapshot = await this.store.current();
+    const snapshot = await this.store.freshSnapshot();
     return {
       allowed: isAllowed(snapshot, userId, permission, action),
       policyVersion: snapshot.version,

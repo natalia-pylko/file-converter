@@ -63,7 +63,7 @@ export class UserDeletionModule implements OnModuleInit {
 
   // What UserAnonymizer cleans in its transaction needs no eraser.
   onModuleInit(): void {
-    this.erasers.cover([
+    this.erasers.markCovered([
       'user_roles',
       'email_confirmations',
       'login_challenges',

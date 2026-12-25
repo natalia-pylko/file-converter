@@ -17,7 +17,7 @@ export const createImageConverter = (
   target,
   convert: async ({ inputPath, outputPath, signal, options = {} }) => {
     // A wrong or animated file takes no process slot; the history still gets its `error` row.
-    // SVG is text: parsing it here would block the event loop for seconds (§3), the process checks it.
+    // SVG is text: parsing it here would block the event loop for seconds, the process checks it.
     const refused = source === 'svg' ? null : await precheckImage(inputPath, source);
     if (refused) {
       return { ok: false, code: refused };

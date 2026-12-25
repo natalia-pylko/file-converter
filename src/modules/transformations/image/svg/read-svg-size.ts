@@ -4,7 +4,7 @@ import type { DeclaredSize, SvgSize } from './svg.types';
 /** A number glued to its unit, as SVG writes a length. */
 const LENGTH = /^\s*(\d*\.?\d+)([a-z]*)\s*$/i;
 
-/** Decision §3: absolute units at 96 per inch; a side the file cannot fix (`%`, `em`) is absent. */
+/** Absolute units at 96 per inch; a side the file cannot fix (`%`, `em`) is absent. */
 export function readSvgSize(attributes: ReadonlyMap<string, string>): DeclaredSize {
   const width = toPx(attributes.get('width'));
   const height = toPx(attributes.get('height'));

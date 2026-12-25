@@ -110,14 +110,14 @@ export class DeletionJobsRepository {
     errorCode: string,
     nextAttemptAt: Date,
   ): Promise<boolean> {
-    return this.release(id, leaseUntil, DeletionJobStatus.Queued, errorCode, nextAttemptAt);
+    return this.releaseLease(id, leaseUntil, DeletionJobStatus.Queued, errorCode, nextAttemptAt);
   }
 
   markFailed(id: string, leaseUntil: Date, errorCode: string): Promise<boolean> {
-    return this.release(id, leaseUntil, DeletionJobStatus.Failed, errorCode, null);
+    return this.releaseLease(id, leaseUntil, DeletionJobStatus.Failed, errorCode, null);
   }
 
-  private async release(
+  private async releaseLease(
     id: string,
     leaseUntil: Date,
     status: DeletionJobStatus,

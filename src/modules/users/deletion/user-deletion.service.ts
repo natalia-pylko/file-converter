@@ -5,7 +5,7 @@ import { Transactional } from 'typeorm-transactional';
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
-import { UserStatus } from '../user-status.enum';
+import { isBeingDeleted } from '../is-being-deleted';
 import { UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import { DeletionAcceptance } from './deletion-acceptance';
@@ -48,7 +48,7 @@ export class UserDeletionService {
   /** Course 3.1.6 DELETE after the access checks; `jobId` is the client's idempotency key. */
   async acceptByAdmin(targetUserId: string, jobId: string): Promise<AcceptedDeletion> {
     // Before any write: a job that no eraser set can finish must not exist (course §1.4).
-    if (this.coverage.problems().length > 0) {
+    if (this.coverage.tablesWithoutEraser().length > 0) {
       this.audit.notReady(OPERATION);
       throw new DeletionNotReadyException();
     }
@@ -95,7 +95,7 @@ export class UserDeletionService {
     if (job) {
       return toStatusView(job);
     }
-    if (user?.status === UserStatus.Deleting || user?.status === UserStatus.Deleted) {
+    if (isBeingDeleted(user?.status)) {
       this.audit.inconsistent(OPERATION);
       throw new DeletionInconsistentException();
     }
@@ -118,11 +118,11 @@ export class UserDeletionService {
     if (job) {
       return { jobId: job.id, status: job.status, result: 'already_accepted' };
     }
-    if (user.status === UserStatus.Deleting || user.status === UserStatus.Deleted) {
+    if (isBeingDeleted(user.status)) {
       throw new DeletionInconsistentException();
     }
 
-    await this.acceptance.begin(targetUserId, jobId, new Date());
+    await this.acceptance.startDeletion(targetUserId, jobId, new Date());
     return { jobId, status: DeletionJobStatus.Queued, result: 'accepted' };
   }
 

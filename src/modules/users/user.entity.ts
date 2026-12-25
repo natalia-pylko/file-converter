@@ -56,7 +56,7 @@ export class User {
   })
   status: UserStatus;
 
-  /** NFC, 1-80 code points, null when not set. The writer (feature 07) normalizes; the CHECK is the last guard. */
+  /** NFC, 1-80 code points, null when not set. The writer normalizes; the CHECK is the last guard. */
   @Column({ name: 'display_name', type: 'varchar', length: 80, nullable: true })
   displayName: string | null;
 

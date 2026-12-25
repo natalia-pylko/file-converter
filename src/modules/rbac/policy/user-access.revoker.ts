@@ -35,7 +35,7 @@ export class UserAccessRevoker {
 
   /** Call while the user is still `active`: the "was there a manager" check counts them only then. */
   @Transactional({ propagation: Propagation.MANDATORY })
-  async revokeAll(userId: string): Promise<void> {
+  async revokeAllRoles(userId: string): Promise<void> {
     const hadManager = await this.repository.hasActiveRbacManager();
     await this.userRoles.delete({ userId });
     if (hadManager && !(await this.repository.hasActiveRbacManager())) {

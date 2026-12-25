@@ -38,7 +38,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       await this.removeUnfinished();
     } catch (error) {
-      this.unavailable('init', error);
+      this.storageFailure('init', error);
     }
   }
 
@@ -62,7 +62,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
       await link(temp, join(this.dir, key));
     } catch (error) {
       if (errorCodeOrName(error) !== 'EEXIST') {
-        throw this.unavailable('save', error);
+        throw this.storageFailure('save', error);
       }
     } finally {
       content.destroy();
@@ -83,11 +83,11 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
         throw error;
       }
     } catch (error) {
-      const failure = await this.failureBehind(error);
+      const failure = await this.findStorageFailure(error);
       if (!failure) {
         return { status: 'not_found' };
       }
-      throw this.unavailable('read', failure);
+      throw this.storageFailure('read', failure);
     }
   }
 
@@ -97,11 +97,11 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
       await unlink(file);
       return 'deleted';
     } catch (error) {
-      const failure = await this.failureBehind(error);
+      const failure = await this.findStorageFailure(error);
       if (!failure) {
         return 'not_found';
       }
-      throw this.unavailable('delete', failure);
+      throw this.storageFailure('delete', failure);
     }
   }
 
@@ -114,7 +114,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
   }
 
   /** Null: only the object is missing. A missing marker or folder is a broken storage. */
-  private async failureBehind(error: unknown): Promise<unknown> {
+  private async findStorageFailure(error: unknown): Promise<unknown> {
     if (errorCodeOrName(error) !== 'ENOENT') {
       return error;
     }
@@ -126,7 +126,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
     }
   }
 
-  private unavailable(operation: string, error: unknown): ResultStorageUnavailableError {
+  private storageFailure(operation: string, error: unknown): ResultStorageUnavailableError {
     const errorCode =
       error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
     this.logger.warn({

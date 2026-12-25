@@ -1,6 +1,6 @@
 import type { ChallengeRejectReason } from '@/modules/auth/audit/auth-audit.types';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { confirmationExpired } from '@/core/email-challenge/email-challenge.policy';
+import { isConfirmationExpired } from '@/core/email-challenge/email-challenge.policy';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import type { LoginChallenge } from './login-challenge.entity';
@@ -30,9 +30,8 @@ export function consumedRejection(
 }
 
 /**
- * Why the attempt itself can't be confirmed, before the user and the secret are checked; null = go on.
- * Order matters: an exhausted attempt stays 429 even with the right code, and an expired or
- * used one must not count a wrong code.
+ * Order matters: an exhausted attempt stays 429 even with the right code, and an expired or used
+ * one must not count a wrong code.
  */
 export function rejectionOf(
   attempt: AttemptState,
@@ -46,7 +45,7 @@ export function rejectionOf(
   if (attempt.method !== method) {
     return { kind: 'invalid', reason: 'method_mismatch' };
   }
-  if (confirmationExpired(attempt.lastSentAt, now)) {
+  if (isConfirmationExpired(attempt.lastSentAt, now)) {
     return { kind: 'invalid', reason: 'expired' };
   }
   return null;

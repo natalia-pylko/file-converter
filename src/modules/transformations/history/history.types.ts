@@ -29,7 +29,6 @@ export type HistoryScope = 'self' | 'admin';
 
 export type CursorProblem = 'format' | 'version' | 'position' | 'query_mismatch';
 
-/** One history row as the SQL returns it. */
 export interface HistoryRow {
   id: string;
   type: TransformationType;

@@ -3,7 +3,6 @@ import {
   ApiBody,
   ApiConsumes,
   ApiGatewayTimeoutResponse,
-  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   type ApiResponseExamples,
@@ -15,6 +14,7 @@ import {
   errorExample,
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
+import { ApiCsrfHeader } from '@/core/http/csrf/api-csrf-header.decorator';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 
@@ -33,7 +33,6 @@ interface ConversionDocs {
   contentTypes: readonly string[];
   /** Schemas of the form fields that only this route has. */
   fields?: Record<string, { type: string; description: string; example?: string }>;
-  /** Further 503 examples. */
   unavailable?: Record<string, ApiResponseExamples>;
 }
 
@@ -54,12 +53,7 @@ export const ApiConversion = ({
   unavailable = {},
 }: ConversionDocs): MethodDecorator =>
   applyDecorators(
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
+    ApiCsrfHeader(),
     ApiConsumes('multipart/form-data'),
     ApiBody({
       schema: {

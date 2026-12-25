@@ -51,7 +51,7 @@ export class RbacPermissionsService {
         return PermissionDto.from(permission, body.actions);
       });
     } catch (error) {
-      throw translate(error);
+      throw mapUniqueViolation(error);
     }
   }
 
@@ -86,7 +86,7 @@ export class RbacPermissionsService {
       if (isRestrictViolation(error, GRANT_ACTIONS_PERMISSION_ACTION_FK)) {
         throw new RbacActionInUseException();
       }
-      throw translate(error);
+      throw mapUniqueViolation(error);
     }
   }
 
@@ -107,7 +107,7 @@ export class RbacPermissionsService {
       ) {
         throw new RbacInUseException();
       }
-      throw translate(error);
+      throw mapUniqueViolation(error);
     }
   }
 
@@ -124,6 +124,6 @@ export class RbacPermissionsService {
   }
 }
 
-function translate(error: unknown): unknown {
+function mapUniqueViolation(error: unknown): unknown {
   return isUniqueViolation(error, PERMISSIONS_NAME_UNIQUE) ? new RbacNameTakenException() : error;
 }

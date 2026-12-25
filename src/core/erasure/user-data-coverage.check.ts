@@ -34,7 +34,7 @@ export class UserDataCoverageCheck implements OnApplicationBootstrap {
     }
   }
 
-  problems(): readonly string[] {
+  tablesWithoutEraser(): readonly string[] {
     return this.uncovered;
   }
 }

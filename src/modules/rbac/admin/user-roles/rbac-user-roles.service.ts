@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 
-import { UserStatus } from '@/modules/users/user-status.enum';
+import { isBeingDeleted } from '@/modules/users/is-being-deleted';
 import { UsersService } from '@/modules/users/users.service';
 
 import { Role } from '../../entities/role.entity';
@@ -35,7 +35,7 @@ export class RbacUserRolesService {
     return this.runner.run(async () => {
       // Read under the policy lock: user deletion takes the same lock first.
       const { status } = await this.findUser(userId);
-      if (status === UserStatus.Deleting || status === UserStatus.Deleted) {
+      if (isBeingDeleted(status)) {
         throw new RbacUserBeingDeletedException();
       }
       if (

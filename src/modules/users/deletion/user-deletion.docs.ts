@@ -16,6 +16,7 @@ import {
   errorExample,
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
+import { ApiCsrfHeader } from '@/core/http/csrf/api-csrf-header.decorator';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER, ThrottlerName } from '@/core/throttler/use-throttler.decorator';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
@@ -47,13 +48,7 @@ export const ApiDeleteUserDocs = (): MethodDecorator =>
         '(403, even for an id that does not exist) → key used for another user (409) → lookup (404) ' +
         '→ last active RBAC admin (409).',
     }),
-    // Not @ApiCsrfProtection(): its 403 would replace the guard's 403 examples in the document.
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
+    ApiCsrfHeader(),
     ApiHeader({
       name: 'Idempotency-Key',
       required: true,
