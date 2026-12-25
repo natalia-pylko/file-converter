@@ -450,6 +450,42 @@ describe('configValidationSchema', () => {
     expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });
 
+  describe('password hash cost', () => {
+    const development = { ...baseEnv, NODE_ENV: 'development' };
+
+    it("argon2's own cost by default", () => {
+      expect(configValidationSchema.validate(development).value).toMatchObject({
+        PASSWORD_HASH_MEMORY_KIB: 65536,
+        PASSWORD_HASH_TIME_COST: 3,
+      });
+    });
+
+    it.each([
+      ['PASSWORD_HASH_MEMORY_KIB', '19456', '19455'],
+      ['PASSWORD_HASH_TIME_COST', '2', '1'],
+    ])('%s: OWASP minimum %s outside tests, %s stops the start', (key, minimum, below) => {
+      expect(errorFor({ ...development, [key]: minimum })).toBeUndefined();
+      expect(errorFor({ ...development, [key]: below })).toContain(key);
+      expect(
+        errorFor({
+          ...development,
+          NODE_ENV: 'production',
+          CORS_ORIGINS: 'https://app.example.com',
+          PUBLIC_API_BASE_URL: 'https://api.example.com',
+          [key]: below,
+        }),
+      ).toContain(key);
+    });
+
+    it.each([
+      ['PASSWORD_HASH_MEMORY_KIB', '1024', '1023'],
+      ['PASSWORD_HASH_TIME_COST', '1', '0'],
+    ])('%s: down to %s under NODE_ENV=test, not %s', (key, minimum, below) => {
+      expect(errorFor({ ...baseEnv, [key]: minimum })).toBeUndefined();
+      expect(errorFor({ ...baseEnv, [key]: below })).toContain(key);
+    });
+  });
+
   it('attempt retention: 30 days once a day by default', () => {
     expect(configValidationSchema.validate(baseEnv).value).toMatchObject({
       CHALLENGE_RETENTION_DAYS: 30,

@@ -12,6 +12,9 @@ process.env.COOKIE_SECRET = 'test-cookie-secret-of-at-least-32-characters';
 // Instant activation; confirmation e2e override RegistrationSettings instead (env is frozen on import).
 process.env.REGISTRATION_CONFIRMATION_ENABLED = 'false';
 process.env.CONFIRMATION_HMAC_SECRET = 'test-hmac-secret-of-at-least-32-characters';
+// The lowest argon2 cost (allowed only under NODE_ENV=test): ~2 ms per hash instead of ~85 ms.
+process.env.PASSWORD_HASH_MEMORY_KIB = '1024';
+process.env.PASSWORD_HASH_TIME_COST = '1';
 process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-of-at-least-32-bytes';
 process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-of-at-least-32-bytes';
 process.env.AUDIT_HMAC_KEY = 'test-audit-hmac-key-of-at-least-32-bytes';
