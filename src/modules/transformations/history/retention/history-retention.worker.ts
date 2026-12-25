@@ -1,6 +1,6 @@
-import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { SchedulerRegistry } from '@nestjs/schedule';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 
+import { BackgroundTasks } from '@/core/background/background-tasks';
 import { errorCodeOrName } from '@/core/logging/error-code';
 
 import { deleteStoredFiles, removeStagedCopies } from '../../storage/delete-stored-files';
@@ -13,7 +13,7 @@ import {
   MAX_BATCHES_PER_TICK,
   RETENTION_BATCH,
   RETENTION_FIRST_RUN_DELAY_MS,
-  RETENTION_FIRST_RUN_NAME,
+  RETENTION_HUNG_AFTER_MS,
   RETENTION_INTERVAL_NAME,
 } from './history-retention.constants';
 import { HistoryRetentionRepository } from './history-retention.repository';
@@ -22,14 +22,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Course 5.2.3: history older than the retention period goes, in small batches, on a timer. */
 @Injectable()
-export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplicationShutdown {
-  /** A tick still running makes the next one skip: no overlap within one instance. */
-  private running = false;
-
+export class HistoryRetentionWorker implements OnApplicationBootstrap {
   constructor(
     private readonly rows: HistoryRetentionRepository,
     private readonly settings: HistorySettings,
-    private readonly scheduler: SchedulerRegistry,
+    private readonly tasks: BackgroundTasks,
     private readonly audit: HistoryAudit,
     private readonly storage: ResultStorage,
     private readonly staging: ResultStaging,
@@ -38,33 +35,24 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
 
   onApplicationBootstrap(): void {
     if (!this.settings.retentionEnabled) return;
-    this.scheduler.addInterval(
-      RETENTION_INTERVAL_NAME,
-      setInterval(() => void this.tick(), this.settings.retentionIntervalMs),
-    );
-    this.scheduler.addTimeout(
-      RETENTION_FIRST_RUN_NAME,
-      setTimeout(() => void this.tick(), RETENTION_FIRST_RUN_DELAY_MS),
-    );
-  }
-
-  onApplicationShutdown(): void {
-    if (this.scheduler.doesExist('interval', RETENTION_INTERVAL_NAME)) {
-      this.scheduler.deleteInterval(RETENTION_INTERVAL_NAME);
-    }
-    if (this.scheduler.doesExist('timeout', RETENTION_FIRST_RUN_NAME)) {
-      this.scheduler.deleteTimeout(RETENTION_FIRST_RUN_NAME);
-    }
+    this.tasks.start({
+      name: RETENTION_INTERVAL_NAME,
+      intervalMs: this.settings.retentionIntervalMs,
+      firstRunDelayMs: RETENTION_FIRST_RUN_DELAY_MS,
+      hungAfterMs: RETENTION_HUNG_AFTER_MS,
+      run: (signal) => this.runOnce(new Date(), signal),
+      onError: (error) => this.audit.retentionFailed(errorCodeOrName(error)),
+    });
   }
 
   /** Deletes what is past retention, up to the per-run maximum; returns how many rows. */
-  async runOnce(now = new Date()): Promise<number> {
+  async runOnce(now = new Date(), signal?: AbortSignal): Promise<number> {
     const before = new Date(now.getTime() - this.settings.retentionDays * DAY_MS);
     const startedAt = Date.now();
     let total = 0;
     const skip: string[] = [];
     try {
-      for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch += 1) {
+      for (let batch = 0; batch < MAX_BATCHES_PER_TICK && !signal?.aborted; batch += 1) {
         const batchResult = await this.rows.deleteOlderThan(
           before,
           RETENTION_BATCH,
@@ -92,18 +80,5 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
       if (total > 0) this.audit.retentionDeleted(total, Date.now() - startedAt);
     }
     return total;
-  }
-
-  private async tick(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    try {
-      await this.runOnce();
-    } catch (error) {
-      // A timer must never throw: the next tick tries again.
-      this.audit.retentionFailed(errorCodeOrName(error));
-    } finally {
-      this.running = false;
-    }
   }
 }

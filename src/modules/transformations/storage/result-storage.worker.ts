@@ -1,6 +1,7 @@
-import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { SchedulerRegistry } from '@nestjs/schedule';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 
+import { BackgroundTasks } from '@/core/background/background-tasks';
+import { HUNG_AFTER_MS } from '@/core/background/background-tasks.constants';
 import { errorCodeOrName } from '@/core/logging/error-code';
 
 import { deleteStoredFile } from './delete-stored-files';
@@ -17,7 +18,6 @@ import {
   PENDING_TIMEOUT_MS,
   SAVE_BATCH,
   STORAGE_WORKER_FIRST_RUN_DELAY_MS,
-  STORAGE_WORKER_FIRST_RUN_NAME,
   STORAGE_WORKER_INTERVAL_NAME,
 } from './result-storage.constants';
 import { ResultStorageSettings } from './result-storage.settings';
@@ -33,9 +33,7 @@ interface SaveAttempt {
 
 /** Writes staged results and drops expired files; safe with several instances (SKIP LOCKED). */
 @Injectable()
-export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicationShutdown {
-  /** A tick still running makes the next one skip; shutdown waits for it. */
-  private current: Promise<void> | null = null;
+export class ResultStorageWorker implements OnApplicationBootstrap {
   private sweptAt = 0;
 
   constructor(
@@ -43,47 +41,39 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
     private readonly staging: ResultStaging,
     private readonly storage: ResultStorage,
     private readonly settings: ResultStorageSettings,
-    private readonly scheduler: SchedulerRegistry,
+    private readonly tasks: BackgroundTasks,
     private readonly audit: ResultStorageAudit,
   ) {}
 
   onApplicationBootstrap(): void {
     if (!this.settings.workerEnabled) return;
-    this.scheduler.addInterval(
-      STORAGE_WORKER_INTERVAL_NAME,
-      setInterval(() => this.tick(), this.settings.workerIntervalMs),
-    );
-    this.scheduler.addTimeout(
-      STORAGE_WORKER_FIRST_RUN_NAME,
-      setTimeout(() => this.tick(), STORAGE_WORKER_FIRST_RUN_DELAY_MS),
-    );
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    if (this.scheduler.doesExist('interval', STORAGE_WORKER_INTERVAL_NAME)) {
-      this.scheduler.deleteInterval(STORAGE_WORKER_INTERVAL_NAME);
-    }
-    if (this.scheduler.doesExist('timeout', STORAGE_WORKER_FIRST_RUN_NAME)) {
-      this.scheduler.deleteTimeout(STORAGE_WORKER_FIRST_RUN_NAME);
-    }
-    // The pool closes after this hook: not in the middle of a transaction.
-    await this.current;
+    this.tasks.start({
+      name: STORAGE_WORKER_INTERVAL_NAME,
+      intervalMs: this.settings.workerIntervalMs,
+      firstRunDelayMs: STORAGE_WORKER_FIRST_RUN_DELAY_MS,
+      hungAfterMs: HUNG_AFTER_MS,
+      run: (signal) => this.runOnce(new Date(), signal),
+      onError: (error) => this.audit.tickFailed(errorCodeOrName(error)),
+    });
   }
 
   /** One run: writes a batch of pending results, then deletes a batch of expired files. */
-  async runOnce(now = new Date()): Promise<{ saved: number; expired: number }> {
-    const saved = await this.savePending(now);
-    const expired = await this.deleteExpired(now);
-    await this.removeAbandonedCopies(now);
+  async runOnce(
+    now = new Date(),
+    signal?: AbortSignal,
+  ): Promise<{ saved: number; expired: number }> {
+    const saved = await this.savePending(now, signal);
+    const expired = await this.deleteExpired(now, signal);
+    await this.removeAbandonedCopies(now, signal);
     return { saved, expired };
   }
 
   /** Returns how many rows became `available`. */
-  private async savePending(now: Date): Promise<number> {
+  private async savePending(now: Date, signal?: AbortSignal): Promise<number> {
     let saved = 0;
     // One broken file must not hold back the rows behind it.
     const retried: string[] = [];
-    for (let taken = 0; taken < SAVE_BATCH; taken += 1) {
+    for (let taken = 0; taken < SAVE_BATCH && !signal?.aborted; taken += 1) {
       let done: { key: string; report: SaveReport } | undefined;
       const found = await this.rows.processNextPending(retried, async (row) => {
         const startedAt = Date.now();
@@ -117,11 +107,11 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
     return saved;
   }
 
-  private async deleteExpired(now: Date): Promise<number> {
+  private async deleteExpired(now: Date, signal?: AbortSignal): Promise<number> {
     let expired = 0;
     // A stuck object must not hold back the files behind it.
     const retried: string[] = [];
-    for (let taken = 0; taken < EXPIRE_BATCH; taken += 1) {
+    for (let taken = 0; taken < EXPIRE_BATCH && !signal?.aborted; taken += 1) {
       let deleted: boolean | undefined;
       const found = await this.rows.processNextExpired(now, retried, async (row) => {
         deleted = await deleteStoredFile(this.storage, this.audit, 'expired', row);
@@ -135,7 +125,8 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
   }
 
   /** Copies left by a crash or a failed removal: no row will ever delete them. */
-  private async removeAbandonedCopies(now: Date): Promise<void> {
+  private async removeAbandonedCopies(now: Date, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return;
     if (now.getTime() - this.sweptAt < ABANDONED_SWEEP_INTERVAL_MS) return;
     const keys = await this.staging.listOlderThan(
       new Date(now.getTime() - ABANDONED_COPY_AFTER_MS),
@@ -144,7 +135,10 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
       const needed = await this.rows.findPendingKeys(keys);
       const abandoned = keys.filter((key) => !needed.has(key));
       let removed = 0;
-      for (const key of abandoned) if (await this.staging.remove(key)) removed += 1;
+      for (const key of abandoned) {
+        if (signal?.aborted) break;
+        if (await this.staging.remove(key)) removed += 1;
+      }
       if (removed > 0) this.audit.abandonedRemoved(removed);
     }
     this.sweptAt = now.getTime();
@@ -185,18 +179,5 @@ export class ResultStorageWorker implements OnApplicationBootstrap, OnApplicatio
         error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
       return { outcome: { status: 'retry' }, errorCode };
     }
-  }
-
-  private tick(): void {
-    if (this.current) return;
-    this.current = this.runOnce()
-      // A timer must never throw: the next tick tries again.
-      .then(
-        () => undefined,
-        (error: unknown) => this.audit.tickFailed(errorCodeOrName(error)),
-      )
-      .finally(() => {
-        this.current = null;
-      });
   }
 }
