@@ -17,6 +17,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
+import { ChallengeRetentionModule } from '@/modules/challenge-retention/challenge-retention.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 import { TransformationHistoryModule } from '@/modules/transformations/history/transformation-history.module';
 import { ImageTransformationsModule } from '@/modules/transformations/image/image-transformations.module';
@@ -56,6 +57,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     AuthModule,
     AuthorizationModule,
     RbacModule,
+    ChallengeRetentionModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpExceptionFilter },

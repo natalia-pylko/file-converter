@@ -278,6 +278,17 @@ export const configValidationSchema = Joi.object<Config>({
   DELETION_WORKER_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(10000),
   DELETION_WORKER_LEASE_SECONDS: Joi.number().integer().min(60).optional().default(300),
 
+  // Login, email change and deletion attempts last sent more than N days ago are removed.
+  CHALLENGE_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(30),
+  CHALLENGE_RETENTION_ENABLED: Joi.boolean().optional().default(true),
+  // Upper bound: setInterval takes at most a signed 32-bit delay.
+  CHALLENGE_RETENTION_INTERVAL_MS: Joi.number()
+    .integer()
+    .min(1000)
+    .max(2147483647)
+    .optional()
+    .default(86400000),
+
   // File conversion (4.2.1): input limit of each format is 10 MiB by default.
   TRANSFORM_TEMP_DIR: Joi.string().optional().default('./storage/tmp'),
   TRANSFORM_CSV_MAX_BYTES: maxInputBytes(),

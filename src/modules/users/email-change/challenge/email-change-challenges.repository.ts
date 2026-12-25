@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { deleteChallengesSentBefore } from '@/core/email-challenge/delete-challenges-sent-before';
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 
 import { EmailChangeConsumedReason } from './email-change-consumed-reason.enum';
@@ -60,6 +61,11 @@ export class EmailChangeChallengesRepository {
 
   async deleteByUserId(userId: string): Promise<void> {
     await this.challenges.delete({ userId });
+  }
+
+  /** Retention: one batch of attempts last sent before `before`. */
+  deleteSentBefore(before: Date, limit: number): Promise<number> {
+    return deleteChallengesSentBefore(this.challenges, before, limit);
   }
 
   async incrementAttempts(id: string): Promise<void> {
