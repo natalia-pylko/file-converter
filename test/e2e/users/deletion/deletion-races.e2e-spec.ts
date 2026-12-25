@@ -8,6 +8,7 @@ import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.e
 import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSecretService } from '@/modules/auth/login/confirmation/login-confirmation-secret.service';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { DeletionChallengesRepository } from '@/modules/users/deletion/challenge/deletion-challenges.repository';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
 import { UserDeletionService } from '@/modules/users/deletion/user-deletion.service';
@@ -216,6 +217,8 @@ describe('User deletion against requests in flight (e2e)', () => {
 
     expect(res.statusCode).toBe(409);
     expect(await userRow(victim.id)).toMatchObject({ status: 'deleted', photo_key: null });
-    expect(await readdir(world.photos.dir)).toEqual([]);
+    expect(
+      (await readdir(world.photos.dir)).filter((name) => name !== PHOTO_STORAGE_MARKER),
+    ).toEqual([]);
   });
 });

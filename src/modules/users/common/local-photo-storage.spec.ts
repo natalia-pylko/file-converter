@@ -6,6 +6,7 @@ import type { Readable } from 'node:stream';
 import { Logger } from '@nestjs/common';
 
 import { LocalPhotoStorage } from './local-photo-storage';
+import { PHOTO_STORAGE_MARKER } from './photo-storage.constants';
 import { PhotoStorageUnavailableError } from './photo-storage.types';
 import type { UsersSettings } from './users-settings';
 
@@ -29,6 +30,7 @@ describe('LocalPhotoStorage', () => {
     root = await mkdtemp(join(tmpdir(), 'photos-'));
     dir = join(root, 'photos');
     await mkdir(dir);
+    await writeFile(join(dir, PHOTO_STORAGE_MARKER), '');
     storage = storageFor(dir);
   });
 
@@ -83,7 +85,10 @@ describe('LocalPhotoStorage', () => {
       await fresh.onModuleInit();
       await fresh.write('k1', Buffer.from('x'));
 
-      await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual(['k1']);
+      await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual([
+        PHOTO_STORAGE_MARKER,
+        'k1',
+      ]);
     },
   );
 
@@ -108,7 +113,13 @@ describe('LocalPhotoStorage', () => {
       await expect(readdir(root)).resolves.toEqual(['photos']);
       await expect(missing.delete('k1')).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
       expect(errors).toEqual([
-        [{ message: 'Photo storage folder is missing', event: 'users_photo_storage_missing' }],
+        [
+          {
+            message: 'Photo storage is not ready',
+            event: 'users_photo_storage_missing',
+            errorCode: 'not_mounted',
+          },
+        ],
       ]);
     });
 
@@ -123,12 +134,77 @@ describe('LocalPhotoStorage', () => {
     });
   });
 
+  describe('a folder without the marker (volume not mounted)', () => {
+    let empty: string;
+
+    beforeEach(async () => {
+      empty = join(root, 'empty');
+      await mkdir(empty);
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const notMounted = { errorCode: 'not_mounted' };
+
+    it('in production it stays empty, and a missing file is not a success', async () => {
+      const unmounted = storageFor(empty, 'production');
+
+      await unmounted.onModuleInit();
+
+      await expect(unmounted.delete('k1')).rejects.toMatchObject(notMounted);
+      await expect(unmounted.read('k1')).resolves.toEqual({ status: 'unavailable' });
+      await expect(readdir(empty)).resolves.toEqual([]);
+    });
+
+    it('writes nothing and lists nothing', async () => {
+      const unmounted = storageFor(empty, 'production');
+
+      await expect(unmounted.write('k1', Buffer.from('x'))).rejects.toMatchObject(notMounted);
+      await expect(unmounted.listOlderThan(new Date())).rejects.toMatchObject(notMounted);
+      await expect(readdir(empty)).resolves.toEqual([]);
+    });
+
+    it('the marker of the result storage does not count', async () => {
+      await writeFile(join(empty, '.result-storage'), '');
+
+      await expect(storageFor(empty, 'production').delete('k1')).rejects.toMatchObject(notMounted);
+    });
+  });
+
+  it('start removes unfinished writes, keeps finished photos and the marker', async () => {
+    const key = 'a'.repeat(32);
+    // The last one only looks unfinished: not `<32 hex key>.tmp-<16 hex>`, so it is not ours to remove.
+    const names = [key, `${key}.tmp-0123456789abcdef`, `${'b'.repeat(32)}.tmp-fedcba9876543210`];
+    for (const name of [...names, 'notes.tmp-0123456789abcdef']) {
+      await writeFile(join(dir, name), 'x');
+    }
+
+    await storage.onModuleInit();
+
+    await expect(readdir(dir)).resolves.toEqual([
+      PHOTO_STORAGE_MARKER,
+      key,
+      'notes.tmp-0123456789abcdef',
+    ]);
+  });
+
+  it('the marker is not a photo: neither listed nor deleted', async () => {
+    const past = new Date('2026-01-01T10:00:00Z');
+    await utimes(join(dir, PHOTO_STORAGE_MARKER), past, past);
+
+    await expect(storage.listOlderThan(new Date('2026-01-01T12:00:00Z'))).resolves.toEqual([]);
+    await expect(storage.delete(PHOTO_STORAGE_MARKER)).resolves.toBe('not_found');
+    await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER]);
+  });
+
   describe('write', () => {
     it('stores the bytes under the key and leaves no temp file', async () => {
       await storage.write('k1', Buffer.from('webp-bytes'));
 
       await expect(readFile(join(dir, 'k1'), 'utf8')).resolves.toBe('webp-bytes');
-      await expect(readdir(dir)).resolves.toEqual(['k1']);
+      await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER, 'k1']);
     });
 
     it('an existing key is an error and keeps the old object', async () => {
@@ -138,7 +214,7 @@ describe('LocalPhotoStorage', () => {
         PhotoStorageUnavailableError,
       );
       await expect(readFile(join(dir, 'k1'), 'utf8')).resolves.toBe('first');
-      await expect(readdir(dir)).resolves.toEqual(['k1']);
+      await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER, 'k1']);
     });
 
     it('a missing folder is unavailable', async () => {
@@ -158,7 +234,7 @@ describe('LocalPhotoStorage', () => {
 
       await expect(storage.delete('k1')).resolves.toBe('deleted');
       await expect(storage.delete('k1')).resolves.toBe('not_found');
-      await expect(readdir(dir)).resolves.toEqual([]);
+      await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER]);
     });
 
     it('an invalid key is not_found without touching the disk', async () => {

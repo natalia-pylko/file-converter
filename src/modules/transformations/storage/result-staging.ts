@@ -7,10 +7,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
+import { requireStorageMarker } from '@/core/storage/storage-marker';
 
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { STORAGE_MARKER } from './result-storage.constants';
 import { ResultStorageSettings } from './result-storage.settings';
-import { requireStorageMarker } from './storage-marker';
 
 // Windows: a file stays busy for a moment after its stream was closed.
 const REMOVE = { force: true, maxRetries: 5, retryDelay: 100 };
@@ -26,7 +27,7 @@ export class ResultStaging {
   }
 
   async put(key: string, fromPath: string): Promise<void> {
-    await requireStorageMarker(this.settings.dir);
+    await this.requireMounted();
     try {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       // A copy, not `link`: the conversion's temporary folder may be on another disk.
@@ -44,9 +45,17 @@ export class ResultStaging {
     } catch (error) {
       // A missing marker or folder is an outage, not a lost copy.
       if (errorCodeOrName(error) === 'ENOENT') {
-        await requireStorageMarker(this.settings.dir);
+        await this.requireMounted();
         if ((await stat(this.dir).catch(() => null))?.isDirectory()) return null;
       }
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
+    }
+  }
+
+  private async requireMounted(): Promise<void> {
+    try {
+      await requireStorageMarker(this.settings.dir, STORAGE_MARKER);
+    } catch (error) {
       throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }

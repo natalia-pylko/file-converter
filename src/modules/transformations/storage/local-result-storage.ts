@@ -9,12 +9,13 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
+import { createStorageMarker, requireStorageMarker } from '@/core/storage/storage-marker';
 
 import { ResultStorage } from './result-storage';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { STORAGE_MARKER } from './result-storage.constants';
 import { ResultStorageSettings } from './result-storage.settings';
 import type { StoredFileDelete, StoredFileRead } from './result-storage.types';
-import { createStorageMarker, requireStorageMarker } from './storage-marker';
 
 const UNFINISHED = /^[0-9a-f-]{36}\.tmp-[0-9a-f]{16}$/;
 
@@ -32,8 +33,8 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
   /** A failure does not stop the app: conversions work without the storage. */
   async onModuleInit(): Promise<void> {
     try {
-      if (this.settings.createMarker) await createStorageMarker(this.settings.dir);
-      await requireStorageMarker(this.settings.dir);
+      if (this.settings.createMarker) await createStorageMarker(this.settings.dir, STORAGE_MARKER);
+      await requireStorageMarker(this.settings.dir, STORAGE_MARKER);
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       await this.removeUnfinished();
     } catch (error) {
@@ -55,7 +56,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
     }
     const temp = join(this.dir, `${key}.tmp-${randomBytes(8).toString('hex')}`);
     try {
-      await requireStorageMarker(this.settings.dir);
+      await requireStorageMarker(this.settings.dir, STORAGE_MARKER);
       await pipeline(content, createWriteStream(temp, { flags: 'wx' }));
       // `link` never overwrites an existing object, and readers never see half a file.
       await link(temp, join(this.dir, key));
@@ -118,7 +119,7 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
       return error;
     }
     try {
-      await requireStorageMarker(this.settings.dir);
+      await requireStorageMarker(this.settings.dir, STORAGE_MARKER);
       return (await stat(this.dir)).isDirectory() ? null : error;
     } catch (failure) {
       return failure;

@@ -9,6 +9,7 @@ import { runInTransaction } from 'typeorm-transactional';
 import type { UserDataEraser } from '@/core/erasure/erasure.types';
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
 import { UserDeletionService } from '@/modules/users/deletion/user-deletion.service';
@@ -32,7 +33,9 @@ describe('deletion worker (e2e)', () => {
 
   const LEASE_MS = 300_000;
   const minutesLater = (minutes: number) => new Date(Date.now() + minutes * 60_000);
-  const files = () => readdir(world.photos.dir);
+  // The folder marker is not a photo.
+  const files = async () =>
+    (await readdir(world.photos.dir)).filter((name) => name !== PHOTO_STORAGE_MARKER);
 
   const userRow = async () =>
     (
