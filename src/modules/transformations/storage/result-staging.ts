@@ -6,10 +6,12 @@ import type { Readable } from 'node:stream';
 import { Injectable, Logger } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
-import { fsCode } from './fs-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
+import { requireStorageMarker } from '@/core/storage/storage-marker';
+
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+import { STORAGE_MARKER } from './result-storage.constants';
 import { ResultStorageSettings } from './result-storage.settings';
-import { requireStorageMarker } from './storage-marker';
 
 // Windows: a file stays busy for a moment after its stream was closed.
 const REMOVE = { force: true, maxRetries: 5, retryDelay: 100 };
@@ -25,13 +27,13 @@ export class ResultStaging {
   }
 
   async put(key: string, fromPath: string): Promise<void> {
-    await requireStorageMarker(this.settings.dir);
+    await this.requireMounted();
     try {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       // A copy, not `link`: the conversion's temporary folder may be on another disk.
       await copyFile(fromPath, join(this.dir, key), constants.COPYFILE_EXCL);
     } catch (error) {
-      throw new ResultStorageUnavailableError(fsCode(error));
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -42,11 +44,19 @@ export class ResultStaging {
       return handle.createReadStream();
     } catch (error) {
       // A missing marker or folder is an outage, not a lost copy.
-      if (fsCode(error) === 'ENOENT') {
-        await requireStorageMarker(this.settings.dir);
+      if (errorCodeOrName(error) === 'ENOENT') {
+        await this.requireMounted();
         if ((await stat(this.dir).catch(() => null))?.isDirectory()) return null;
       }
-      throw new ResultStorageUnavailableError(fsCode(error));
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
+    }
+  }
+
+  private async requireMounted(): Promise<void> {
+    try {
+      await requireStorageMarker(this.settings.dir, STORAGE_MARKER);
+    } catch (error) {
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -61,8 +71,8 @@ export class ResultStaging {
       }
       return keys;
     } catch (error) {
-      if (fsCode(error) === 'ENOENT') return [];
-      throw new ResultStorageUnavailableError(fsCode(error));
+      if (errorCodeOrName(error) === 'ENOENT') return [];
+      throw new ResultStorageUnavailableError(errorCodeOrName(error));
     }
   }
 
@@ -75,7 +85,7 @@ export class ResultStaging {
       this.logger.warn({
         message: 'Staged result was not removed',
         event: 'transformation_staging_cleanup_failed',
-        errorCode: fsCode(error),
+        errorCode: errorCodeOrName(error),
       });
       return false;
     }

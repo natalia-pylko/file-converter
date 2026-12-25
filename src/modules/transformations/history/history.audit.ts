@@ -1,11 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ConfigService } from '@/core/config/config.service';
-import {
-  DatabaseEndpoint,
-  isDatabaseUnavailable,
-  isStatementTimeout,
-} from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
+import { isStatementTimeout } from '@/core/database/postgres-errors';
 import { UserNotFoundException } from '@/modules/users/users.exceptions';
 
 import { HistoryRateLimitedException, InvalidHistoryCursorException } from './history.exceptions';
@@ -15,11 +11,7 @@ import type { HistoryRequest, HistoryResult } from './history.types';
 @Injectable()
 export class HistoryAudit {
   private readonly logger = new Logger('Transformations');
-  private readonly db: DatabaseEndpoint;
-
-  constructor(config: ConfigService) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+  constructor(private readonly database: DatabaseOutageCheck) {}
 
   listed(fields: HistoryRequest & HistoryResult & { durationMs: number }): void {
     const { itemCount, hasNext } = fields;
@@ -58,7 +50,7 @@ export class HistoryAudit {
         result: 'not_found',
         ...request,
       });
-    } else if (isDatabaseUnavailable(error, this.db)) {
+    } else if (this.database.isUnavailable(error)) {
       const category = isStatementTimeout(error) ? 'timeout' : 'database';
       this.logger.error({
         message: `Transformation history unavailable (${category})`,

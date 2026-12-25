@@ -5,6 +5,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { StorageCleanupWorker } from '@/modules/users/photo/cleanup/storage-cleanup.worker';
 
@@ -57,7 +58,7 @@ describe('storage cleanup worker (e2e)', () => {
 
     await expect(worker.runDue(minutesLater(0))).resolves.toBe(1);
 
-    expect(await stored()).toEqual([current]);
+    expect(await stored()).toEqual([PHOTO_STORAGE_MARKER, current]);
     expect(await cleanupJobs(app)).toEqual([
       { object_key: old, reason: 'photo_replaced', status: 'succeeded' },
     ]);
@@ -100,14 +101,14 @@ describe('storage cleanup worker (e2e)', () => {
     for (const key of ['orphanold', 'orphannew']) {
       await writeFile(join(world.photos.dir, key), 'x');
     }
-    for (const key of ['orphanold', current]) {
+    for (const key of ['orphanold', current, PHOTO_STORAGE_MARKER]) {
       await utimes(join(world.photos.dir, key), twoHoursAgo, twoHoursAgo);
     }
 
     await expect(worker.reconcileOrphans()).resolves.toBe(1);
     await worker.runDue(minutesLater(0));
 
-    expect(await stored()).toEqual([current, 'orphannew'].sort());
+    expect(await stored()).toEqual([PHOTO_STORAGE_MARKER, current, 'orphannew'].sort());
     expect(await cleanupJobs(app)).toEqual([
       { object_key: 'orphanold', reason: 'orphan_upload', status: 'succeeded' },
     ]);

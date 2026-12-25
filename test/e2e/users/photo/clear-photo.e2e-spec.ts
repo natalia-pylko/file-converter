@@ -5,6 +5,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { StorageCleanupJobsRepository } from '@/modules/users/photo/cleanup/storage-cleanup-jobs.repository';
 
@@ -75,7 +76,7 @@ describe('DELETE /users/:userId/photo (e2e)', () => {
       { object_key: key, reason: 'photo_cleared', status: 'queued' },
     ]);
     // The worker removes it, not the request.
-    expect(await readdir(world.photos.dir)).toEqual([key]);
+    expect(await readdir(world.photos.dir)).toEqual([PHOTO_STORAGE_MARKER, key]);
   });
 
   it('no photo: 204 and nothing changes, updatedAt included', async () => {

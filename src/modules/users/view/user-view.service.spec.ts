@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream';
 
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
 import { PhotoStorage } from '../common/photo-storage';
@@ -25,7 +26,9 @@ describe('UserViewService', () => {
     storage as unknown as PhotoStorage,
     { publicApiBaseUrl: 'https://api.example.com' } as unknown as UsersSettings,
     audit as unknown as UsersAudit,
-    { get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432) } as ConfigService,
+    new DatabaseOutageCheck({
+      get: (key: string) => (key === 'POSTGRES_HOST' ? 'localhost' : 5432),
+    } as ConfigService),
   );
 
   const own: ReadContext = { actorUserId: 'u1', operation: 'Op.run', kind: 'own' };

@@ -9,6 +9,7 @@ import {
 import { BaseExceptionFilter } from '@nestjs/core';
 
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
 
 import { HttpExceptionFilter } from './http-exception.filter';
@@ -16,9 +17,11 @@ import { RetryAfterException } from './retry-after.exception';
 
 describe('HttpExceptionFilter', () => {
   const dbConfig: Record<string, unknown> = { POSTGRES_HOST: '10.0.0.5', POSTGRES_PORT: 5432 };
-  const filter = new HttpExceptionFilter({
-    get: (key: string) => dbConfig[key],
-  } as unknown as ConfigService);
+  const filter = new HttpExceptionFilter(
+    new DatabaseOutageCheck({
+      get: (key: string) => dbConfig[key],
+    } as unknown as ConfigService),
+  );
   const request = { method: 'POST', url: '/auth/register?debug=1', id: 'req-1' };
   const reply = { header: jest.fn() };
 

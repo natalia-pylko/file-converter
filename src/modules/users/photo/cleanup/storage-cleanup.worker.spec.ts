@@ -1,9 +1,13 @@
 import { Logger } from '@nestjs/common';
-import type { SchedulerRegistry } from '@nestjs/schedule';
+import { SchedulerRegistry } from '@nestjs/schedule';
+
+import { BackgroundTasks } from '@/core/background/background-tasks';
+import type { BackgroundTask } from '@/core/background/background-tasks.types';
 
 import type { PhotoStorage } from '../../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../../common/photo-storage.types';
 import { CleanupJobReason } from './cleanup-job-reason.enum';
+import { CLEANUP_INTERVAL_NAME, ORPHAN_SCAN_INTERVAL_NAME } from './storage-cleanup.constants';
 import { StorageCleanupAudit } from './storage-cleanup.audit';
 import type { StorageCleanupJobsRepository } from './storage-cleanup-jobs.repository';
 import type { StorageCleanupSettings } from './storage-cleanup.settings';
@@ -20,7 +24,9 @@ describe('StorageCleanupWorker', () => {
     enqueueOrphans: jest.fn(),
   };
   const storage = { delete: jest.fn(), listOlderThan: jest.fn() };
-  const scheduler = { addInterval: jest.fn(), doesExist: jest.fn(), deleteInterval: jest.fn() };
+  let scheduler: SchedulerRegistry;
+  let tasks: BackgroundTasks;
+  let start: jest.SpyInstance<void, [BackgroundTask]>;
   const audit = {
     succeeded: jest.fn(),
     retryScheduled: jest.fn(),
@@ -35,7 +41,7 @@ describe('StorageCleanupWorker', () => {
       jobs as unknown as StorageCleanupJobsRepository,
       storage as unknown as PhotoStorage,
       { enabled, intervalMs: 1000, orphanScanIntervalMs: 60000 } as StorageCleanupSettings,
-      scheduler as unknown as SchedulerRegistry,
+      tasks,
       audit as unknown as StorageCleanupAudit,
     );
   const job = (attempts: number): ClaimedCleanupJob => ({
@@ -49,6 +55,9 @@ describe('StorageCleanupWorker', () => {
     jest.restoreAllMocks();
     jest.resetAllMocks();
     jobs.closeReferenced.mockResolvedValue(0);
+    scheduler = new SchedulerRegistry();
+    tasks = new BackgroundTasks(scheduler);
+    start = jest.spyOn(tasks, 'start');
   });
 
   it('claims with the retry pause of one minute', async () => {
@@ -124,7 +133,7 @@ describe('StorageCleanupWorker', () => {
       jobs as unknown as StorageCleanupJobsRepository,
       storage as unknown as PhotoStorage,
       { enabled: false } as StorageCleanupSettings,
-      scheduler as unknown as SchedulerRegistry,
+      tasks,
       new StorageCleanupAudit(),
     );
     jobs.claimDue.mockResolvedValue([job(1), { ...job(5), id: 'job-2' }]);
@@ -150,35 +159,73 @@ describe('StorageCleanupWorker', () => {
     expect(jobs.enqueueOrphans).toHaveBeenCalledWith(['a', 'b'], NOW);
   });
 
+  it('aborted: the current job ends, the rest of the claimed batch is left', async () => {
+    jobs.claimDue.mockResolvedValue([job(1), { ...job(1), id: 'job-2', objectKey: 'k2' }]);
+    const stop = new AbortController();
+    storage.delete.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve('deleted');
+    });
+
+    await workerWith().runDue(NOW, stop.signal);
+
+    expect(storage.delete.mock.calls).toEqual([['secret-key']]);
+    expect(jobs.markSucceeded.mock.calls).toEqual([['job-1']]);
+  });
+
+  it('aborted before the claim: nothing is claimed, no attempt is spent', async () => {
+    jobs.claimDue.mockResolvedValue([]);
+
+    await expect(workerWith().runDue(NOW, AbortSignal.abort())).resolves.toBe(0);
+
+    expect(jobs.claimDue).not.toHaveBeenCalled();
+  });
+
   describe('timers', () => {
-    afterEach(() => jest.useRealTimers());
+    beforeEach(() => {
+      jest.useFakeTimers({ now: NOW });
+      jobs.claimDue.mockResolvedValue([]);
+      storage.listOlderThan.mockResolvedValue([]);
+      jobs.enqueueOrphans.mockResolvedValue(0);
+    });
+
+    afterEach(async () => {
+      await tasks.beforeApplicationShutdown();
+      jest.useRealTimers();
+    });
 
     it('are not started when disabled', () => {
       workerWith(false).onApplicationBootstrap();
 
-      expect(scheduler.addInterval).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+      expect(scheduler.getIntervals()).toEqual([]);
     });
 
-    it('a tick does not start while the previous one runs, and its error is swallowed', async () => {
-      jest.useFakeTimers();
-      let finish: () => void = () => undefined;
-      jobs.closeReferenced.mockReturnValue(
-        new Promise<number>((resolve) => {
-          finish = () => resolve(0);
-        }),
-      );
-      jobs.claimDue.mockRejectedValue(new Error('db down'));
+    it('starts two tasks, each under its name and with its interval', () => {
       workerWith(true).onApplicationBootstrap();
 
-      jest.advanceTimersByTime(3000);
-      expect(jobs.closeReferenced).toHaveBeenCalledTimes(1);
+      expect(
+        start.mock.calls.map(([task]) => [task.name, task.intervalMs, task.hungAfterMs]),
+      ).toEqual([
+        [CLEANUP_INTERVAL_NAME, 1000, 5 * 60_000],
+        [ORPHAN_SCAN_INTERVAL_NAME, 60000, 5 * 60_000],
+      ]);
+      expect(scheduler.getIntervals()).toEqual([CLEANUP_INTERVAL_NAME, ORPHAN_SCAN_INTERVAL_NAME]);
+      expect(scheduler.getTimeouts()).toEqual([]);
+    });
 
-      finish();
-      await jest.runOnlyPendingTimersAsync();
-      expect(audit.tickFailed).toHaveBeenCalledWith('cleanup', 'Error');
-      for (const [, timer] of scheduler.addInterval.mock.calls as [string, NodeJS.Timeout][]) {
-        clearInterval(timer);
-      }
+    it('a failed run of each task is logged with its code, without the message', async () => {
+      jobs.claimDue.mockRejectedValue(
+        Object.assign(new Error('private'), { code: 'ECONNREFUSED' }),
+      );
+      storage.listOlderThan.mockRejectedValue(new PhotoStorageUnavailableError('EIO'));
+      workerWith(true).onApplicationBootstrap();
+
+      await jest.advanceTimersByTimeAsync(60000);
+
+      expect(audit.tickFailed.mock.calls).toContainEqual(['cleanup', 'ECONNREFUSED']);
+      expect(audit.tickFailed.mock.calls).toContainEqual(['orphan_scan', 'EIO']);
+      expect(JSON.stringify(audit.tickFailed.mock.calls)).not.toContain('private');
     });
   });
 });

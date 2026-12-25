@@ -62,8 +62,9 @@ import { TokenService } from './tokens/token.service';
     AccountChallenges,
   ],
   // SessionService, AuthCookies: for AuthorizationGuard; LoginChallengeRevoker: for blocking a user.
-  // AccountChallenges, EmailConfirmationsService: for user deletion.
+  // AccountChallenges, EmailConfirmationsService: for user deletion; LoginChallengesRepository: for retention.
   exports: [
+    LoginChallengesRepository,
     SessionService,
     AuthCookies,
     LoginChallengeRevoker,

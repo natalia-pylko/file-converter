@@ -449,4 +449,29 @@ describe('configValidationSchema', () => {
   ])('rejects %s=%s', (key, value) => {
     expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });
+
+  it('attempt retention: 30 days once a day by default', () => {
+    expect(configValidationSchema.validate(baseEnv).value).toMatchObject({
+      CHALLENGE_RETENTION_DAYS: 30,
+      CHALLENGE_RETENTION_ENABLED: true,
+      CHALLENGE_RETENTION_INTERVAL_MS: 86400000,
+    });
+  });
+
+  it.each([
+    ['CHALLENGE_RETENTION_DAYS', '1', true],
+    ['CHALLENGE_RETENTION_DAYS', '3650', true],
+    ['CHALLENGE_RETENTION_DAYS', '0', false],
+    ['CHALLENGE_RETENTION_DAYS', '3651', false],
+    ['CHALLENGE_RETENTION_DAYS', '1.5', false],
+    ['CHALLENGE_RETENTION_ENABLED', 'maybe', false],
+    ['CHALLENGE_RETENTION_INTERVAL_MS', '1000', true],
+    ['CHALLENGE_RETENTION_INTERVAL_MS', '2147483647', true],
+    ['CHALLENGE_RETENTION_INTERVAL_MS', '999', false],
+    ['CHALLENGE_RETENTION_INTERVAL_MS', '2147483648', false],
+  ])('%s=%s is valid: %s', (key, value, valid) => {
+    const error = errorFor({ ...baseEnv, [key]: value });
+    if (valid) expect(error).toBeUndefined();
+    else expect(error).toContain(key);
+  });
 });

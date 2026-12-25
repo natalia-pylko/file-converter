@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 
 import { UserStatus } from '../user-status.enum';
 import { UserListAudit } from './user-list.audit';
@@ -37,7 +38,7 @@ const queryError = (code: string) =>
 
 describe('UserListAudit', () => {
   const config = { get: (key: string) => (key === 'POSTGRES_HOST' ? 'db' : 5432) };
-  const audit = new UserListAudit(config as unknown as ConfigService);
+  const audit = new UserListAudit(new DatabaseOutageCheck(config as unknown as ConfigService));
   let log: jest.SpyInstance;
   let warn: jest.SpyInstance;
   let error: jest.SpyInstance;

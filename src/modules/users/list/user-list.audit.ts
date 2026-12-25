@@ -1,11 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ConfigService } from '@/core/config/config.service';
-import {
-  DatabaseEndpoint,
-  isDatabaseUnavailable,
-  isStatementTimeout,
-} from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
+import { isStatementTimeout } from '@/core/database/postgres-errors';
 
 import { InvalidCursorException, UserListRateLimitedException } from './user-list.exceptions';
 import type { UserListInput, UserListResult } from './user-list.types';
@@ -16,11 +12,7 @@ const OPERATION = 'UserListController.list';
 @Injectable()
 export class UserListAudit {
   private readonly logger = new Logger('Users');
-  private readonly db: DatabaseEndpoint;
-
-  constructor(config: ConfigService) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+  constructor(private readonly database: DatabaseOutageCheck) {}
 
   listed(actorUserId: string, input: UserListInput, result: UserListResult): void {
     this.logger.log({
@@ -50,7 +42,7 @@ export class UserListAudit {
         result: 'rate_limited',
         ...request,
       });
-    } else if (isDatabaseUnavailable(error, this.db)) {
+    } else if (this.database.isUnavailable(error)) {
       const category = isStatementTimeout(error) ? 'timeout' : 'database';
       this.logger.error({
         message: `User list unavailable (${category})`,

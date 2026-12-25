@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AccessModule } from '@/core/access/access.module';
+import { BackgroundModule } from '@/core/background/background.module';
 import { ConfigModule } from '@/core/config/config.module';
 import { DatabaseModule } from '@/core/database/database.module';
 import { ErasureModule } from '@/core/erasure/erasure.module';
@@ -16,6 +17,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationGuard } from '@/modules/authorization/authorization.guard';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
+import { ChallengeRetentionModule } from '@/modules/challenge-retention/challenge-retention.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
 import { TransformationHistoryModule } from '@/modules/transformations/history/transformation-history.module';
 import { ImageTransformationsModule } from '@/modules/transformations/image/image-transformations.module';
@@ -33,6 +35,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
   imports: [
     ConfigModule,
     ScheduleModule.forRoot(),
+    BackgroundModule,
     DatabaseModule,
     RedisModule,
     HealthModule.register({ imports: [RbacModule] }),
@@ -54,6 +57,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     AuthModule,
     AuthorizationModule,
     RbacModule,
+    ChallengeRetentionModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpExceptionFilter },

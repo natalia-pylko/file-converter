@@ -1,8 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 
 import { PhotoStorage } from '../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
@@ -35,18 +34,14 @@ const EDITABLE: readonly UserStatus[] = [UserStatus.Active, UserStatus.Blocked];
  */
 @Injectable()
 export class UserPhotoService {
-  private readonly db: DatabaseEndpoint;
-
   constructor(
     private readonly users: UsersService,
     private readonly storage: PhotoStorage,
     private readonly jobs: StorageCleanupJobsRepository,
     private readonly settings: UsersSettings,
     private readonly audit: UserPhotoAudit,
-    config: ConfigService,
-  ) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+    private readonly database: DatabaseOutageCheck,
+  ) {}
 
   /** `readUpload` runs here, after the access checks of the controller: no right, no parsing. */
   async replace(
@@ -68,7 +63,7 @@ export class UserPhotoService {
       } catch (error) {
         // A lost connection may hide a COMMIT that went through: then the profile points to the
         // object, so it stays for the orphan scan. Any other failure rolled back: remove it now.
-        if (!isDatabaseUnavailable(error, this.db)) {
+        if (!this.database.isUnavailable(error)) {
           await this.discard(key, log);
         }
         throw error;
@@ -170,7 +165,7 @@ export class UserPhotoService {
       this.audit.rejected(reason, fields);
     } else if (error instanceof PhotoStorageUnavailableException) {
       this.audit.unavailable('storage', fields);
-    } else if (!(error instanceof HttpException) && isDatabaseUnavailable(error, this.db)) {
+    } else if (!(error instanceof HttpException) && this.database.isUnavailable(error)) {
       this.audit.unavailable('database', fields);
     }
   }

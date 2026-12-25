@@ -3,6 +3,7 @@ import { type FileHandle, open } from 'node:fs/promises';
 
 import { Injectable } from '@nestjs/common';
 
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { errorCodeOf } from '@/core/logging/error-code';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
@@ -53,6 +54,7 @@ export class TransformationRunner {
     private readonly audit: TransformationsAudit,
     private readonly limiter: UserConversionLimiter,
     private readonly staging: ResultStaging,
+    private readonly database: DatabaseOutageCheck,
   ) {}
 
   /** The temporary files and the user's slot are held until the result stream closes; any failure frees both. */
@@ -131,10 +133,14 @@ export class TransformationRunner {
         storage,
       });
     } catch (error) {
-      // No row will ever point at the copy.
-      if (storage.status === StorageStatus.Pending) await this.staging.remove(storage.key);
+      // A lost answer may hide a written row: the worker saves the copy, or removeAbandonedCopies drops it.
+      if (storage.status === StorageStatus.Pending && !this.database.isUnavailable(error)) {
+        await this.staging.remove(storage.key);
+      }
       if (outcome.ok) await outcome.file.close();
-      throw error;
+      throw error instanceof InvalidSessionException
+        ? error
+        : new HistoryUnavailableException(errorCodeOf(error));
     }
     if (!outcome.ok) {
       if (outcome.causeCode) attempt.causeCode = outcome.causeCode;
@@ -192,12 +198,7 @@ export class TransformationRunner {
 
   /** Course 4.2.0: no history row, no result. */
   private async record(row: NewTransformation): Promise<void> {
-    let recorded: boolean;
-    try {
-      recorded = await this.history.record(row);
-    } catch (error) {
-      throw new HistoryUnavailableException(errorCodeOf(error));
-    }
+    const recorded = await this.history.record(row);
     if (!recorded) {
       // Blocked or being deleted since the guard let the request in.
       throw new InvalidSessionException();

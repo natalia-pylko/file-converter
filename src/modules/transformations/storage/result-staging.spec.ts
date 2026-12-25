@@ -6,11 +6,13 @@ import { buffer } from 'node:stream/consumers';
 
 import { Logger } from '@nestjs/common';
 
+import { createStorageMarker } from '@/core/storage/storage-marker';
+
 import { ResultStaging } from './result-staging';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
+
 import { STORAGE_MARKER } from './result-storage.constants';
 import type { ResultStorageSettings } from './result-storage.settings';
-import { createStorageMarker } from './storage-marker';
 
 describe('ResultStaging', () => {
   let root: string;
@@ -23,7 +25,7 @@ describe('ResultStaging', () => {
     source = join(root, 'output');
     await writeFile(source, 'converted');
     staging = new ResultStaging({ dir: join(root, 'storage') } as ResultStorageSettings);
-    await createStorageMarker(join(root, 'storage'));
+    await createStorageMarker(join(root, 'storage'), STORAGE_MARKER);
     key = randomUUID();
   });
 

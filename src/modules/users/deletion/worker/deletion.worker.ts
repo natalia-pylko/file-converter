@@ -1,6 +1,6 @@
-import { BeforeApplicationShutdown, Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { SchedulerRegistry } from '@nestjs/schedule';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 
+import { BackgroundTasks } from '@/core/background/background-tasks';
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { UserDataErasers } from '@/core/erasure/user-data-erasers';
 
@@ -14,7 +14,6 @@ import {
   MAX_ATTEMPTS,
   MAX_JOBS_PER_TICK,
   RETRY_DELAY_MS,
-  SHUTDOWN_WAIT_MS,
 } from './deletion-worker.constants';
 import { DeletionWorkerSettings } from './deletion-worker.settings';
 
@@ -25,12 +24,7 @@ interface AttemptFailure {
 
 /** Course 3.1.6 §1.3.5. Safe with several instances: a job is leased, writes check the lease. */
 @Injectable()
-export class DeletionWorker implements OnApplicationBootstrap, BeforeApplicationShutdown {
-  /** A tick still running makes the next one skip: no overlap within one instance. */
-  private current: Promise<void> | null = null;
-  private stopping = false;
-  private tickStartedAt = 0;
-  private hungTickReported = false;
+export class DeletionWorker implements OnApplicationBootstrap {
   private notReadyReported = false;
 
   constructor(
@@ -38,30 +32,24 @@ export class DeletionWorker implements OnApplicationBootstrap, BeforeApplication
     private readonly erasers: UserDataErasers,
     private readonly anonymizer: UserAnonymizer,
     private readonly settings: DeletionWorkerSettings,
-    private readonly scheduler: SchedulerRegistry,
+    private readonly tasks: BackgroundTasks,
     private readonly audit: DeletionAudit,
     private readonly coverage: UserDataCoverageCheck,
   ) {}
 
   onApplicationBootstrap(): void {
     if (!this.settings.enabled) return;
-    this.scheduler.addInterval(
-      DELETION_INTERVAL_NAME,
-      setInterval(() => this.tick(), this.settings.intervalMs),
-    );
-  }
-
-  /** Before, not on, shutdown: the DB and Redis are still open for the running job. */
-  async beforeApplicationShutdown(): Promise<void> {
-    this.stopping = true;
-    if (this.scheduler.doesExist('interval', DELETION_INTERVAL_NAME)) {
-      this.scheduler.deleteInterval(DELETION_INTERVAL_NAME);
-    }
-    await this.waitForTick();
+    this.tasks.start({
+      name: DELETION_INTERVAL_NAME,
+      intervalMs: this.settings.intervalMs,
+      hungAfterMs: this.settings.leaseMs,
+      run: (signal) => this.runDue(new Date(), signal),
+      onError: (error) => this.audit.tickFailed(error),
+    });
   }
 
   /** Takes due jobs one by one; returns how many were taken. */
-  async runDue(now = new Date()): Promise<number> {
+  async runDue(now = new Date(), signal?: AbortSignal): Promise<number> {
     // A user must not end up `deleted` with data that no eraser removes.
     if (this.coverage.problems().length > 0) {
       // Fixed at startup, so one report is enough.
@@ -77,7 +65,7 @@ export class DeletionWorker implements OnApplicationBootstrap, BeforeApplication
     if (exhausted > 0) this.audit.jobsExhausted(exhausted);
 
     let taken = 0;
-    while (taken < MAX_JOBS_PER_TICK && !this.stopping) {
+    while (taken < MAX_JOBS_PER_TICK && !signal?.aborted) {
       const at = clock();
       const job = await this.jobs.claimNext(at, new Date(at.getTime() + this.settings.leaseMs));
       if (!job) break;
@@ -86,44 +74,6 @@ export class DeletionWorker implements OnApplicationBootstrap, BeforeApplication
       await this.process(job, clock);
     }
     return taken;
-  }
-
-  private tick(): void {
-    if (this.stopping) return;
-    if (this.current) {
-      this.reportHungTick();
-      return;
-    }
-    this.tickStartedAt = Date.now();
-    this.hungTickReported = false;
-    this.current = this.runDue()
-      // A timer must never throw: the next tick tries again.
-      .then(
-        () => undefined,
-        (error: unknown) => this.audit.tickFailed(error),
-      )
-      .finally(() => {
-        this.current = null;
-      });
-  }
-
-  private reportHungTick(): void {
-    const hung = Date.now() - this.tickStartedAt > this.settings.leaseMs;
-    if (!hung || this.hungTickReported) return;
-    this.hungTickReported = true;
-    this.audit.tickHung();
-  }
-
-  /** Bounded: a hung query or file operation must not block shutdown forever. */
-  private async waitForTick(): Promise<void> {
-    if (!this.current) return;
-    let timer: NodeJS.Timeout | undefined;
-    const timedOut = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(true), SHUTDOWN_WAIT_MS);
-    });
-    const gaveUp = await Promise.race([this.current.then(() => false), timedOut]);
-    clearTimeout(timer);
-    if (gaveUp) this.audit.shutdownTimedOut();
   }
 
   /** Never throws: one bad job must not stop the others. */

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import sharp from 'sharp';
 
 import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 
 import type { PhotoStorage } from '../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
@@ -33,7 +34,7 @@ describe('UserPhotoService', () => {
     jobs as unknown as StorageCleanupJobsRepository,
     { publicApiBaseUrl: 'https://api' } as UsersSettings,
     audit,
-    config as unknown as ConfigService,
+    new DatabaseOutageCheck(config as unknown as ConfigService),
   );
   const ctx = { actorUserId: 'u1', operation: 'op', kind: 'own' as const };
   const row = {
