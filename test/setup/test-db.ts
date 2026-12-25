@@ -1,2 +1,2 @@
-/** Separate database for e2e tests, in the same Postgres container as the dev database. */
-export const TEST_DB = 'file_converter_test';
+/** Migrated once per run; each Jest worker gets its own copy (worker-resources.ts), tests never connect to it. */
+export const TEST_DB_TEMPLATE = 'file_converter_test';

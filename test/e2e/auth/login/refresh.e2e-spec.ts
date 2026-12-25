@@ -33,9 +33,11 @@ describe('POST /auth/refresh (e2e)', () => {
       .get(DataSource)
       .query('UPDATE users SET status = $1 WHERE email = $2', [status, valid.email]);
 
-  // A fresh app per test: the rate limit lives in memory.
-  beforeEach(async () => {
+  beforeAll(async () => {
     app = await createTestApp();
+  });
+
+  beforeEach(async () => {
     await truncateTables(app, 'email_confirmations', 'users');
     await app.inject({ method: 'POST', url: '/auth/register', payload: valid });
     const login = await app.inject({ method: 'POST', url: '/auth/login', payload: valid });
@@ -43,10 +45,11 @@ describe('POST /auth/refresh (e2e)', () => {
     accessToken = tokenOf(login, 'access_token');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await app?.close();
   });
+
+  afterAll(() => app?.close());
 
   describe('204: a new pair', () => {
     it('sets both cookies with the course attributes and returns no body', async () => {

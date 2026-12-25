@@ -60,6 +60,18 @@ const maxInputBytes = () =>
     .optional()
     .default(10 * MIB);
 
+/** Argon2id cost: below OWASP's minimum only under NODE_ENV=test, where hashing speed is all that matters. */
+const passwordHashCost = (fallback: number, minimum: number, testMinimum: number) =>
+  Joi.number()
+    .integer()
+    .optional()
+    .default(fallback)
+    .when('NODE_ENV', {
+      is: 'test',
+      then: Joi.number().min(testMinimum),
+      otherwise: Joi.number().min(minimum),
+    });
+
 const offInProduction = () =>
   Joi.boolean()
     .optional()
@@ -126,7 +138,10 @@ export const configValidationSchema = Joi.object<Config>({
   CONFIRMATION_HMAC_SECRET: Joi.string().min(32).required(),
   REGISTRATION_CONFIRM_URL: confirmUrl(),
 
-  // Authentication: JWT keys, audit key for log ids of unknown emails, auth cookies.
+  // Authentication: password hash cost, JWT keys, audit key for log ids of unknown emails, auth cookies.
+  // Defaults are argon2's own (64 MiB, 3 passes); OWASP minimum is 19 MiB with 2 passes; argon2 needs 1 MiB.
+  PASSWORD_HASH_MEMORY_KIB: passwordHashCost(65536, 19456, 1024),
+  PASSWORD_HASH_TIME_COST: passwordHashCost(3, 2, 1),
   JWT_ACCESS_SECRET: secretKey('CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
   JWT_REFRESH_SECRET: secretKey('JWT_ACCESS_SECRET', 'CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
   AUDIT_HMAC_KEY: secretKey(

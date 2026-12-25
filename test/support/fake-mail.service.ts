@@ -6,6 +6,12 @@ export class FakeMailService extends MailService {
   /** The next send() rejects, like an SMTP server that is down. */
   failNext = false;
 
+  /** Between tests of one app: no letters, no planned failure. */
+  reset(): void {
+    this.sent.length = 0;
+    this.failNext = false;
+  }
+
   send(message: MailMessage): Promise<void> {
     if (this.failNext) {
       this.failNext = false;

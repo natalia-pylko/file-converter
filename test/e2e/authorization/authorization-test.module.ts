@@ -59,6 +59,14 @@ export class FakeAuthorizationPolicy extends AuthorizationPolicy {
     this.failure = dependency;
   }
 
+  /** Between tests of one app: no grants, no failure; a new version so no cached decision survives. */
+  reset(): void {
+    this.grants.clear();
+    this.failure = undefined;
+    this.calls = 0;
+    this.version += 1;
+  }
+
   authorize(userId: string, permission: string, action: string): Promise<AuthorizationDecision> {
     this.calls += 1;
     if (this.failure) {
