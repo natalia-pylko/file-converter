@@ -23,6 +23,7 @@ import { TempFiles } from './temp/temp-files';
 import { TransformationType } from './transformation-type.enum';
 import { TransformationRunner } from './transformation.runner';
 import { TransformationsAudit } from './transformations.audit';
+import { TransformationsMetrics } from './transformations.metrics';
 import type { TransformationsRepository } from './transformations.repository';
 import type { TransformationsSettings } from './transformations.settings';
 import type { NewTransformation, ReceivedInput } from './transformations.types';
@@ -111,7 +112,7 @@ describe('TransformationRunner', () => {
       new TempFiles(settings),
       { record } as unknown as TransformationsRepository,
       settings,
-      new TransformationsAudit(),
+      new TransformationsAudit(new TransformationsMetrics()),
       new UserConversionLimiter(settings),
       {
         put,

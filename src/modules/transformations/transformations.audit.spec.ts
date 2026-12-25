@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
 
+import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
+
 import { TransformationType } from './transformation-type.enum';
 import { TransformationsAudit } from './transformations.audit';
 import {
@@ -7,6 +9,7 @@ import {
   HistoryUnavailableException,
   UnsupportedFormatException,
 } from './transformations.exceptions';
+import type { TransformationsMetrics } from './transformations.metrics';
 
 const FIELDS = {
   transformationId: 'id-1',
@@ -19,7 +22,8 @@ const FIELDS = {
 };
 
 describe('TransformationsAudit', () => {
-  const audit = new TransformationsAudit();
+  const record = jest.fn();
+  const audit = new TransformationsAudit({ record } as unknown as TransformationsMetrics);
   let log: Record<'log' | 'warn' | 'error', jest.SpyInstance>;
 
   beforeEach(() => {
@@ -30,7 +34,57 @@ describe('TransformationsAudit', () => {
     };
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    record.mockClear();
+  });
+
+  describe('metrics and the attempt span', () => {
+    const tracing = useInMemoryTracing();
+
+    function inSpan(fn: () => void): Record<string, unknown> {
+      tracing.tracer().startActiveSpan('transformation.run', (span) => {
+        fn();
+        span.end();
+      });
+      return tracing.exporter.getFinishedSpans()[0].attributes;
+    }
+
+    it('success: counted as success, the span gets the pair', () => {
+      const attributes = inSpan(() => audit.succeeded(FIELDS));
+
+      expect(record).toHaveBeenCalledWith('success', FIELDS, undefined);
+      expect(attributes).toMatchObject({
+        'transformation.outcome': 'success',
+        'transformation.source_format': 'csv',
+      });
+    });
+
+    it('a document error: counted as error with its code', () => {
+      const attributes = inSpan(() => audit.failed('timeout', FIELDS));
+
+      expect(record).toHaveBeenCalledWith('error', FIELDS, 'timeout');
+      expect(attributes).toMatchObject({ 'error.type': 'timeout' });
+    });
+
+    it('rejected: counted with the code of the answer, no formats on the span', () => {
+      const attributes = inSpan(() => audit.rejected(new UnsupportedFormatException(), FIELDS));
+
+      expect(record).toHaveBeenCalledWith('rejected', FIELDS, 'format_unsupported');
+      expect(attributes).not.toHaveProperty('transformation.source_format');
+    });
+
+    it('a lost copy is not a new attempt: only a mark on the span', () => {
+      const attributes = inSpan(() => audit.saveFailed(FIELDS, 'ENOSPC'));
+
+      expect(record).not.toHaveBeenCalled();
+      expect(attributes).toEqual({ 'transformation.save_failed': true });
+    });
+
+    it('outside a span nothing breaks', () => {
+      expect(() => audit.succeeded(FIELDS)).not.toThrow();
+    });
+  });
 
   it('success: log with every field of the course', () => {
     audit.succeeded({ ...FIELDS, outputSize: 9 });
