@@ -152,7 +152,9 @@ describe('deletion worker (e2e)', () => {
 
   it('user data without an eraser: the job stays queued', async () => {
     await accept();
-    jest.spyOn(app.get(UserDataCoverageCheck), 'problems').mockReturnValue(['conversions']);
+    jest
+      .spyOn(app.get(UserDataCoverageCheck), 'tablesWithoutEraser')
+      .mockReturnValue(['conversions']);
 
     await expect(worker.runDue(minutesLater(0))).resolves.toBe(0);
 

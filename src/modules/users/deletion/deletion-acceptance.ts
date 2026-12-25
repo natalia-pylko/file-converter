@@ -54,9 +54,9 @@ export class DeletionAcceptance {
 
   /** Call after lockTarget, for a user without a job. Throws for the last RBAC manager: roll back. */
   @Transactional({ propagation: Propagation.MANDATORY })
-  async begin(userId: string, jobId: string, now: Date): Promise<void> {
+  async startDeletion(userId: string, jobId: string, now: Date): Promise<void> {
     // Roles before the status: the last-manager check must still see the target as active.
-    await this.access.revokeAll(userId);
+    await this.access.revokeAllRoles(userId);
     await this.users.markDeleting(userId);
     await this.accountChallenges.revokeAll(userId, now);
     await this.emailChanges.revokeForInactiveUser(userId);

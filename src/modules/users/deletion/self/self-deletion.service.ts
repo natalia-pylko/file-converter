@@ -71,7 +71,7 @@ export class SelfDeletionService {
     body: ConfirmChallengeBody,
   ): Promise<AcceptedDeletion> {
     // Before any write: a job that no eraser set can finish must not exist.
-    if (this.coverage.problems().length > 0) {
+    if (this.coverage.tablesWithoutEraser().length > 0) {
       this.deletionAudit.notReady(OPERATION);
       throw new DeletionNotReadyException();
     }
@@ -125,9 +125,9 @@ export class SelfDeletionService {
       return this.getUserDeletionJob(userId);
     }
 
-    // Confirmed first: begin() closes whatever deletion challenge is still open.
+    // Confirmed first: startDeletion() closes whatever deletion challenge is still open.
     await this.challenges.consume(challenge.id, DeletionConsumedReason.Confirmed, now);
-    await this.acceptance.begin(userId, jobId, now);
+    await this.acceptance.startDeletion(userId, jobId, now);
     return { kind: 'accepted', jobId, status: DeletionJobStatus.Queued, result: 'accepted' };
   }
 

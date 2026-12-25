@@ -16,7 +16,7 @@ export class UserDataErasers {
   }
 
   /** Tables that the final anonymization cleans itself. */
-  cover(tables: readonly string[]): void {
+  markCovered(tables: readonly string[]): void {
     for (const table of tables) {
       this.covered.add(table);
     }

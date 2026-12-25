@@ -69,7 +69,7 @@ describe('SelfDeletionChallengeService', () => {
   const letterLimiter = { hit: jest.fn() };
   const mail = { send: jest.fn() };
   const deletionAudit = { notReady: jest.fn() };
-  const coverage = { problems: jest.fn() };
+  const coverage = { tablesWithoutEraser: jest.fn() };
   const settings = {
     method: ConfirmationMethod.Otp,
     confirmUrl: 'http://localhost:5174/confirm-deletion',
@@ -117,7 +117,7 @@ describe('SelfDeletionChallengeService', () => {
     secrets.hash.mockImplementation((secret: string) => `hash(${secret})`);
     letterLimiter.hit.mockResolvedValue({ allowed: true });
     mail.send.mockResolvedValue(undefined);
-    coverage.problems.mockReturnValue([]);
+    coverage.tablesWithoutEraser.mockReturnValue([]);
   });
 
   afterEach(() => {
@@ -227,7 +227,7 @@ describe('SelfDeletionChallengeService', () => {
     });
 
     it('user data without an eraser: 503 before any lock', async () => {
-      coverage.problems.mockReturnValue(['secret_table']);
+      coverage.tablesWithoutEraser.mockReturnValue(['secret_table']);
 
       await expect(service.start(userId)).rejects.toBeInstanceOf(DeletionNotReadyException);
 
@@ -314,7 +314,7 @@ describe('SelfDeletionChallengeService', () => {
 
     it('user data without an eraser: 503 before any lock', async () => {
       own();
-      coverage.problems.mockReturnValue(['secret_table']);
+      coverage.tablesWithoutEraser.mockReturnValue(['secret_table']);
 
       await expect(service.resend(userId, 'c1')).rejects.toBeInstanceOf(DeletionNotReadyException);
 

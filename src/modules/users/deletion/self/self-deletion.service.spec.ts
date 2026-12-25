@@ -45,7 +45,7 @@ const linkSecret = 'A'.repeat(43);
 describe('SelfDeletionService', () => {
   const calls: string[] = [];
   const step = (name: string) => () => Promise.resolve(void calls.push(name));
-  const acceptance = { lockTarget: jest.fn(), assertKeyFree: jest.fn(), begin: jest.fn() };
+  const acceptance = { lockTarget: jest.fn(), assertKeyFree: jest.fn(), startDeletion: jest.fn() };
   const challenges = {
     findOwnWithLock: jest.fn(),
     consume: jest.fn(),
@@ -57,7 +57,7 @@ describe('SelfDeletionService', () => {
     findByUserIdWithLock: jest.fn(),
   };
   const secrets = { matches: jest.fn() };
-  const coverage = { problems: jest.fn() };
+  const coverage = { tablesWithoutEraser: jest.fn() };
   const service = new SelfDeletionService(
     acceptance as unknown as DeletionAcceptance,
     challenges as unknown as DeletionChallengesRepository,
@@ -108,7 +108,7 @@ describe('SelfDeletionService', () => {
     userIs(UserStatus.Active);
     challengeIs();
     acceptance.assertKeyFree.mockImplementation(step('keyFree'));
-    acceptance.begin.mockImplementation(step('begin'));
+    acceptance.startDeletion.mockImplementation(step('startDeletion'));
     challenges.consume.mockImplementation((_id: string, reason: string) =>
       step(`consume:${reason}`)(),
     );
@@ -119,7 +119,7 @@ describe('SelfDeletionService', () => {
     secrets.matches.mockImplementation(
       (secret: string, hash: string) => hash === `hash(${secret})`,
     );
-    coverage.problems.mockReturnValue([]);
+    coverage.tablesWithoutEraser.mockReturnValue([]);
   });
 
   afterEach(() => {
@@ -186,9 +186,9 @@ describe('SelfDeletionService', () => {
         'keyFree',
         'lockChallenge',
         'consume:confirmed',
-        'begin',
+        'startDeletion',
       ]);
-      expect(acceptance.begin).toHaveBeenCalledWith(userId, jobId, now);
+      expect(acceptance.startDeletion).toHaveBeenCalledWith(userId, jobId, now);
       expect(logged).toEqual([
         expect.objectContaining({ operation: 'self_deletion', result: 'accepted' }),
       ]);
@@ -203,11 +203,11 @@ describe('SelfDeletionService', () => {
       await service.confirmDeletion(userId, jobId, { token: `${challengeId}.${linkSecret}` });
 
       expect(challenges.findOwnWithLock).toHaveBeenCalledWith(challengeId, userId);
-      expect(writes()).toEqual(['consume:confirmed', 'begin']);
+      expect(writes()).toEqual(['consume:confirmed', 'startDeletion']);
     });
 
     it('user data without an eraser: 503 before any lock', async () => {
-      coverage.problems.mockReturnValue(['secret_table']);
+      coverage.tablesWithoutEraser.mockReturnValue(['secret_table']);
 
       await expect(service.confirmDeletion(userId, jobId, right)).rejects.toThrow(
         DeletionNotReadyException,
@@ -356,7 +356,7 @@ describe('SelfDeletionService', () => {
       ['the last manager', new LastRbacManagerException(), 'last_manager'],
       ['a key taken meanwhile', new IdempotencyKeyConflictException(), 'key_conflict'],
     ])('%s: thrown, so the transaction rolls back, and logged', async (_n, error, result) => {
-      acceptance.begin.mockRejectedValue(error);
+      acceptance.startDeletion.mockRejectedValue(error);
 
       await expect(service.confirmDeletion(userId, jobId, right)).rejects.toBe(error);
 
