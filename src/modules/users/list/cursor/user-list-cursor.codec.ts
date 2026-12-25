@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
 import type { KeyedHmac } from '@/core/crypto/keyed-hmac';
+import { readCursorJson } from '@/core/cursor/read-cursor-json';
 
 import { InvalidCursorException } from '../user-list.exceptions';
 import { UserListSettings } from '../user-list.settings';
 import type { UserListQuery } from '../user-list.types';
-import { isCursorPayload, readCursorJson } from './parse-cursor-payload';
+import { isCursorPayload } from './parse-cursor-payload';
 import { queryTagInput } from './query-tag-input';
 import type { CursorPayload, CursorState } from './user-list-cursor.types';
 
