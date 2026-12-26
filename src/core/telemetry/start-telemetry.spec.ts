@@ -54,11 +54,16 @@ describe('start-telemetry', () => {
     load().createTelemetrySdk(options);
 
     const config = configs[0] as {
-      traceExporter?: object;
+      spanProcessors?: object[];
       metricReaders?: object[];
       instrumentations?: object[];
     };
-    expect(config.traceExporter).toBeDefined();
+    // Redaction must run before the exporting processor.
+    // Names, not classes: isolateModules loads its own copies.
+    expect(config.spanProcessors?.map((p) => p.constructor.name)).toEqual([
+      'UrlRedactionProcessor',
+      'BatchSpanProcessor',
+    ]);
     expect(config.metricReaders).toHaveLength(1);
     expect(config.instrumentations).toBe(instrumentations);
   });

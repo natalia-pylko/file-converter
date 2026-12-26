@@ -21,7 +21,10 @@ describe('buildInstrumentations', () => {
 
   it('keeps SQL parameter values out of spans', () => {
     const pg = instrumentations.find((i) => i instanceof PgInstrumentation)!;
-    expect(pg.getConfig()).toMatchObject({ enhancedDatabaseReporting: false });
+    expect(pg.getConfig()).toMatchObject({
+      enhancedDatabaseReporting: false,
+      requireParentSpan: true,
+    });
   });
 
   it('records only the Redis command name', () => {
@@ -53,6 +56,20 @@ describe('request hooks', () => {
     hookOf(HttpInstrumentation)(span, { url: '/users?searchBy=email&q=alice@example.com' });
 
     expect(span.attributes).toEqual({ 'url.query': 'searchBy=REDACTED&q=REDACTED' });
+  });
+
+  it('HTTP span gets no client IP or User-Agent', () => {
+    const http = instrumentations.find((i) => i instanceof HttpInstrumentation)!;
+    const hook = http.getConfig().startIncomingSpanHook!;
+    const attributes = hook({ headers: { 'user-agent': 'curl/8' } } as never);
+
+    expect(attributes).toEqual({
+      'client.address': undefined,
+      'client.port': undefined,
+      'network.peer.address': undefined,
+      'network.peer.port': undefined,
+      'user_agent.original': undefined,
+    });
   });
 
   it('HTTP span without a query is left as is', () => {

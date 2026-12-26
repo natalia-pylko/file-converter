@@ -154,7 +154,7 @@ docker compose logs -f otel-collector
 
 - **Spans:** HTTP request (with `app.request_id`), Fastify, SQL, Redis, Nest, and `transformation.run` around one conversion attempt
 - **Metrics:** `conversions` and `conversion.duration` (type, outcome, formats of a registered pair, error code), HTTP request duration by route
-- **Never sent:** headers, bodies, SQL parameter values, Redis keys and values, query values (`q=REDACTED`), user ids, file contents
+- **Never sent:** headers (the client IP and User-Agent included), bodies, SQL parameter values, Redis keys and values, query values (`q=REDACTED`, also in Nest's `url.full`), user ids, file contents. `transformation.run` records only the error code; library spans (pg, Nest) may still carry an error message
 - **Off:** `OTEL_SDK_DISABLED=true`; sampling: `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`. Unit and e2e tests do not load the SDK
 - The collector here only prints what it gets (`debug` exporter); a real backend (Tempo, Prometheus) is configured in the collector, not in the app
 

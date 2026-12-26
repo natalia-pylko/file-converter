@@ -3,11 +3,13 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { envDetector, resourceFromAttributes } from '@opentelemetry/resources';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 
 import { buildInstrumentations } from './build-instrumentations';
 import { SERVICE_NAME } from './telemetry.constants';
 import type { TelemetryOptions } from './telemetry.types';
+import { UrlRedactionProcessor } from './url-redaction.processor';
 
 // Stable name of the incubating semantic convention, not exported from the stable entry point.
 const ATTR_DEPLOYMENT_ENVIRONMENT_NAME = 'deployment.environment.name';
@@ -24,7 +26,11 @@ export function createTelemetrySdk({ serviceVersion, environment }: TelemetryOpt
     }),
     // OTEL_RESOURCE_ATTRIBUTES only: no host or process details.
     resourceDetectors: [envDetector],
-    traceExporter: new OTLPTraceExporter(),
+    // Redaction first: the batch processor only sees ended spans.
+    spanProcessors: [
+      new UrlRedactionProcessor(),
+      new BatchSpanProcessor({ exporter: new OTLPTraceExporter() }),
+    ],
     metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
     instrumentations: buildInstrumentations(),
   });

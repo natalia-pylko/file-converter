@@ -12,13 +12,15 @@ import type { IncomingMessage } from 'node:http';
 
 import { pathOf, redactedQuery } from './redact-url-query';
 
-import { REQUEST_ID_ATTRIBUTE, UNTRACED_PATHS } from './telemetry.constants';
+import { CLIENT_ATTRIBUTES, REQUEST_ID_ATTRIBUTE, UNTRACED_PATHS } from './telemetry.constants';
 
 /** An allowlist instead of auto-instrumentations: fs and dns spans are noise. Headers and bodies are never recorded. */
 export function buildInstrumentations(): Instrumentation[] {
   return [
     new HttpInstrumentation({
       ignoreIncomingRequestHook: (request) => isUntracedPath(request.url),
+      // An undefined value is not recorded: the client IP and User-Agent never reach the span.
+      startIncomingSpanHook: () => withoutClientDetails(),
       requestHook: (span, request) => {
         const query = redactedQuery((request as IncomingMessage).url ?? '');
         if (query) span.setAttribute(ATTR_URL_QUERY, query);
@@ -32,7 +34,8 @@ export function buildInstrumentations(): Instrumentation[] {
         span.setAttribute(ATTR_URL_PATH, pathOf(request.url));
       },
     }),
-    new PgInstrumentation({ enhancedDatabaseReporting: false }),
+    // requireParentSpan: worker polls every few seconds would each be a one-span trace.
+    new PgInstrumentation({ enhancedDatabaseReporting: false, requireParentSpan: true }),
     new IORedisInstrumentation({ dbStatementSerializer: redisStatement }),
     new NestInstrumentation(),
   ];
@@ -40,6 +43,10 @@ export function buildInstrumentations(): Instrumentation[] {
 
 export function isUntracedPath(url: string | undefined): boolean {
   return url !== undefined && UNTRACED_PATHS.includes(pathOf(url));
+}
+
+export function withoutClientDetails(): Record<string, undefined> {
+  return Object.fromEntries(CLIENT_ATTRIBUTES.map((name) => [name, undefined]));
 }
 
 /** Limiter keys hold emails and user ids, values hold tokens: the command name is enough. */
