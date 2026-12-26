@@ -147,16 +147,17 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 OpenTelemetry SDK is loaded with `node --require ./dist/instrumentation.js` before Nest, so it can patch HTTP, Fastify, `pg`, `ioredis` and Nest (`src/core/telemetry`). It exports traces and metrics over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT`; logs stay JSON in stdout with `traceId` and `spanId`.
 
 ```bash
-docker compose --profile observability up -d otel-collector
+docker compose --profile observability up -d
 npm run start:otel
-docker compose logs -f otel-collector
 ```
+
+Traces: Jaeger UI at http://localhost:16686 (service `file-converter`). Metrics: `docker compose logs -f otel-collector`.
 
 - **Spans:** HTTP request (with `app.request_id`), Fastify, SQL, Redis, Nest, and `transformation.run` around one conversion attempt
 - **Metrics:** `conversions` and `conversion.duration` (type, outcome, formats of a registered pair, error code), HTTP request duration by route
 - **Never sent:** headers (the client IP and User-Agent included), bodies, SQL parameter values, Redis keys and values, query values (`q=REDACTED`, also in Nest's `url.full`), user ids, file contents. `transformation.run` records only the error code; library spans (pg, Nest) may still carry an error message
 - **Off:** `OTEL_SDK_DISABLED=true`; sampling: `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`. Unit and e2e tests do not load the SDK
-- The collector here only prints what it gets (`debug` exporter); a real backend (Tempo, Prometheus) is configured in the collector, not in the app
+- Locally the collector sends traces to Jaeger (in memory, lost on restart) and prints metrics (`debug` exporter); a production backend is configured in the collector, not in the app
 
 ## Libraries
 

@@ -1,4 +1,4 @@
-# Local check only: prints every received span and metric to the container log (exporter debug).
+# Local check only: traces go to Jaeger (UI http://localhost:16686), metrics are printed to the container log.
 receivers:
   otlp:
     protocols:
@@ -16,13 +16,17 @@ processors:
 exporters:
   debug:
     verbosity: detailed
+  otlp_grpc/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [debug]
+      exporters: [otlp_grpc/jaeger]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
