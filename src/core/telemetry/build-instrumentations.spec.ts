@@ -2,8 +2,18 @@ import { FastifyOtelInstrumentation } from '@fastify/otel';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
-import { buildInstrumentations, isUntracedPath, redisStatement } from './build-instrumentations';
+import {
+  buildInstrumentations,
+  isUntracedPath,
+  redisStatement,
+  withoutClientDetails,
+} from './build-instrumentations';
 
 describe('buildInstrumentations', () => {
   const instrumentations = buildInstrumentations();
@@ -84,6 +94,29 @@ describe('request hooks', () => {
     hookOf(FastifyOtelInstrumentation)(span, { id: 'req-1', url: '/users?q=alice@example.com' });
 
     expect(span.attributes).toEqual({ 'app.request_id': 'req-1', 'url.path': '/users' });
+  });
+});
+
+describe('withoutClientDetails', () => {
+  it('the SDK drops the values the HTTP instrumentation had set', async () => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
+    });
+    // instrumentation-http merges the hook result over its own attributes with Object.assign.
+    const attributes = Object.assign(
+      {
+        'http.request.method': 'GET',
+        'client.address': '203.0.113.7',
+        'user_agent.original': 'curl/8',
+      },
+      withoutClientDetails(),
+    );
+
+    provider.getTracer('test').startSpan('GET', { attributes }).end();
+
+    expect(exporter.getFinishedSpans()[0].attributes).toEqual({ 'http.request.method': 'GET' });
+    await provider.shutdown();
   });
 });
 
