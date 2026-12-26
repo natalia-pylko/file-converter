@@ -1,3 +1,4 @@
+import { HttpException } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 
 import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
@@ -30,6 +31,35 @@ describe('withSpan', () => {
     const [span] = tracing.exporter.getFinishedSpans();
     expect(span.status.code).toBe(SpanStatusCode.ERROR);
     expect(span.events.map((event) => event.name)).toEqual(['exception']);
+  });
+
+  it('records only the error code, never the message or the stack', async () => {
+    const error = Object.assign(new Error('no user alice@example.com'), { code: 'ECONNREFUSED' });
+
+    await expect(withSpan('work', {}, () => Promise.reject(error))).rejects.toBe(error);
+
+    const [span] = tracing.exporter.getFinishedSpans();
+    expect(span.status).toEqual({ code: SpanStatusCode.ERROR });
+    expect(span.events[0].attributes).toEqual({ 'exception.type': 'ECONNREFUSED' });
+  });
+
+  it.each([400, 429])('a client error %i is rethrown but not a span error', async (status) => {
+    const error = new HttpException('rejected', status);
+
+    await expect(withSpan('work', {}, () => Promise.reject(error))).rejects.toBe(error);
+
+    const [span] = tracing.exporter.getFinishedSpans();
+    expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+    expect(span.events).toEqual([]);
+  });
+
+  it('a 5xx HttpException is a span error', async () => {
+    await expect(
+      withSpan('work', {}, () => Promise.reject(new HttpException('down', 503))),
+    ).rejects.toBeInstanceOf(HttpException);
+
+    const [span] = tracing.exporter.getFinishedSpans();
+    expect(span.status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it('is the parent of spans started inside it', async () => {

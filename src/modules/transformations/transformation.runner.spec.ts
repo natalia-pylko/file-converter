@@ -401,12 +401,13 @@ describe('TransformationRunner', () => {
       expect(spans[0].status.code).not.toBe(SpanStatusCode.ERROR);
     });
 
-    it('a rejected attempt ends the span as an error, the client gets the same error', async () => {
+    it('a rejected attempt (4xx) is not a span error, the client gets the same error', async () => {
       const receiveOther = async (path: string) => ({ ...(await receive(path)), target: 'c' });
 
       expect(await codeOf(run(receiveOther))).toBe('format_unsupported');
       const [span] = tracing.exporter.getFinishedSpans();
-      expect(span.status.code).toBe(SpanStatusCode.ERROR);
+      expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+      expect(span.attributes).toMatchObject({ 'transformation.outcome': 'rejected' });
     });
   });
 
