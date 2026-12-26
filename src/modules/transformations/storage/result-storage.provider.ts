@@ -11,6 +11,8 @@ export const resultStorageProvider: FactoryProvider<ResultStorage> = {
     switch (settings.driver) {
       case 'local':
         return new LocalResultStorage(settings);
+      case 's3':
+        throw new Error('S3 result storage is not implemented yet');
     }
   },
 };
