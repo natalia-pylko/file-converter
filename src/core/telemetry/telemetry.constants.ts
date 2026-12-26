@@ -15,3 +15,6 @@ export const CLIENT_ATTRIBUTES: readonly string[] = [
   'network.peer.port',
   'user_agent.original',
 ];
+
+/** An unreachable collector must not hold back closing the DB and Redis. */
+export const TELEMETRY_SHUTDOWN_TIMEOUT_MS = 5000;

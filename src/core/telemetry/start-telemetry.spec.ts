@@ -1,5 +1,7 @@
 import { envDetector } from '@opentelemetry/resources';
 
+import { TELEMETRY_SHUTDOWN_TIMEOUT_MS } from './telemetry.constants';
+
 const start = jest.fn();
 const shutdown = jest.fn();
 const configs: unknown[] = [];
@@ -88,5 +90,33 @@ describe('start-telemetry', () => {
 
     await expect(telemetry.shutdownTelemetry()).resolves.toBeUndefined();
     expect(shutdown).toHaveBeenCalledTimes(1);
+  });
+
+  describe('shutdown time limit', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('stops waiting for a collector that never answers', async () => {
+      const telemetry = load();
+      telemetry.startTelemetry(options);
+      shutdown.mockReturnValueOnce(new Promise<void>(() => undefined));
+      let done = false;
+      void telemetry.shutdownTelemetry().then(() => (done = true));
+
+      await jest.advanceTimersByTimeAsync(TELEMETRY_SHUTDOWN_TIMEOUT_MS - 1);
+      expect(done).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    });
+
+    it('leaves no timer behind after a fast shutdown', async () => {
+      const telemetry = load();
+      telemetry.startTelemetry(options);
+      shutdown.mockResolvedValueOnce(undefined);
+
+      await telemetry.shutdownTelemetry();
+
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 });
