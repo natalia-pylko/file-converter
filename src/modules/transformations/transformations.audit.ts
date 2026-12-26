@@ -4,9 +4,9 @@ import { trace } from '@opentelemetry/api';
 import { errorCodeOf } from '@/core/logging/error-code';
 import type { ErrorResponseDto } from '@/core/http/errors/error-response.dto';
 
-import { type AttemptOutcome, attemptAttributes } from './attempt-attributes';
+import { attemptAttributes } from './attempt-attributes';
 import { TransformationsMetrics } from './transformations.metrics';
-import type { AttemptFields } from './transformations.types';
+import type { AttemptFields, AttemptOutcome } from './transformations.types';
 
 const UNEXPECTED = 'internal_error';
 /** Not the document's fault: someone has to look at the service. */

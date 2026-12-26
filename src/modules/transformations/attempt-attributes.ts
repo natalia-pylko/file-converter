@@ -1,8 +1,6 @@
 import type { Attributes } from '@opentelemetry/api';
 
-import type { AttemptFields } from './transformations.types';
-
-export type AttemptOutcome = 'success' | 'error' | 'rejected';
+import type { AttemptFields, AttemptOutcome } from './transformations.types';
 
 /** Low-cardinality attributes only: no user, attempt id or size, which would make a series per request. */
 export function attemptAttributes(

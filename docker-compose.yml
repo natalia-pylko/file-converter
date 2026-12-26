@@ -41,7 +41,7 @@ services:
 
   # OpenTelemetry Collector with the debug exporter: `docker compose --profile observability up -d otel-collector`.
   otel-collector:
-    image: otel/opentelemetry-collector
+    image: otel/opentelemetry-collector:0.167.0
     container_name: file-converter-otel-collector
     profiles: [observability]
     volumes:
