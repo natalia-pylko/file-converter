@@ -127,4 +127,37 @@ describe('ResultStaging', () => {
   it('no folder yet: nothing to list', async () => {
     await expect(staging.listOlderThan(new Date())).resolves.toEqual([]);
   });
+  describe('on start', () => {
+    const fresh = (createMarker: boolean) =>
+      new ResultStaging({ dir: join(root, 'fresh'), createMarker } as ResultStorageSettings);
+
+    it('creates the marker itself: works without the local storage (S3 driver)', async () => {
+      const own = fresh(true);
+      await own.onModuleInit();
+
+      await expect(own.put(key, source)).resolves.toBeUndefined();
+    });
+
+    it('never creates the marker in production: a missing volume stays an outage', async () => {
+      const own = fresh(false);
+      await own.onModuleInit();
+
+      await expect(own.put(key, source)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    });
+
+    it('a failure to create it does not stop the app', async () => {
+      await writeFile(join(root, 'blocked'), 'a file, not a folder');
+      const own = new ResultStaging({
+        dir: join(root, 'blocked'),
+        createMarker: true,
+      } as ResultStorageSettings);
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+      await expect(own.onModuleInit()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'transformation_staging_init_failed' }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(root);
+    });
+  });
 });
