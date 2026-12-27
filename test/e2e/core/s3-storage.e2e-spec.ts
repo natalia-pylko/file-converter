@@ -13,6 +13,8 @@ import {
 import type { ConfigService } from '@/core/config/config.service';
 import { createS3Client } from '@/core/storage/s3/create-s3-client';
 import { S3Settings } from '@/core/storage/s3/s3.settings';
+import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
+import { S3PhotoStorage } from '@/modules/users/common/s3-photo-storage';
 import { ResultStorageUnavailableError } from '@/modules/transformations/storage/result-storage-unavailable.error';
 import { S3ResultStorage } from '@/modules/transformations/storage/s3-result-storage';
 
@@ -134,5 +136,64 @@ describe('S3 storage against MinIO (e2e)', () => {
     } finally {
       wrong.destroy();
     }
+  });
+
+  describe('photos', () => {
+    let photos: S3PhotoStorage;
+    const future = new Date('2100-01-01T00:00:00Z');
+    const past = new Date('2000-01-01T00:00:00Z');
+
+    beforeAll(() => {
+      photos = new S3PhotoStorage(client, settingsWith());
+    });
+
+    const readPhoto = async (): Promise<string> => {
+      const photo = await photos.read(key);
+      return photo.status === 'found' ? (await buffer(photo.stream)).toString() : photo.status;
+    };
+
+    it('write then read returns the same bytes', async () => {
+      await photos.write(key, Buffer.from('photo-bytes'));
+
+      await expect(readPhoto()).resolves.toBe('photo-bytes');
+      await expect(objectKeys()).resolves.toEqual([`photos/${key}`]);
+    });
+
+    it('a repeated write of the key is an error and keeps the first object', async () => {
+      await photos.write(key, Buffer.from('first'));
+
+      const repeat = photos.write(key, Buffer.from('second'));
+
+      await expect(repeat).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
+      await expect(repeat).rejects.toMatchObject({ errorCode: 'exists' });
+      await expect(readPhoto()).resolves.toBe('first');
+    });
+
+    it('delete removes the photo, a repeat is not_found', async () => {
+      await photos.write(key, Buffer.from('x'));
+
+      await expect(photos.delete(key)).resolves.toBe('deleted');
+
+      await expect(readPhoto()).resolves.toBe('not_found');
+      await expect(photos.delete(key)).resolves.toBe('not_found');
+    });
+
+    it('listOlderThan gives photo keys by age and never the results of the same bucket', async () => {
+      await photos.write(key, Buffer.from('x'));
+      await save('result');
+
+      await expect(photos.listOlderThan(future)).resolves.toEqual([key]);
+      await expect(photos.listOlderThan(past)).resolves.toEqual([]);
+    });
+
+    it('a missing bucket is a failure', async () => {
+      const absent = new S3PhotoStorage(client, settingsWith({ S3_BUCKET: `${bucket}-absent` }));
+
+      await expect(absent.read(key)).resolves.toEqual({ status: 'unavailable' });
+      await expect(absent.delete(key)).rejects.toMatchObject({ errorCode: 'NoSuchBucket' });
+      await expect(absent.listOlderThan(future)).rejects.toMatchObject({
+        errorCode: 'NoSuchBucket',
+      });
+    });
   });
 });
