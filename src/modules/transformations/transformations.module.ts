@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { S3Module } from '@/core/storage/s3/s3.module';
 import { UsersModule } from '@/modules/users/users.module';
 
 import { ConverterRegistry } from './converter.registry';
@@ -23,7 +24,7 @@ import { UserConversionLimiter } from './user-conversion.limiter';
 
 /** The part shared by every kind of conversion: it knows no concrete format. */
 @Module({
-  imports: [TypeOrmModule.forFeature([Transformation]), UsersModule],
+  imports: [TypeOrmModule.forFeature([Transformation]), UsersModule, S3Module],
   providers: [
     TransformationsRepository,
     TransformationsEraser,

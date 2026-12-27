@@ -168,10 +168,10 @@ describe('background save of results (e2e)', () => {
     const write = storage.save.bind(storage) as ResultStorage['save'];
     let release: () => void = () => undefined;
     const bothClaimed = new Promise<void>((resolve) => (release = resolve));
-    const save = jest.spyOn(storage, 'save').mockImplementation(async (key, content) => {
+    const save = jest.spyOn(storage, 'save').mockImplementation(async (key, content, size) => {
       if (save.mock.calls.length === 2) release();
       await bothClaimed;
-      return write(key, content);
+      return write(key, content, size);
     });
 
     const now = new Date();
@@ -297,10 +297,10 @@ describe('background save of results (e2e)', () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     let started: () => void = () => undefined;
     const writing = new Promise<void>((resolve) => (started = resolve));
-    jest.spyOn(storage, 'save').mockImplementation(async (name, content) => {
+    jest.spyOn(storage, 'save').mockImplementation(async (name, content, size) => {
       started();
       await held;
-      return write(name, content);
+      return write(name, content, size);
     });
     const running = worker.runOnce(new Date());
     await writing;

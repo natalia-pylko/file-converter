@@ -32,8 +32,8 @@ describe('ResultStaging', () => {
   afterEach(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   const read = async (): Promise<string | null> => {
-    const stream = await staging.open(key);
-    return stream && (await buffer(stream)).toString('utf8');
+    const staged = await staging.open(key);
+    return staged && (await buffer(staged.stream)).toString('utf8');
   };
 
   it('put then open gives the bytes, also after the source is gone', async () => {
@@ -42,6 +42,15 @@ describe('ResultStaging', () => {
 
     await expect(read()).resolves.toBe('converted');
     await expect(readdir(join(root, 'storage', 'staging'))).resolves.toEqual([key]);
+  });
+
+  it('open gives the size of the copy', async () => {
+    await staging.put(key, source);
+
+    const staged = await staging.open(key);
+    staged?.stream.destroy();
+
+    expect(staged?.size).toBe('converted'.length);
   });
 
   it('a second put of the key throws and keeps the first copy', async () => {

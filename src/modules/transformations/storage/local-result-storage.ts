@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { link, mkdir, open, readdir, rm, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
@@ -12,6 +11,7 @@ import { errorCodeOrName } from '@/core/logging/error-code';
 import { createStorageMarker, requireStorageMarker } from '@/core/storage/storage-marker';
 
 import { ResultStorage } from './result-storage';
+import { resultStorageFailure } from './result-storage-failure';
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { STORAGE_MARKER } from './result-storage.constants';
 import { ResultStorageSettings } from './result-storage.settings';
@@ -49,7 +49,8 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
     }
   }
 
-  async save(key: string, content: Readable): Promise<void> {
+  // The port passes the size too; a file does not need it.
+  async save(...[key, content]: Parameters<ResultStorage['save']>): Promise<void> {
     if (!isUUID(key)) {
       content.destroy();
       throw new ResultStorageUnavailableError('invalid_key');
@@ -129,12 +130,6 @@ export class LocalResultStorage extends ResultStorage implements OnModuleInit {
   private storageFailure(operation: string, error: unknown): ResultStorageUnavailableError {
     const errorCode =
       error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
-    this.logger.warn({
-      message: 'Result storage operation failed',
-      event: 'transformation_storage_failed',
-      operation,
-      errorCode,
-    });
-    return new ResultStorageUnavailableError(errorCode);
+    return resultStorageFailure(this.logger, operation, errorCode);
   }
 }

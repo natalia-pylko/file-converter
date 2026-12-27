@@ -38,10 +38,16 @@ export class ResultStaging {
   }
 
   /** `null`: there is no copy. */
-  async open(key: string): Promise<Readable | null> {
+  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
     try {
       const handle = await open(join(this.dir, key), 'r');
-      return handle.createReadStream();
+      try {
+        const { size } = await handle.stat();
+        return { stream: handle.createReadStream(), size };
+      } catch (error) {
+        await handle.close();
+        throw error;
+      }
     } catch (error) {
       // A missing marker or folder is an outage, not a lost copy.
       if (errorCodeOrName(error) === 'ENOENT') {
