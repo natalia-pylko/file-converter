@@ -49,7 +49,7 @@ export class StorageCleanupWorker implements OnApplicationBootstrap {
       name: ORPHAN_SCAN_INTERVAL_NAME,
       intervalMs: this.settings.orphanScanIntervalMs,
       hungAfterMs: HUNG_AFTER_MS,
-      run: () => this.reconcileOrphans(),
+      run: (signal) => this.reconcileOrphans(new Date(), signal),
       onError: (error) => this.audit.tickFailed('orphan_scan', codeOf(error)),
     });
   }
@@ -75,10 +75,18 @@ export class StorageCleanupWorker implements OnApplicationBootstrap {
   }
 
   /** Queues objects no profile points to that are older than an hour; returns how many. */
-  async reconcileOrphans(now = new Date()): Promise<number> {
-    const keys = await this.storage.listOlderThan(new Date(now.getTime() - ORPHAN_AGE_MS));
-    const queued = await this.jobs.enqueueOrphans(keys, now);
-    if (queued > 0) this.audit.orphansQueued(queued);
+  async reconcileOrphans(now = new Date(), signal?: AbortSignal): Promise<number> {
+    let queued = 0;
+    try {
+      const before = new Date(now.getTime() - ORPHAN_AGE_MS);
+      for await (const keys of this.storage.listOlderThan(before)) {
+        if (signal?.aborted) break;
+        queued += await this.jobs.enqueueOrphans(keys, now);
+      }
+    } finally {
+      // A later page may fail: what is queued already must still be on record.
+      if (queued > 0) this.audit.orphansQueued(queued);
+    }
     return queued;
   }
 

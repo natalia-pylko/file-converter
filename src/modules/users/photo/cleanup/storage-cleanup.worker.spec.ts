@@ -14,6 +14,12 @@ import type { StorageCleanupSettings } from './storage-cleanup.settings';
 import type { ClaimedCleanupJob } from './storage-cleanup.types';
 import { StorageCleanupWorker } from './storage-cleanup.worker';
 
+/** The pages of a scan; `failure` breaks it after them. */
+async function* pagesOf(pages: string[][], failure?: Error): AsyncGenerator<string[]> {
+  for (const page of pages) yield await Promise.resolve(page);
+  if (failure) throw failure;
+}
+
 describe('StorageCleanupWorker', () => {
   const NOW = new Date('2026-06-01T12:00:00Z');
   const jobs = {
@@ -149,14 +155,54 @@ describe('StorageCleanupWorker', () => {
     expect(text).not.toContain('secret-key');
   });
 
-  it('orphans: keys older than one hour are queued', async () => {
-    storage.listOlderThan.mockResolvedValue(['a', 'b']);
-    jobs.enqueueOrphans.mockResolvedValue(2);
+  it('orphans: keys older than one hour are queued, one insert per page', async () => {
+    storage.listOlderThan.mockReturnValue(pagesOf([['a', 'b'], ['c']]));
+    jobs.enqueueOrphans.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
 
-    await expect(workerWith().reconcileOrphans(NOW)).resolves.toBe(2);
+    await expect(workerWith().reconcileOrphans(NOW)).resolves.toBe(3);
 
     expect(storage.listOlderThan).toHaveBeenCalledWith(new Date('2026-06-01T11:00:00Z'));
-    expect(jobs.enqueueOrphans).toHaveBeenCalledWith(['a', 'b'], NOW);
+    expect(jobs.enqueueOrphans.mock.calls).toEqual([
+      [['a', 'b'], NOW],
+      [['c'], NOW],
+    ]);
+    expect(audit.orphansQueued.mock.calls).toEqual([[3]]);
+  });
+
+  it('orphans: an abort leaves the next pages alone', async () => {
+    storage.listOlderThan.mockReturnValue(pagesOf([['a'], ['b']]));
+    const stop = new AbortController();
+    jobs.enqueueOrphans.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve(1);
+    });
+
+    await expect(workerWith().reconcileOrphans(NOW, stop.signal)).resolves.toBe(1);
+
+    expect(jobs.enqueueOrphans.mock.calls).toEqual([[['a'], NOW]]);
+  });
+
+  it('orphans: a failure on the second page keeps the count of the first', async () => {
+    storage.listOlderThan.mockReturnValue(
+      pagesOf([['a']], new PhotoStorageUnavailableError('EIO')),
+    );
+    jobs.enqueueOrphans.mockResolvedValue(1);
+
+    await expect(workerWith().reconcileOrphans(NOW)).rejects.toMatchObject({ errorCode: 'EIO' });
+
+    expect(audit.orphansQueued.mock.calls).toEqual([[1]]);
+  });
+
+  it('orphans: the timer task hands its stop signal to the scan', async () => {
+    start.mockImplementation(() => undefined);
+    storage.listOlderThan.mockReturnValue(pagesOf([['a']]));
+    workerWith(true).onApplicationBootstrap();
+    const scan = start.mock.calls[1][0];
+
+    await scan.run(AbortSignal.abort());
+
+    expect(storage.listOlderThan).toHaveBeenCalled();
+    expect(jobs.enqueueOrphans).not.toHaveBeenCalled();
   });
 
   it('aborted: the current job ends, the rest of the claimed batch is left', async () => {
@@ -185,7 +231,7 @@ describe('StorageCleanupWorker', () => {
     beforeEach(() => {
       jest.useFakeTimers({ now: NOW });
       jobs.claimDue.mockResolvedValue([]);
-      storage.listOlderThan.mockResolvedValue([]);
+      storage.listOlderThan.mockImplementation(() => pagesOf([]));
       jobs.enqueueOrphans.mockResolvedValue(0);
     });
 
@@ -218,7 +264,9 @@ describe('StorageCleanupWorker', () => {
       jobs.claimDue.mockRejectedValue(
         Object.assign(new Error('private'), { code: 'ECONNREFUSED' }),
       );
-      storage.listOlderThan.mockRejectedValue(new PhotoStorageUnavailableError('EIO'));
+      storage.listOlderThan.mockImplementation(() =>
+        pagesOf([], new PhotoStorageUnavailableError('EIO')),
+      );
       workerWith(true).onApplicationBootstrap();
 
       await jest.advanceTimersByTimeAsync(60000);

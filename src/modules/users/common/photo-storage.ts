@@ -10,6 +10,9 @@ export abstract class PhotoStorage {
   /** `not_found` is a success for callers that retry. Failure → `PhotoStorageUnavailableError`. */
   abstract delete(key: string): Promise<PhotoDeleteResult>;
 
-  /** Keys of objects last written before `before`: input of the orphan scan. */
-  abstract listOlderThan(before: Date): Promise<string[]>;
+  /**
+   * Keys of objects last written before `before`, in non-empty pages of at most `ORPHAN_PAGE_SIZE`:
+   * input of the orphan scan.
+   */
+  abstract listOlderThan(before: Date): AsyncIterable<string[]>;
 }

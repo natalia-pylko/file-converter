@@ -18,7 +18,7 @@ import type { S3Settings } from '@/core/storage/s3/s3.settings';
 import { isPhotoKey } from './is-photo-key';
 import { PhotoStorage } from './photo-storage';
 import { photoStorageFailure } from './photo-storage-failure';
-import { PHOTO_KEY_PREFIX } from './photo-storage.constants';
+import { ORPHAN_PAGE_SIZE, PHOTO_KEY_PREFIX } from './photo-storage.constants';
 import {
   type PhotoDeleteResult,
   type PhotoReadResult,
@@ -91,20 +91,20 @@ export class S3PhotoStorage extends PhotoStorage implements OnModuleInit {
     return found ? 'deleted' : 'not_found';
   }
 
-  async listOlderThan(before: Date): Promise<string[]> {
+  async *listOlderThan(before: Date): AsyncGenerator<string[]> {
     const pages = paginateListObjectsV2(
-      { client: this.client },
+      { client: this.client, pageSize: ORPHAN_PAGE_SIZE },
       { Bucket: this.settings.bucket, Prefix: PHOTO_KEY_PREFIX },
     );
     try {
-      const keys: string[] = [];
       for await (const { Contents = [] } of pages) {
+        const keys: string[] = [];
         for (const { Key, LastModified } of Contents) {
           const key = (Key as string).slice(PHOTO_KEY_PREFIX.length);
           if (isPhotoKey(key) && (LastModified as Date) < before) keys.push(key);
         }
+        if (keys.length > 0) yield keys;
       }
-      return keys;
     } catch (error) {
       throw this.storageFailure('list', error);
     }

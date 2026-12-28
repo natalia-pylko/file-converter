@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { link, open, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { link, open, opendir, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
@@ -10,7 +10,12 @@ import { createStorageMarker, requireStorageMarker } from '@/core/storage/storag
 import { isPhotoKey } from './is-photo-key';
 import { PhotoStorage } from './photo-storage';
 import { photoStorageFailure } from './photo-storage-failure';
-import { PHOTO_STORAGE_MARKER, PHOTO_TEMP_MARK, UNFINISHED_PHOTO } from './photo-storage.constants';
+import {
+  ORPHAN_PAGE_SIZE,
+  PHOTO_STORAGE_MARKER,
+  PHOTO_TEMP_MARK,
+  UNFINISHED_PHOTO,
+} from './photo-storage.constants';
 import {
   type PhotoDeleteResult,
   type PhotoReadResult,
@@ -120,19 +125,24 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
     }
   }
 
-  async listOlderThan(before: Date): Promise<string[]> {
+  async *listOlderThan(before: Date): AsyncGenerator<string[]> {
     const dir = resolve(this.settings.photoDir);
     try {
       await requireStorageMarker(dir, PHOTO_STORAGE_MARKER);
-      const keys: string[] = [];
-      for (const name of await readdir(dir)) {
+      let keys: string[] = [];
+      // `opendir`, not `readdir`: the names of a big folder never sit in memory at once.
+      for await (const { name } of await opendir(dir)) {
         if (!isPhotoKey(name)) continue;
         const info = await stat(join(dir, name)).catch(() => null);
         if (info?.isFile() && info.mtime < before) {
           keys.push(name);
         }
+        if (keys.length === ORPHAN_PAGE_SIZE) {
+          yield keys;
+          keys = [];
+        }
       }
-      return keys;
+      if (keys.length > 0) yield keys;
     } catch (error) {
       throw this.storageFailure('list', error);
     }
