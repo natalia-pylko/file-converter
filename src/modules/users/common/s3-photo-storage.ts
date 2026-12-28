@@ -103,7 +103,7 @@ export class S3PhotoStorage extends PhotoStorage implements OnModuleInit {
           const key = (Key as string).slice(PHOTO_KEY_PREFIX.length);
           if (isPhotoKey(key) && (LastModified as Date) < before) keys.push(key);
         }
-        if (keys.length > 0) yield keys;
+        yield keys;
       }
     } catch (error) {
       throw this.storageFailure('list', error);

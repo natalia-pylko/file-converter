@@ -130,19 +130,21 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
     try {
       await requireStorageMarker(dir, PHOTO_STORAGE_MARKER);
       let keys: string[] = [];
+      let read = 0;
       // `opendir`, not `readdir`: the names of a big folder never sit in memory at once.
       for await (const { name } of await opendir(dir)) {
-        if (!isPhotoKey(name)) continue;
-        const info = await stat(join(dir, name)).catch(() => null);
-        if (info?.isFile() && info.mtime < before) {
-          keys.push(name);
+        if (isPhotoKey(name)) {
+          const info = await stat(join(dir, name)).catch(() => null);
+          if (info?.isFile() && info.mtime < before) keys.push(name);
         }
-        if (keys.length === ORPHAN_PAGE_SIZE) {
+        // Counted by entries read, not keys found: the consumer checks for shutdown per page.
+        if (++read === ORPHAN_PAGE_SIZE) {
           yield keys;
           keys = [];
+          read = 0;
         }
       }
-      if (keys.length > 0) yield keys;
+      if (read > 0) yield keys;
     } catch (error) {
       throw this.storageFailure('list', error);
     }

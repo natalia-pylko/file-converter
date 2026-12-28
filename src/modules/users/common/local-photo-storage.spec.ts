@@ -208,7 +208,7 @@ describe('LocalPhotoStorage', () => {
     await utimes(join(dir, PHOTO_STORAGE_MARKER), past, past);
 
     await expect(collect(storage.listOlderThan(new Date('2026-01-01T12:00:00Z')))).resolves.toEqual(
-      [],
+      [[]],
     );
     await expect(storage.delete(PHOTO_STORAGE_MARKER)).resolves.toBe('not_found');
     await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER]);
@@ -288,8 +288,8 @@ describe('LocalPhotoStorage', () => {
       ).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
     });
 
-    it('a folder without photos gives no pages', async () => {
-      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([]);
+    it('a folder without photos gives one empty page', async () => {
+      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([[]]);
     });
 
     const oldPhotos = async (count: number): Promise<string[]> => {
@@ -298,12 +298,22 @@ describe('LocalPhotoStorage', () => {
       return names;
     };
 
+    it('without old photos yields per page of entries read, so a scan can stop', async () => {
+      const names = Array.from({ length: ORPHAN_PAGE_SIZE }, (_, i) => `k${i}`);
+      await Promise.all(names.map((name) => age(name, new Date('2026-01-01T12:30:00Z'))));
+
+      // The marker is the one entry over the page size.
+      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([[], []]);
+    });
+
     it('splits the keys into pages of the page size and the rest', async () => {
       const names = await oldPhotos(ORPHAN_PAGE_SIZE + 1);
 
       const pages = await collect(storage.listOlderThan(at));
 
-      expect(pages.map((page) => page.length)).toEqual([ORPHAN_PAGE_SIZE, 1]);
+      // Where the marker falls in the read order decides the split.
+      expect(pages).toHaveLength(2);
+      expect(Math.max(...pages.map((page) => page.length))).toBeLessThanOrEqual(ORPHAN_PAGE_SIZE);
       expect(pages.flat().sort()).toEqual(names.sort());
     });
 

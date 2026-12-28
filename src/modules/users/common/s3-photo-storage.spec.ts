@@ -215,7 +215,7 @@ describe('S3PhotoStorage', () => {
     ]);
   });
 
-  it('listOlderThan skips a LIST page without old photos', async () => {
+  it('listOlderThan gives an empty page for a LIST page without old photos', async () => {
     s3.on(ListObjectsV2Command)
       .resolvesOnce({
         Contents: [{ Key: 'photos/fresh', LastModified: fresh }],
@@ -227,13 +227,32 @@ describe('S3PhotoStorage', () => {
         IsTruncated: false,
       });
 
-    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([['old-1']]);
+    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([[], ['old-1']]);
   });
 
-  it('listOlderThan of an empty prefix gives no pages', async () => {
+  it('listOlderThan of an empty prefix gives one empty page', async () => {
     s3.on(ListObjectsV2Command).resolves({ IsTruncated: false });
 
-    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([]);
+    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([[]]);
+  });
+
+  it('listOlderThan without old photos yields after each LIST page, so a scan can stop', async () => {
+    s3.on(ListObjectsV2Command)
+      .resolvesOnce({
+        Contents: [{ Key: 'photos/fresh', LastModified: fresh }],
+        IsTruncated: true,
+        NextContinuationToken: 'page-2',
+      })
+      .resolves({ IsTruncated: false });
+    const seen: string[][] = [];
+
+    for await (const page of storage.listOlderThan(before)) {
+      seen.push(page);
+      break;
+    }
+
+    expect(seen).toEqual([[]]);
+    expect(s3.commandCalls(ListObjectsV2Command)).toHaveLength(1);
   });
 
   it('listOlderThan failure is unavailable with the code', async () => {
