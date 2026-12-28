@@ -13,6 +13,8 @@ export function createS3Client(settings: S3Settings): S3Client {
     requestHandler: new NodeHttpHandler({
       connectionTimeout: settings.requestTimeoutMs,
       requestTimeout: settings.requestTimeoutMs,
+      // requestTimeout stops at the headers; this one also ends a body stream that goes silent.
+      socketTimeout: settings.requestTimeoutMs,
       // Without it an exceeded requestTimeout is only logged as a warning.
       throwOnRequestTimeout: true,
     }),

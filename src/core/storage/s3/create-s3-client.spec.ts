@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { HeadBucketCommand } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
 
 import { createS3Client } from './create-s3-client';
 import type { S3Settings } from './s3.settings';
@@ -59,6 +59,43 @@ describe('createS3Client', () => {
         client.send(new HeadBucketCommand({ Bucket: 'files' }), { abortSignal: abort.signal }),
       ).rejects.toMatchObject({ name: 'TimeoutError' });
       expect(requests).toBe(2);
+
+      clearTimeout(guard);
+      client.destroy();
+    });
+  });
+
+  describe('against a server that stalls in the middle of the body', () => {
+    let server: Server;
+
+    beforeAll(async () => {
+      server = createServer((_req, res) => {
+        res.writeHead(200, { 'content-length': '100', 'content-type': 'text/plain' });
+        res.write('first part');
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    });
+
+    afterAll(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+
+    it('fails the body stream after the timeout of silence', async () => {
+      const { port } = server.address() as AddressInfo;
+      const client = createS3Client(
+        settingsFor({ endpoint: `http://127.0.0.1:${port}`, requestTimeoutMs: 200 }),
+      );
+      const { Body } = await client.send(new GetObjectCommand({ Bucket: 'files', Key: 'k' }));
+      let guard: NodeJS.Timeout | undefined;
+      // Safety net: without the socket timeout the body would never end.
+      const stalled = new Promise<never>((_resolve, reject) => {
+        guard = setTimeout(() => reject(new Error('body still open')), 3000);
+      });
+
+      await expect(Promise.race([Body!.transformToString(), stalled])).rejects.toMatchObject({
+        name: 'TimeoutError',
+      });
 
       clearTimeout(guard);
       client.destroy();
