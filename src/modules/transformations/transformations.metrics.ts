@@ -11,11 +11,11 @@ import type { AttemptFields, AttemptOutcome } from './transformations.types';
 @Injectable()
 export class TransformationsMetrics {
   private readonly meter = metrics.getMeter(SERVICE_NAME);
-  private readonly conversions = this.meter.createCounter('conversions', {
+  private readonly conversions = this.meter.createCounter('transformation.conversions', {
     description: 'Conversion attempts',
     unit: '{conversion}',
   });
-  private readonly duration = this.meter.createHistogram('conversion.duration', {
+  private readonly duration = this.meter.createHistogram('transformation.duration', {
     description: 'Time the converter spent on one file',
     unit: 'ms',
     advice: { explicitBucketBoundaries: CONVERSION_DURATION_BUCKETS_MS },
