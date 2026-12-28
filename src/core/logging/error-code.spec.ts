@@ -13,6 +13,22 @@ describe('errorCodeOf', () => {
     expect(errorCodeOf({ code: 'ENOENT', message: '/secret/path' })).toBe('ENOENT');
   });
 
+  it('maps a known node-pg client error without a code, plain or inside a QueryFailedError', () => {
+    const timeout = new Error('Query read timeout');
+    expect(errorCodeOf(new QueryFailedError('UPDATE', [], timeout))).toBe('pg_query_timeout');
+    expect(errorCodeOf(new Error('Connection terminated unexpectedly'))).toBe(
+      'pg_connection_terminated',
+    );
+    expect(errorCodeOf(new Error('timeout exceeded when trying to connect'))).toBe(
+      'pg_connect_timeout',
+    );
+  });
+
+  it('never maps a message that only contains a known text', () => {
+    expect(errorCodeOf(new Error('Query read timeout for a@b.c'))).toBeUndefined();
+    expect(errorCodeOf(new Error('toString'))).toBeUndefined();
+  });
+
   it('turns a numeric code into a string', () => {
     expect(errorCodeOf({ code: 42 })).toBe('42');
   });

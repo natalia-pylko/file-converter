@@ -12,6 +12,15 @@ describe('errorFieldsOf', () => {
     });
   });
 
+  it('gives a mapped code for a node-pg client timeout (no driver code)', () => {
+    const driverError = new Error('Query read timeout');
+
+    expect(errorFieldsOf(new QueryFailedError('UPDATE', ['secret'], driverError))).toEqual({
+      errorName: 'QueryFailedError',
+      errorCode: 'pg_query_timeout',
+    });
+  });
+
   it('gives the type of a thrown non-error', () => {
     expect(errorFieldsOf('secret')).toEqual({ errorName: 'string' });
   });
