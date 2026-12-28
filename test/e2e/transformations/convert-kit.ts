@@ -33,7 +33,10 @@ export interface ConvertApp {
 }
 
 /** A real app with its own temporary folder and small input limits. */
-export async function startConvertApp(overrides: ProviderOverride[] = []): Promise<ConvertApp> {
+export async function startConvertApp(
+  overrides: ProviderOverride[] = [],
+  storageDriver: ResultStorageSettings['driver'] = 'local',
+): Promise<ConvertApp> {
   const root = await mkdtemp(join(tmpdir(), 'e2e-convert-'));
   const settings = {
     tempDir: join(root, 'tmp'),
@@ -54,7 +57,7 @@ export async function startConvertApp(overrides: ProviderOverride[] = []): Promi
     workerFile: require.resolve('@/modules/transformations/image/process/image-conversion.worker'),
   };
   const storage = {
-    driver: 'local' as const,
+    driver: storageDriver,
     dir: join(root, 'storage'),
     createMarker: true,
     fileRetentionDays: 90,
