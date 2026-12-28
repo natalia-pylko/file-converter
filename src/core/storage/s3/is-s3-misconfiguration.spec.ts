@@ -11,7 +11,14 @@ describe('isS3Misconfiguration', () => {
     expect(isS3Misconfiguration(withStatus(status))).toBe(false);
   });
 
+  it('a host name that does not exist is a misconfiguration', () => {
+    const error = Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND', $metadata: {} });
+
+    expect(isS3Misconfiguration(error)).toBe(true);
+  });
+
   it.each([
+    ['EAI_AGAIN', Object.assign(new Error('dns busy'), { code: 'EAI_AGAIN', $metadata: {} })],
     ['ECONNREFUSED', Object.assign(new Error('refused'), { code: 'ECONNREFUSED', $metadata: {} })],
     ['TimeoutError', Object.assign(new Error('timeout'), { name: 'TimeoutError' })],
     ['undefined', undefined],

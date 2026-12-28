@@ -165,7 +165,7 @@ With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on t
 
 `S3_REQUEST_TIMEOUT_MS` (10000, 1000-60000) limits connecting and waiting for the response headers of one attempt (2 attempts, a streamed write has one), and the silence on a socket until the body ends: a download whose S3 body stalls, or whose client stops reading, for that long is cut.
 
-**Startup check.** Each `s3` driver asks for the bucket (`HeadBucket`) when the app starts. In production a refusal (HTTP 3xx or 4xx except 408 and 429: no such bucket, wrong credentials, wrong endpoint path) stops the start. No answer at all (network error, timeout, a mistyped host or port) and 5xx are only logged, and the app starts. The check does not prove the rights to write and delete.
+**Startup check.** Each `s3` driver asks for the bucket (`HeadBucket`) when the app starts. In production a refusal (HTTP 3xx or 4xx except 408 and 429: no such bucket, wrong credentials, wrong endpoint path) or a host name that does not exist (`ENOTFOUND`) stops the start. No answer for another reason (refused connection, timeout, a mistyped port, a DNS server that is busy) and 5xx are only logged, and the app starts. The check does not prove the rights to write and delete.
 
 **Deploy checklist**
 
