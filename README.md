@@ -163,7 +163,7 @@ S3_FORCE_PATH_STYLE=true
 
 With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on the local disk; its marker is created on start outside production, see "Saved results".
 
-`S3_REQUEST_TIMEOUT_MS` (10000, 1000-60000) limits connecting and waiting for the response headers of one attempt (2 attempts, a streamed write has one). The body of a download has no timeout.
+`S3_REQUEST_TIMEOUT_MS` (10000, 1000-60000) limits connecting and waiting for the response headers of one attempt (2 attempts, a streamed write has one), and the silence on a socket until the body ends: a download whose S3 body stalls, or whose client stops reading, for that long is cut.
 
 **Deploy checklist**
 
