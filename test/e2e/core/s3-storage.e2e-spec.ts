@@ -12,6 +12,7 @@ import {
 
 import type { ConfigService } from '@/core/config/config.service';
 import { createS3Client } from '@/core/storage/s3/create-s3-client';
+import { S3MisconfiguredError } from '@/core/storage/s3/s3-misconfigured.error';
 import { S3Settings } from '@/core/storage/s3/s3.settings';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { S3PhotoStorage } from '@/modules/users/common/s3-photo-storage';
@@ -136,6 +137,35 @@ describe('S3 storage against MinIO (e2e)', () => {
     } finally {
       wrong.destroy();
     }
+  });
+
+  describe('check on start in production', () => {
+    const start = async (overrides: Record<string, unknown> = {}): Promise<void> => {
+      const settings = settingsWith({ NODE_ENV: 'production', ...overrides });
+      const own = createS3Client(settings);
+      try {
+        await new S3ResultStorage(own, settings).onModuleInit();
+        await new S3PhotoStorage(own, settings).onModuleInit();
+      } finally {
+        own.destroy();
+      }
+    };
+
+    it('starts with an existing bucket', async () => {
+      await expect(start()).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['a missing bucket', { S3_BUCKET: `${bucket}-absent` }],
+      ['a wrong password', { S3_SECRET_ACCESS_KEY: 'wrong-password' }],
+      ['an extra path in the endpoint', { S3_ENDPOINT: `${process.env.S3_ENDPOINT}/${bucket}` }],
+    ])('does not start with %s', async (_case, overrides) => {
+      await expect(start(overrides)).rejects.toBeInstanceOf(S3MisconfiguredError);
+    });
+
+    it('starts when the storage is unreachable', async () => {
+      await expect(start({ S3_ENDPOINT: 'http://localhost:1' })).resolves.toBeUndefined();
+    });
   });
 
   describe('photos', () => {

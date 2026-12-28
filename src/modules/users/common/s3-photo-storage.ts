@@ -8,9 +8,10 @@ import {
   paginateListObjectsV2,
 } from '@aws-sdk/client-s3';
 import type { S3Client } from '@aws-sdk/client-s3';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
+import { checkS3Bucket } from '@/core/storage/s3/check-s3-bucket';
 import { classifyS3Error } from '@/core/storage/s3/classify-s3-error';
 import type { S3Settings } from '@/core/storage/s3/s3.settings';
 
@@ -26,7 +27,7 @@ import {
 
 /** S3-compatible storage: objects of one private bucket, shared by all instances. */
 @Injectable()
-export class S3PhotoStorage extends PhotoStorage {
+export class S3PhotoStorage extends PhotoStorage implements OnModuleInit {
   private readonly logger = new Logger(S3PhotoStorage.name);
 
   constructor(
@@ -34,6 +35,10 @@ export class S3PhotoStorage extends PhotoStorage {
     private readonly settings: S3Settings,
   ) {
     super();
+  }
+
+  async onModuleInit(): Promise<void> {
+    await checkS3Bucket(this.client, this.settings, (error) => this.storageFailure('init', error));
   }
 
   async read(key: string): Promise<PhotoReadResult> {

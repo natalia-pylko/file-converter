@@ -10,6 +10,7 @@ export class S3Settings {
   readonly bucket: string;
   readonly forcePathStyle: boolean;
   readonly requestTimeoutMs: number;
+  readonly failStartOnMisconfiguration: boolean;
   // Private fields stay out of JSON.stringify and util.inspect.
   readonly #accessKeyId: string;
   readonly #secretAccessKey: string;
@@ -20,6 +21,7 @@ export class S3Settings {
     this.bucket = config.get('S3_BUCKET') ?? '';
     this.forcePathStyle = config.get('S3_FORCE_PATH_STYLE');
     this.requestTimeoutMs = config.get('S3_REQUEST_TIMEOUT_MS');
+    this.failStartOnMisconfiguration = config.get('NODE_ENV') === 'production';
     this.#accessKeyId = config.get('S3_ACCESS_KEY_ID') ?? '';
     this.#secretAccessKey = config.get('S3_SECRET_ACCESS_KEY') ?? '';
   }

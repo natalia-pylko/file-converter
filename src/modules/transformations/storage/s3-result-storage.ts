@@ -3,7 +3,6 @@ import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
-  HeadBucketCommand,
   HeadObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
@@ -12,6 +11,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
+import { checkS3Bucket } from '@/core/storage/s3/check-s3-bucket';
 import { classifyS3Error } from '@/core/storage/s3/classify-s3-error';
 import type { S3Settings } from '@/core/storage/s3/s3.settings';
 
@@ -33,13 +33,9 @@ export class S3ResultStorage extends ResultStorage implements OnModuleInit {
     super();
   }
 
-  /** A failure does not stop the app: conversions work without the storage. */
+  /** A temporary failure does not stop the app: conversions work without the storage. */
   async onModuleInit(): Promise<void> {
-    try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.settings.bucket }));
-    } catch (error) {
-      this.storageFailure('init', error);
-    }
+    await checkS3Bucket(this.client, this.settings, (error) => this.storageFailure('init', error));
   }
 
   async save(key: string, content: Readable, size: number): Promise<void> {

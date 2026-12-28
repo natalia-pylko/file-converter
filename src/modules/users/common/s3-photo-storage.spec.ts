@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -44,6 +45,34 @@ describe('S3PhotoStorage', () => {
     expect(JSON.stringify(logs)).not.toContain(KEY);
     expect(JSON.stringify(logs)).not.toContain(BUCKET);
   };
+
+  it('checks the bucket on start, a failure is logged and does not stop the app', async () => {
+    s3.on(HeadBucketCommand).rejects(s3Error('NoSuchBucket', 404));
+
+    await expect(storage.onModuleInit()).resolves.toBeUndefined();
+
+    expect(s3.commandCalls(HeadBucketCommand).map((call) => call.args[0].input)).toEqual([
+      { Bucket: BUCKET },
+    ]);
+    expect(logs).toEqual([
+      { message: 'Photo storage operation failed', operation: 'init', errorCode: 'NoSuchBucket' },
+    ]);
+    expectNoSecretsInLogs();
+  });
+
+  it('a misconfigured bucket stops the start when required, after the log', async () => {
+    s3.on(HeadBucketCommand).rejects(s3Error('NoSuchBucket', 404));
+    const strict = new S3PhotoStorage(client, {
+      bucket: BUCKET,
+      failStartOnMisconfiguration: true,
+    } as S3Settings);
+
+    await expect(strict.onModuleInit()).rejects.toThrow('NoSuchBucket');
+
+    expect(logs).toEqual([
+      expect.objectContaining({ operation: 'init', errorCode: 'NoSuchBucket' }) as unknown,
+    ]);
+  });
 
   it('write puts photos/<key> only if absent', async () => {
     s3.on(PutObjectCommand).resolves({});

@@ -30,6 +30,17 @@ describe('S3Settings', () => {
     });
   });
 
+  it.each([
+    ['production', true],
+    ['development', false],
+    ['test', false],
+  ])('with NODE_ENV=%s fails the start on a misconfiguration: %s', (nodeEnv, expected) => {
+    const values: Record<string, unknown> = { ...env, NODE_ENV: nodeEnv };
+    const config = { get: (key: string) => values[key] } as unknown as ConfigService;
+
+    expect(new S3Settings(config).failStartOnMisconfiguration).toBe(expected);
+  });
+
   it('keeps the credentials out of serialized and inspected output', () => {
     const dumps = [JSON.stringify(settings), inspect(settings, { showHidden: true, depth: 5 })];
 
