@@ -175,6 +175,21 @@ With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on t
 - AWS: do not set `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=false`, set `S3_REGION`. Another provider: set its endpoint (and path style if it needs it); it has to support `PutObject` with `If-None-Match: *`
 - A persistent `TRANSFORM_STORAGE_DIR` with `.result-storage` for staging
 
+## Deploy
+
+One server with Docker: `docker-compose.prod.yml` runs Caddy (HTTPS), the app, Postgres and Redis; files live in S3 (checklist above). Only ports 80 and 443 are published.
+
+1. On the server put `docker-compose.prod.yml` and `docker/Caddyfile`, copy `.env.production.example` to `.env` (`chmod 600`) and fill it in. `DOMAIN` must already point to the server
+2. Build the image elsewhere (`docker build -t file-converter:<version> .`; a 2 GB server may run out of memory), copy it with `docker save` / `docker load`, set `APP_VERSION`
+3. Before the first start create the staging marker: `docker compose -f docker-compose.prod.yml run --rm --no-deps app touch storage/results/.result-storage`
+4. `docker compose -f docker-compose.prod.yml up -d`; migrations run on start
+5. Readiness (404 from outside): `docker compose -f docker-compose.prod.yml exec app node -e "fetch('http://127.0.0.1:3007/health/ready').then(async (r) => console.log(r.status, await r.text()))"`
+
+- **Update:** load the new image, change `APP_VERSION`, run `up -d` again; a few seconds of downtime. Rollback is the previous version, if the migrations allow it
+- **Backup:** `docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U file_converter -d file_converter -Fc > backup.dump`, kept outside the server
+- **Never** run `down -v`: it deletes the database, the certificates and the staging marker
+- **Redis** keeps nothing on disk: a restart resets the rate-limit counters
+
 ## Observability
 
 OpenTelemetry SDK is loaded with `node --require ./dist/instrumentation.js` before Nest, so it can patch HTTP, Fastify, `pg`, `ioredis` and Nest (`src/core/telemetry`). It exports traces and metrics over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT`; logs stay JSON in stdout with `traceId` and `spanId`.

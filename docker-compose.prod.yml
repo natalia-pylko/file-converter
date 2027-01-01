@@ -1,0 +1,94 @@
+# One server: Caddy (HTTPS) -> app -> Postgres, Redis; files in S3. Settings: .env next to this file
+# (template: .env.production.example). Memory limits fit a 2 GB server with swap.
+name: file-converter-prod
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  # The only service with published ports.
+  caddy:
+    <<: *common
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates: without the volume every restart asks Let's Encrypt again and meets its limits.
+      - caddy_data:/data
+    depends_on:
+      - app
+    mem_limit: 128m
+
+  app:
+    <<: *common
+    image: file-converter:${APP_VERSION:-latest}
+    build: .
+    env_file: ${APP_ENV_FILE:-.env}
+    # Fixed by this file, so .env cannot break them.
+    environment:
+      NODE_ENV: production
+      PORT: 3007
+      TRUST_PROXY: 1
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_URL: redis://redis:6379
+      TRANSFORM_STORAGE_DIR: /app/storage/results
+      TRANSFORM_TEMP_DIR: /app/storage/tmp
+    volumes:
+      - staging:/app/storage/results
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3007/health/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Longer than the 8 s the app waits for its background tasks.
+    stop_grace_period: 20s
+    mem_limit: 1200m
+
+  postgres:
+    <<: *common
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 384m
+
+  # noeviction, as in docker-compose.yml: a full Redis must not drop a login block.
+  redis:
+    <<: *common
+    image: redis:8-alpine
+    command: redis-server --maxmemory 64mb --maxmemory-policy noeviction --save "" --appendonly no
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+
+volumes:
+  caddy_data:
+  staging:
+  postgres_data:
