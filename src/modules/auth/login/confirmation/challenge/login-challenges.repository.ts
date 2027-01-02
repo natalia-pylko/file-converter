@@ -4,6 +4,7 @@ import { IsNull, Repository } from 'typeorm';
 
 import { WITH_ROW_LOCK } from '@/core/database/row-lock';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { deleteChallengesSentBefore } from '@/core/email-challenge/delete-challenges-sent-before';
 
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 import { LoginChallenge } from './login-challenge.entity';
@@ -68,6 +69,11 @@ export class LoginChallengesRepository {
 
   async deleteByUserId(userId: string): Promise<void> {
     await this.challenges.delete({ userId });
+  }
+
+  /** Retention: one batch of attempts last sent before `before`. */
+  deleteSentBefore(before: Date, limit: number): Promise<number> {
+    return deleteChallengesSentBefore(this.challenges, before, limit);
   }
 
   async incrementAttempts(id: string): Promise<void> {

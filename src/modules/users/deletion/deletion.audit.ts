@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { errorFieldsOf } from '@/core/logging/error-fields';
 import { stackFramesOf } from '@/core/logging/stack-frames';
 
@@ -14,11 +13,7 @@ const STATUS_OPERATION = 'deletion_status';
 @Injectable()
 export class DeletionAudit {
   private readonly logger = new Logger('Users');
-  private readonly db: DatabaseEndpoint;
-
-  constructor(config: ConfigService) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+  constructor(private readonly database: DatabaseOutageCheck) {}
 
   accepted(operation: DeletionOperation, result: DeletionAcceptResult): void {
     this.logger.log({
@@ -178,24 +173,6 @@ export class DeletionAudit {
     });
   }
 
-  tickHung(): void {
-    this.logger.error({
-      message: 'User deletion tick runs longer than the lease, later ticks are skipped',
-      event: 'users_deletion_tick_hung',
-      operation: JOB_OPERATION,
-      result: 'hung',
-    });
-  }
-
-  shutdownTimedOut(): void {
-    this.logger.warn({
-      message: 'Shutdown does not wait for the deletion tick any longer',
-      event: 'users_deletion_shutdown_timeout',
-      operation: JOB_OPERATION,
-      result: 'timeout',
-    });
-  }
-
   inconsistent(operation: DeletionOperation): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',
@@ -209,7 +186,7 @@ export class DeletionAudit {
   private logError(fields: Record<string, string>, error: unknown): void {
     const event = {
       ...fields,
-      category: isDatabaseUnavailable(error, this.db) ? 'database_unavailable' : 'unexpected',
+      category: this.database.isUnavailable(error) ? 'database_unavailable' : 'unexpected',
       ...errorFieldsOf(error),
     };
     const stack = stackFramesOf(error);

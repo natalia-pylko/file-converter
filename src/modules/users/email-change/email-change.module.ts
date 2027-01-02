@@ -16,7 +16,7 @@ import { EmailChangeAudit } from './email-change.audit';
 import { EmailChangeController } from './email-change.controller';
 import { EmailChangeService } from './email-change.service';
 
-/** On top of `UsersModule`; exports the revoker so PATCH can close an open change in its transaction. */
+/** On top of `UsersModule`; exports the revoker (PATCH closes an open change) and the repository (retention). */
 @Module({
   imports: [
     TypeOrmModule.forFeature([EmailChangeChallenge]),
@@ -37,6 +37,6 @@ import { EmailChangeService } from './email-change.service';
     EmailChangeSettings,
     EmailChangeAudit,
   ],
-  exports: [EmailChangeChallengeRevoker],
+  exports: [EmailChangeChallengeRevoker, EmailChangeChallengesRepository],
 })
 export class EmailChangeModule {}

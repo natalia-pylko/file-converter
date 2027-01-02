@@ -1,8 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
 
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { LoginChallengeRevoker } from '@/modules/auth/login/confirmation/challenge/login-challenge.revoker';
 import { PolicyChangeRunner } from '@/modules/rbac/admin/common/policy-change.runner';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
@@ -38,8 +37,6 @@ const EDITABLE: readonly UserStatus[] = [UserStatus.Active, UserStatus.Blocked];
  */
 @Injectable()
 export class UserUpdateService {
-  private readonly db: DatabaseEndpoint;
-
   constructor(
     private readonly users: UsersService,
     private readonly runner: PolicyChangeRunner,
@@ -48,10 +45,8 @@ export class UserUpdateService {
     private readonly deletionChallenges: DeletionChallengeRevoker,
     private readonly settings: UsersSettings,
     private readonly audit: UserUpdateAudit,
-    config: ConfigService,
-  ) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+    private readonly database: DatabaseOutageCheck,
+  ) {}
 
   async update(
     targetUserId: string,
@@ -138,7 +133,7 @@ export class UserUpdateService {
     const reason = rejectionOf(error);
     if (reason) {
       this.audit.rejected(reason, fields);
-    } else if (!(error instanceof HttpException) && isDatabaseUnavailable(error, this.db)) {
+    } else if (!(error instanceof HttpException) && this.database.isUnavailable(error)) {
       this.audit.unavailable(fields);
     }
   }

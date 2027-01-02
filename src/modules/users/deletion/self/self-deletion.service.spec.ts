@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 import type { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
@@ -63,9 +64,11 @@ describe('SelfDeletionService', () => {
     jobs as unknown as DeletionJobsRepository,
     secrets as unknown as DeletionSecretService,
     new SelfDeletionAudit(),
-    new DeletionAudit({
-      get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
-    } as unknown as ConfigService),
+    new DeletionAudit(
+      new DatabaseOutageCheck({
+        get: (key: string) => (key === 'POSTGRES_HOST' ? 'db.local' : 5432),
+      } as unknown as ConfigService),
+    ),
     coverage as unknown as UserDataCoverageCheck,
   );
   let logged: Record<string, unknown>[];

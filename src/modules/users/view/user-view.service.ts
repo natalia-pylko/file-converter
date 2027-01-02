@@ -2,8 +2,7 @@ import type { Readable } from 'node:stream';
 
 import { HttpException, Injectable } from '@nestjs/common';
 
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 
 import { hasVisiblePhoto, projectSafeProfile } from '../common/project-safe-profile';
 import { SafeProfileDto } from '../common/safe-profile.dto';
@@ -18,17 +17,13 @@ import { UsersAudit } from './users-audit';
 /** The lookups behind the two read routes. Runs only after `UserReadAccess` let the actor in. */
 @Injectable()
 export class UserViewService {
-  private readonly db: DatabaseEndpoint;
-
   constructor(
     private readonly users: UsersService,
     private readonly storage: PhotoStorage,
     private readonly settings: UsersSettings,
     private readonly audit: UsersAudit,
-    config: ConfigService,
-  ) {
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
-  }
+    private readonly database: DatabaseOutageCheck,
+  ) {}
 
   async getProfile(userId: string, ctx: ReadContext): Promise<SafeProfileDto> {
     const started = Date.now();
@@ -72,7 +67,7 @@ export class UserViewService {
       return await call();
     } catch (error) {
       // HttpExceptionFilter answers 503 for a lost database; here it only gets logged.
-      if (!(error instanceof HttpException) && isDatabaseUnavailable(error, this.db)) {
+      if (!(error instanceof HttpException) && this.database.isUnavailable(error)) {
         this.audit.unavailable('database', this.fields(ctx, userId));
       }
       throw error;

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -155,11 +155,15 @@ describe('UserPhotoEraser', () => {
     },
   );
 
-  it('keeps the link when the photo folder is missing in production', async () => {
+  it.each([
+    ['missing', false],
+    ['empty, without the marker', true],
+  ])('keeps the link when the photo folder is %s in production', async (_name, exists) => {
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const root = await mkdtemp(join(tmpdir(), 'photos-'));
     try {
+      if (exists) await mkdir(join(root, 'not-mounted'));
       const storage = new LocalPhotoStorage({
         photoDir: join(root, 'not-mounted'),
         nodeEnv: 'production',

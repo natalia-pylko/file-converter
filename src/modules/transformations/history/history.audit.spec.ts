@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { UserNotFoundException } from '../../users/users.exceptions';
 import { TransformationStatus } from '../transformation-status.enum';
 
@@ -42,7 +43,7 @@ const queryError = (code: string) =>
 
 describe('HistoryAudit', () => {
   const config = { get: (key: string) => (key === 'POSTGRES_HOST' ? 'db' : 5432) };
-  const audit = new HistoryAudit(config as unknown as ConfigService);
+  const audit = new HistoryAudit(new DatabaseOutageCheck(config as unknown as ConfigService));
   const failed = (error: unknown) => audit.failed({ ...request, durationMs: 7 }, error);
   let log: jest.SpyInstance;
   let warn: jest.SpyInstance;

@@ -1,4 +1,7 @@
-import type { SchedulerRegistry } from '@nestjs/schedule';
+import { SchedulerRegistry } from '@nestjs/schedule';
+
+import { BackgroundTasks } from '@/core/background/background-tasks';
+import type { BackgroundTask } from '@/core/background/background-tasks.types';
 
 import { StorageStatus } from '../../storage-status.enum';
 import type { ResultStaging } from '../../storage/result-staging';
@@ -10,7 +13,7 @@ import type { HistoryAudit } from '../history.audit';
 import type { HistorySettings } from '../history.settings';
 import {
   RETENTION_FIRST_RUN_DELAY_MS,
-  RETENTION_FIRST_RUN_NAME,
+  RETENTION_HUNG_AFTER_MS,
   RETENTION_INTERVAL_NAME,
 } from './history-retention.constants';
 import type { HistoryRetentionRepository } from './history-retention.repository';
@@ -21,13 +24,9 @@ describe('HistoryRetentionWorker', () => {
   const CUTOFF = new Date('2026-03-03T12:00:00Z');
   const INTERVAL_MS = 1000;
   const rows = { deleteOlderThan: jest.fn() };
-  const scheduler = {
-    addInterval: jest.fn(),
-    addTimeout: jest.fn(),
-    doesExist: jest.fn(),
-    deleteInterval: jest.fn(),
-    deleteTimeout: jest.fn(),
-  };
+  let scheduler: SchedulerRegistry;
+  let tasks: BackgroundTasks;
+  let start: jest.SpyInstance<void, [BackgroundTask]>;
   const audit = { retentionDeleted: jest.fn(), retentionFailed: jest.fn() };
   const storage = { delete: jest.fn() };
   const staging = { remove: jest.fn() };
@@ -45,7 +44,7 @@ describe('HistoryRetentionWorker', () => {
         retentionEnabled,
         retentionIntervalMs,
       } as HistorySettings,
-      scheduler as unknown as SchedulerRegistry,
+      tasks,
       audit as unknown as HistoryAudit,
       storage as unknown as ResultStorage,
       staging as unknown as ResultStaging,
@@ -55,6 +54,9 @@ describe('HistoryRetentionWorker', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     jest.useFakeTimers({ now: NOW });
+    scheduler = new SchedulerRegistry();
+    tasks = new BackgroundTasks(scheduler);
+    start = jest.spyOn(tasks, 'start');
     rows.deleteOlderThan.mockResolvedValue(batch(0));
   });
 
@@ -207,39 +209,47 @@ describe('HistoryRetentionWorker', () => {
     expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
   });
 
-  it('skips an interval tick while the first run is still going', async () => {
-    rows.deleteOlderThan.mockReturnValue(new Promise<number>(() => undefined));
-    workerWith(true, 1.5 * RETENTION_FIRST_RUN_DELAY_MS).onApplicationBootstrap();
+  it('starts the task under its name, with the configured interval', () => {
+    workerWith(true, 5000).onApplicationBootstrap();
 
-    await jest.advanceTimersByTimeAsync(RETENTION_FIRST_RUN_DELAY_MS);
-    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls.map(([task]) => task)).toEqual([
+      expect.objectContaining({
+        name: RETENTION_INTERVAL_NAME,
+        intervalMs: 5000,
+        firstRunDelayMs: 10_000,
+        hungAfterMs: 15 * 60_000,
+      }),
+    ]);
+    expect(RETENTION_HUNG_AFTER_MS).toBe(15 * 60_000);
+    expect(scheduler.getIntervals()).toEqual([RETENTION_INTERVAL_NAME]);
+  });
 
-    await jest.advanceTimersByTimeAsync(RETENTION_FIRST_RUN_DELAY_MS);
+  it('aborted: the running batch ends and the next one is not taken', async () => {
+    const stop = new AbortController();
+    rows.deleteOlderThan.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve(batch(500));
+    });
+
+    await expect(workerWith().runOnce(NOW, stop.signal)).resolves.toBe(500);
+
     expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
   });
 
-  it('removes its timers on shutdown', () => {
-    scheduler.doesExist.mockReturnValue(true);
-    const worker = workerWith();
-    worker.onApplicationBootstrap();
-
-    worker.onApplicationShutdown();
-
-    expect(scheduler.deleteInterval).toHaveBeenCalledWith(RETENTION_INTERVAL_NAME);
-    expect(scheduler.deleteTimeout).toHaveBeenCalledWith(RETENTION_FIRST_RUN_NAME);
-  });
-
-  it('skips a tick while the previous one is still running', async () => {
-    let finish: (deleted: number) => void = () => undefined;
-    rows.deleteOlderThan.mockReturnValue(new Promise<number>((resolve) => (finish = resolve)));
+  it('shutdown aborts the run of the timer and leaves no timers', async () => {
+    let finish: () => void = () => undefined;
+    rows.deleteOlderThan.mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve(batch(500)))),
+    );
     workerWith().onApplicationBootstrap();
-
-    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
-    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
-
-    finish(0);
     await jest.advanceTimersByTimeAsync(INTERVAL_MS);
-    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(2);
+
+    const stopped = tasks.beforeApplicationShutdown();
+    finish();
+    await stopped;
+
+    expect(rows.deleteOlderThan).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('starts no timer when retention is disabled', async () => {
@@ -247,8 +257,8 @@ describe('HistoryRetentionWorker', () => {
 
     await jest.advanceTimersByTimeAsync(RETENTION_FIRST_RUN_DELAY_MS);
 
-    expect(scheduler.addInterval).not.toHaveBeenCalled();
-    expect(scheduler.addTimeout).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(scheduler.getIntervals()).toEqual([]);
     expect(rows.deleteOlderThan).not.toHaveBeenCalled();
   });
 });

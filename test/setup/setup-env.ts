@@ -44,6 +44,7 @@ process.env.STORAGE_CLEANUP_ENABLED = 'false';
 process.env.TRANSFORM_RETENTION_ENABLED = 'false';
 process.env.DELETION_WORKER_ENABLED = 'false';
 process.env.TRANSFORM_STORAGE_WORKER_ENABLED = 'false';
+process.env.CHALLENGE_RETENTION_ENABLED = 'false';
 process.env.DELETION_WORKER_INTERVAL_MS = '10000';
 process.env.DELETION_WORKER_LEASE_SECONDS = '300';
 // Outside the project: a dev server cleans and uses ./storage/tmp.

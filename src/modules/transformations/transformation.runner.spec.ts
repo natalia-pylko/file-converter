@@ -8,6 +8,9 @@ import { buffer } from 'node:stream/consumers';
 
 import { HttpException, Logger } from '@nestjs/common';
 
+import type { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
+
 import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
 import type { ConversionErrorCode, ConversionTask, Converter } from './converter.types';
@@ -115,6 +118,9 @@ describe('TransformationRunner', () => {
           return Promise.resolve();
         },
       } as unknown as ResultStaging,
+      new DatabaseOutageCheck({
+        get: (key: string) => (key === 'POSTGRES_HOST' ? 'db' : 5432),
+      } as unknown as ConfigService),
     );
   });
 
@@ -340,16 +346,35 @@ describe('TransformationRunner', () => {
       expect(JSON.stringify([log.mock.calls, errorLog.mock.calls])).not.toContain(key);
     });
 
-    it.each<[string, () => void]>([
-      ['cannot be written', () => record.mockRejectedValue(new Error('db down'))],
-      ['is refused for the user', () => record.mockResolvedValue(false)],
-    ])('the history row %s → the staged copy is removed', async (_case, fail) => {
+    const sqlError = () => Object.assign(new Error('column does not exist'), { code: '42703' });
+
+    it.each<[string, () => void, string]>([
+      [
+        'fails with an SQL error',
+        () => record.mockRejectedValue(sqlError()),
+        'history_unavailable',
+      ],
+      ['is refused for the user', () => record.mockResolvedValue(false), 'invalid_session'],
+    ])('the history row %s → the staged copy is removed', async (_case, fail, code) => {
       fail();
 
-      await expect(run(saving)).rejects.toBeInstanceOf(HttpException);
+      expect(await codeOf(run(saving))).toBe(code);
 
       expect(put).toHaveBeenCalledTimes(1);
       expect(staged.size).toBe(0);
+      expect(await openedDescriptors()).toEqual([-1]);
+    });
+
+    it('the answer of the INSERT is lost → 503, the staged copy stays (the row may exist)', async () => {
+      record.mockRejectedValue(
+        Object.assign(new Error('Connection terminated'), { code: '57P01' }),
+      );
+
+      expect(await codeOf(run(saving))).toBe('history_unavailable');
+
+      expect(staged.size).toBe(1);
+      expect(await openedDescriptors()).toEqual([-1]);
+      expect(await leftFiles()).toEqual([]);
     });
 
     it('a failed conversion with save=true: nothing is staged, not_requested', async () => {

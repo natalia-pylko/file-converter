@@ -4,6 +4,8 @@ import { extname, join } from 'node:path';
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Piscina } from 'piscina';
 
+import { errorCodeOrName } from '@/core/logging/error-code';
+
 import { TextTransformationsSettings } from '../text-transformations.settings';
 import { ConversionPoolBusyError } from '../../conversion-pool-busy.error';
 import type { TextConversionJob, TextConversionResult } from './text-conversion.types';
@@ -13,13 +15,6 @@ const EXTENSION = extname(__filename);
 const WORKER_FILE = join(__dirname, `text-conversion.worker${EXTENSION}`);
 
 const OUT_OF_MEMORY = 'ERR_WORKER_OUT_OF_MEMORY';
-
-/** The system code when there is one, else the class; never the message. */
-const nameOf = (error: unknown): string => {
-  // By properties: an error made outside the module's realm is not `instanceof Error`.
-  const { code, name } = Object(error) as { code?: string; name?: string };
-  return code ?? name ?? typeof error;
-};
 
 /** Parsing 10 MiB on the main thread would stop every other request; here it stops only its thread. */
 @Injectable()
@@ -74,7 +69,7 @@ export class TextConversionPool implements OnApplicationShutdown {
       env: { TEMP: tmpdir(), TMPDIR: tmpdir() },
     });
     // A thread may die after its task is gone (timeout, then out of memory): unhandled, it ends the process.
-    pool.on('error', (error: unknown) => this.logFailure(nameOf(error)));
+    pool.on('error', (error: unknown) => this.logFailure(errorCodeOrName(error)));
     return pool;
   }
 
@@ -82,7 +77,7 @@ export class TextConversionPool implements OnApplicationShutdown {
     if (signal.aborted) {
       return { ok: false, code: 'timeout' };
     }
-    const name = nameOf(error);
+    const name = errorCodeOrName(error);
     // Out of memory too: with too small a limit every document would silently look too complex.
     this.logFailure(name);
     return { ok: false, code: name === OUT_OF_MEMORY ? 'document_too_complex' : 'internal_error' };

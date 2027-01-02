@@ -1,7 +1,10 @@
 import { Readable } from 'node:stream';
 
 import { Logger } from '@nestjs/common';
-import type { SchedulerRegistry } from '@nestjs/schedule';
+import { SchedulerRegistry } from '@nestjs/schedule';
+
+import { BackgroundTasks } from '@/core/background/background-tasks';
+import type { BackgroundTask } from '@/core/background/background-tasks.types';
 
 import type { ResultSaveRepository } from './result-save.repository';
 import type { ResultStaging } from './result-staging';
@@ -12,7 +15,6 @@ import {
   EXPIRE_BATCH,
   MAX_SAVE_RETRIES,
   SAVE_BATCH,
-  STORAGE_WORKER_FIRST_RUN_NAME,
   STORAGE_WORKER_INTERVAL_NAME,
 } from './result-storage.constants';
 import type { ResultStorageSettings } from './result-storage.settings';
@@ -48,13 +50,9 @@ describe('ResultStorageWorker', () => {
   };
   const staging = { open: jest.fn(), remove: jest.fn(), listOlderThan: jest.fn() };
   const storage = { save: jest.fn(), delete: jest.fn() };
-  const scheduler = {
-    addInterval: jest.fn(),
-    addTimeout: jest.fn(),
-    doesExist: jest.fn(),
-    deleteInterval: jest.fn(),
-    deleteTimeout: jest.fn(),
-  };
+  let scheduler: SchedulerRegistry;
+  let tasks: BackgroundTasks;
+  let start: jest.SpyInstance<void, [BackgroundTask]>;
   const audit = {
     saved: jest.fn(),
     deleted: jest.fn(),
@@ -72,13 +70,16 @@ describe('ResultStorageWorker', () => {
       staging as unknown as ResultStaging,
       storage as unknown as ResultStorage,
       { fileRetentionDays: 90, workerEnabled, workerIntervalMs } as ResultStorageSettings,
-      scheduler as unknown as SchedulerRegistry,
+      tasks,
       log,
     );
 
   beforeEach(() => {
     jest.resetAllMocks();
     jest.useFakeTimers({ now: NOW });
+    scheduler = new SchedulerRegistry();
+    tasks = new BackgroundTasks(scheduler);
+    start = jest.spyOn(tasks, 'start');
     events = [];
     outcomes = [];
     pending = [];
@@ -398,41 +399,88 @@ describe('ResultStorageWorker', () => {
     expect(audit.tickFailed.mock.calls).toEqual([['ECONNREFUSED'], ['ECONNREFUSED']]);
   });
 
-  it('skips a tick while the previous one is still running', async () => {
-    let finish: (found: boolean) => void = () => undefined;
-    rows.processNextPending.mockReturnValueOnce(
-      new Promise<boolean>((resolve) => (finish = resolve)),
-    );
-    workerWith().onApplicationBootstrap();
+  it('starts the task under its name, with the configured interval', () => {
+    workerWith(true, 5000).onApplicationBootstrap();
 
-    await jest.advanceTimersByTimeAsync(2 * INTERVAL_MS);
-    expect(rows.processNextPending).toHaveBeenCalledTimes(1);
-
-    finish(false);
-    await jest.advanceTimersByTimeAsync(INTERVAL_MS);
-    expect(rows.processNextPending).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls.map(([task]) => task)).toEqual([
+      expect.objectContaining({
+        name: STORAGE_WORKER_INTERVAL_NAME,
+        intervalMs: 5000,
+        firstRunDelayMs: FIRST_RUN_MS,
+        hungAfterMs: 5 * 60_000,
+      }),
+    ]);
+    expect(scheduler.getIntervals()).toEqual([STORAGE_WORKER_INTERVAL_NAME]);
   });
 
-  it('shutdown removes the timers and waits for the running tick', async () => {
-    let finish: (found: boolean) => void = () => undefined;
-    rows.processNextPending.mockReturnValueOnce(
-      new Promise<boolean>((resolve) => (finish = resolve)),
-    );
-    scheduler.doesExist.mockReturnValue(true);
-    const worker = workerWith();
-    worker.onApplicationBootstrap();
+  it('aborted while saving: the current row ends, no other row is taken', async () => {
+    pending = [row(1), row(2)];
+    expired = [old(1)];
+    staging.listOlderThan.mockResolvedValue(['orphan']);
+    rows.findPendingKeys.mockResolvedValue(new Set());
+    const stop = new AbortController();
+    storage.save.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve();
+    });
+
+    await expect(workerWith().runOnce(NOW, stop.signal)).resolves.toEqual({
+      saved: 1,
+      expired: 0,
+    });
+
+    expect(pending).toEqual([row(2)]);
+    expect(expired).toEqual([old(1)]);
+    expect(events).toEqual(['commit key-1', 'remove key-1']);
+  });
+
+  it('aborted while deleting expired files: the next one is not taken', async () => {
+    expired = [old(1), old(2)];
+    const stop = new AbortController();
+    storage.delete.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve('deleted');
+    });
+
+    await expect(workerWith().runOnce(NOW, stop.signal)).resolves.toEqual({
+      saved: 0,
+      expired: 1,
+    });
+
+    expect(expired).toEqual([old(2)]);
+  });
+
+  it('aborted while removing abandoned copies: the next one is not removed', async () => {
+    staging.listOlderThan.mockResolvedValue(['first', 'second']);
+    rows.findPendingKeys.mockResolvedValue(new Set());
+    const stop = new AbortController();
+    staging.remove.mockImplementation(() => {
+      stop.abort();
+      return Promise.resolve(true);
+    });
+
+    await workerWith().runOnce(NOW, stop.signal);
+
+    expect(staging.remove.mock.calls).toEqual([['first']]);
+    expect(audit.abandonedRemoved.mock.calls).toEqual([[1]]);
+  });
+
+  it('shutdown aborts the run of the timer, waits for it and leaves no timers', async () => {
+    pending = [row(1), row(2)];
+    let finish: () => void = () => undefined;
+    storage.save.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    workerWith().onApplicationBootstrap();
     await jest.advanceTimersByTimeAsync(INTERVAL_MS);
 
     let stopped = false;
-    const shutdown = Promise.resolve(worker.onApplicationShutdown()).then(() => (stopped = true));
+    const shutdown = tasks.beforeApplicationShutdown().then(() => (stopped = true));
     await jest.advanceTimersByTimeAsync(0);
-
-    expect(scheduler.deleteInterval).toHaveBeenCalledWith(STORAGE_WORKER_INTERVAL_NAME);
-    expect(scheduler.deleteTimeout).toHaveBeenCalledWith(STORAGE_WORKER_FIRST_RUN_NAME);
     expect(stopped).toBe(false);
-    finish(false);
+    finish();
     await shutdown;
-    expect(stopped).toBe(true);
+
+    expect(pending).toEqual([row(2)]);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('starts no timer when disabled', async () => {
@@ -441,8 +489,8 @@ describe('ResultStorageWorker', () => {
 
     await jest.advanceTimersByTimeAsync(FIRST_RUN_MS);
 
-    expect(scheduler.addInterval).not.toHaveBeenCalled();
-    expect(scheduler.addTimeout).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(scheduler.getIntervals()).toEqual([]);
     expect(rows.processNextPending).not.toHaveBeenCalled();
   });
 });

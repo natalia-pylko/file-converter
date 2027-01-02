@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ConfigModule } from '@/core/config/config.module';
@@ -7,7 +7,10 @@ import { ConfigService } from '@/core/config/config.service';
 import { buildPoolTimeouts } from './build-pool-timeouts';
 import { ClosingClient } from './closing-client';
 import { createAppDataSource } from './create-app-data-source';
+import { DatabaseOutageCheck } from './database-outage.check';
 
+// Global: the outage check is needed by the error filter, the guard and many feature services.
+@Global()
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
@@ -50,6 +53,7 @@ import { createAppDataSource } from './create-app-data-source';
       },
     }),
   ],
-  exports: [TypeOrmModule],
+  providers: [DatabaseOutageCheck],
+  exports: [TypeOrmModule, DatabaseOutageCheck],
 })
 export class DatabaseModule {}

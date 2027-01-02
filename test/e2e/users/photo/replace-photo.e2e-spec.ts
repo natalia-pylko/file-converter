@@ -1,4 +1,5 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -7,6 +8,7 @@ import sharp from 'sharp';
 import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { UsersService } from '@/modules/users/users.service';
 import type { ProfileRow } from '@/modules/users/users.types';
@@ -44,7 +46,8 @@ describe('PUT /users/:userId/photo (e2e)', () => {
     await grant(app, ADMIN, 'users', ['read', 'update', 'update_any']);
   };
 
-  const storedFiles = () => readdir(world.photos.dir);
+  const storedFiles = async () =>
+    (await readdir(world.photos.dir)).filter((name) => name !== PHOTO_STORAGE_MARKER);
 
   afterEach(async () => {
     jest.restoreAllMocks();
@@ -288,6 +291,22 @@ describe('PUT /users/:userId/photo (e2e)', () => {
       expect(res.statusCode).toBe(503);
       expect(res.json()).toMatchObject({ code: 'photo_storage_unavailable' });
       expect(await photoKeyOf(app, self.id)).toBe(before);
+      expect(await cleanupJobs(app)).toEqual([]);
+    });
+
+    it('the folder lost its marker: 503, the profile keeps its photo, nothing is written', async () => {
+      await startWith();
+      const self = await signIn(app, 'self@example.com', [EDITOR]);
+      await putPhoto(app, self.id, [filePart(await jpeg())], self);
+      const before = await photoKeyOf(app, self.id);
+      await rm(join(world.photos.dir, PHOTO_STORAGE_MARKER));
+
+      const res = await putPhoto(app, self.id, [filePart(await jpeg())], self);
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toMatchObject({ code: 'photo_storage_unavailable' });
+      expect(await photoKeyOf(app, self.id)).toBe(before);
+      expect(await storedFiles()).toEqual([before]);
       expect(await cleanupJobs(app)).toEqual([]);
     });
 

@@ -3,8 +3,7 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import { FastifyReply, FastifyRequest } from 'fastify';
 
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
-import { ConfigService } from '@/core/config/config.service';
-import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { errorCodeOf } from '@/core/logging/error-code';
 import { errorFieldsOf } from '@/core/logging/error-fields';
 import { LogEvent } from '@/core/logging/log-event';
@@ -19,17 +18,14 @@ const UNKNOWN_ERROR = 'Internal server error';
 @Catch()
 export class HttpExceptionFilter extends BaseExceptionFilter {
   private readonly logger = new Logger('HTTP');
-  private readonly db: DatabaseEndpoint;
-
   // The HTTP adapter is injected into BaseExceptionFilter as a property, so super() needs no args.
-  constructor(config: ConfigService) {
+  constructor(private readonly database: DatabaseOutageCheck) {
     super();
-    this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
   }
 
   catch(caught: unknown, host: ArgumentsHost): void {
     // Any layer may hit a DB outage; mapping it once here keeps services free of try/catch.
-    const exception = isDatabaseUnavailable(caught, this.db)
+    const exception = this.database.isUnavailable(caught)
       ? new DatabaseUnavailableException()
       : caught;
 

@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 
-import { redisErrorCode } from './redis-error-code';
+import { errorCodeOrName } from '@/core/logging/error-code';
 
 const logger = new Logger('Redis');
 
@@ -44,7 +44,7 @@ function logConnectionChanges(client: Redis): void {
   client.on('error', (error: unknown) => {
     if (connected && !down) {
       down = true;
-      logger.warn({ message: 'Redis connection lost', errorCode: redisErrorCode(error) });
+      logger.warn({ message: 'Redis connection lost', errorCode: errorCodeOrName(error) });
     }
   });
   client.on('ready', () => {

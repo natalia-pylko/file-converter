@@ -2,6 +2,7 @@ import { ArgumentsHost, Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
+import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { AppLogger } from '@/core/logging/app-logger';
 
 import { HttpExceptionFilter } from './http-exception.filter';
@@ -29,7 +30,9 @@ function brokenCode(): unknown {
 describe.each(['production', 'development'])('HttpExceptionFilter output (%s)', (nodeEnv) => {
   const reply = jest.fn();
   const filter = Object.assign(
-    new HttpExceptionFilter({ get: () => undefined } as unknown as ConfigService),
+    new HttpExceptionFilter(
+      new DatabaseOutageCheck({ get: () => undefined } as unknown as ConfigService),
+    ),
     { httpAdapterHost: { httpAdapter: { isHeadersSent: () => false, reply } } },
   );
   const host = {

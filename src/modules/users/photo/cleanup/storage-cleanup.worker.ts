@@ -1,5 +1,8 @@
-import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { SchedulerRegistry } from '@nestjs/schedule';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+
+import { BackgroundTasks } from '@/core/background/background-tasks';
+import { HUNG_AFTER_MS } from '@/core/background/background-tasks.constants';
+import { errorCodeOrName } from '@/core/logging/error-code';
 
 import { PhotoStorage } from '../../common/photo-storage';
 import { PhotoStorageUnavailableError } from '../../common/photo-storage.types';
@@ -17,61 +20,55 @@ import { StorageCleanupSettings } from './storage-cleanup.settings';
 import type { ClaimedCleanupJob } from './storage-cleanup.types';
 
 const codeOf = (error: unknown): string =>
-  error instanceof PhotoStorageUnavailableError
-    ? error.errorCode
-    : typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code: unknown }).code)
-      : // A bug has no code: its class name still points somewhere (never a message: it may hold a path).
-        error instanceof Error
-        ? error.name
-        : 'unknown';
+  error instanceof PhotoStorageUnavailableError ? error.errorCode : errorCodeOrName(error);
 
 /**
  * Course 3.1.5 §1.6. In-process timers; safe with several instances: a claimed job is locked
  * (SKIP LOCKED) and moved a minute ahead, and deleting twice is fine (`not_found` = success).
  */
 @Injectable()
-export class StorageCleanupWorker implements OnApplicationBootstrap, OnApplicationShutdown {
-  /** A tick still running makes the next one skip: no overlap within one instance. */
-  private running = { cleanup: false, orphanScan: false };
-
+export class StorageCleanupWorker implements OnApplicationBootstrap {
   constructor(
     private readonly jobs: StorageCleanupJobsRepository,
     private readonly storage: PhotoStorage,
     private readonly settings: StorageCleanupSettings,
-    private readonly scheduler: SchedulerRegistry,
+    private readonly tasks: BackgroundTasks,
     private readonly audit: StorageCleanupAudit,
   ) {}
 
   onApplicationBootstrap(): void {
     if (!this.settings.enabled) return;
-    this.scheduler.addInterval(
-      CLEANUP_INTERVAL_NAME,
-      setInterval(() => void this.tick('cleanup'), this.settings.intervalMs),
-    );
-    this.scheduler.addInterval(
-      ORPHAN_SCAN_INTERVAL_NAME,
-      setInterval(() => void this.tick('orphanScan'), this.settings.orphanScanIntervalMs),
-    );
-  }
-
-  onApplicationShutdown(): void {
-    for (const name of [CLEANUP_INTERVAL_NAME, ORPHAN_SCAN_INTERVAL_NAME]) {
-      if (this.scheduler.doesExist('interval', name)) this.scheduler.deleteInterval(name);
-    }
+    this.tasks.start({
+      name: CLEANUP_INTERVAL_NAME,
+      intervalMs: this.settings.intervalMs,
+      hungAfterMs: HUNG_AFTER_MS,
+      run: (signal) => this.runDue(new Date(), signal),
+      onError: (error) => this.audit.tickFailed('cleanup', codeOf(error)),
+    });
+    this.tasks.start({
+      name: ORPHAN_SCAN_INTERVAL_NAME,
+      intervalMs: this.settings.orphanScanIntervalMs,
+      hungAfterMs: HUNG_AFTER_MS,
+      run: () => this.reconcileOrphans(),
+      onError: (error) => this.audit.tickFailed('orphan_scan', codeOf(error)),
+    });
   }
 
   /** Runs one batch of due jobs; returns how many were taken. */
-  async runDue(now = new Date()): Promise<number> {
+  async runDue(now = new Date(), signal?: AbortSignal): Promise<number> {
     const referenced = await this.jobs.closeReferenced();
     if (referenced > 0) this.audit.referencedClosed(referenced);
 
+    // A claim spends an attempt: none during shutdown.
+    if (signal?.aborted) return 0;
     const claimed = await this.jobs.claimDue(
       now,
       CLAIM_BATCH,
       new Date(now.getTime() + RETRY_DELAY_MS),
     );
     for (const job of claimed) {
+      // The rest of the batch returns in a minute with an attempt spent (a 5th claim gets a 6th try).
+      if (signal?.aborted) break;
       await this.process(job);
     }
     return claimed.length;
@@ -115,19 +112,6 @@ export class StorageCleanupWorker implements OnApplicationBootstrap, OnApplicati
     } catch (error) {
       this.audit.markFailed(job, codeOf(error));
       return false;
-    }
-  }
-
-  private async tick(task: 'cleanup' | 'orphanScan'): Promise<void> {
-    if (this.running[task]) return;
-    this.running[task] = true;
-    try {
-      await (task === 'cleanup' ? this.runDue() : this.reconcileOrphans());
-    } catch (error) {
-      // A timer must never throw: the next tick tries again.
-      this.audit.tickFailed(task === 'cleanup' ? 'cleanup' : 'orphan_scan', codeOf(error));
-    } finally {
-      this.running[task] = false;
     }
   }
 }

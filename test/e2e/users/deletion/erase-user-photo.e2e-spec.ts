@@ -1,6 +1,7 @@
 import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { PHOTO_STORAGE_MARKER } from '@/modules/users/common/photo-storage.constants';
 import { CleanupJobReason } from '@/modules/users/photo/cleanup/cleanup-job-reason.enum';
 import { StorageCleanupJobsRepository } from '@/modules/users/photo/cleanup/storage-cleanup-jobs.repository';
 import { UserPhotoEraser } from '@/modules/users/photo/user-photo.eraser';
@@ -20,7 +21,9 @@ describe('Erasing the photos of a deleted user (e2e)', () => {
 
   const NOW = new Date('2026-06-01T12:00:00Z');
 
-  const files = async () => (await readdir(world.photos.dir)).sort();
+  // The folder marker is not a photo.
+  const files = async () =>
+    (await readdir(world.photos.dir)).filter((name) => name !== PHOTO_STORAGE_MARKER).sort();
   const jobStatuses = () =>
     query<{ object_key: string; status: string }>(
       world.app,

@@ -126,6 +126,9 @@ export interface Config {
   DELETION_WORKER_ENABLED: boolean;
   DELETION_WORKER_INTERVAL_MS: number;
   DELETION_WORKER_LEASE_SECONDS: number;
+  CHALLENGE_RETENTION_DAYS: number;
+  CHALLENGE_RETENTION_ENABLED: boolean;
+  CHALLENGE_RETENTION_INTERVAL_MS: number;
 
   // File conversion: temporary folder, input limit of each format, worker threads
   TRANSFORM_TEMP_DIR: string;

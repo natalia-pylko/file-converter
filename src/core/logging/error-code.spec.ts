@@ -1,6 +1,6 @@
 import { QueryFailedError } from 'typeorm';
 
-import { errorCodeOf } from './error-code';
+import { errorCodeOf, errorCodeOrName } from './error-code';
 
 describe('errorCodeOf', () => {
   it('returns the code of an error, or of the driver error inside a QueryFailedError', () => {
@@ -9,8 +9,41 @@ describe('errorCodeOf', () => {
     expect(errorCodeOf(new QueryFailedError('INSERT', [], driverError))).toBe('23505');
   });
 
+  it('reads the code of an object that is not an Error (fs errors under Jest)', () => {
+    expect(errorCodeOf({ code: 'ENOENT', message: '/secret/path' })).toBe('ENOENT');
+  });
+
+  it('turns a numeric code into a string', () => {
+    expect(errorCodeOf({ code: 42 })).toBe('42');
+  });
+
   it('is undefined without a code', () => {
     expect(errorCodeOf(new Error('x'))).toBeUndefined();
+    expect(errorCodeOf({ code: undefined })).toBeUndefined();
+    expect(errorCodeOf({ code: null })).toBeUndefined();
     expect(errorCodeOf('x')).toBeUndefined();
+    expect(errorCodeOf(null)).toBeUndefined();
+    expect(errorCodeOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('errorCodeOrName', () => {
+  it('prefers the code', () => {
+    expect(errorCodeOrName(Object.assign(new TypeError('x'), { code: 'EPIPE' }))).toBe('EPIPE');
+  });
+
+  it('falls back to the class name, never the message', () => {
+    const error = new RangeError('SELECT * FROM users WHERE email = $1');
+    expect(errorCodeOrName(error)).toBe('RangeError');
+    expect(errorCodeOrName({ name: 'MaxRetriesPerRequestError', message: 'host:6379' })).toBe(
+      'MaxRetriesPerRequestError',
+    );
+  });
+
+  it('is unknown for a thrown value without code or name', () => {
+    expect(errorCodeOrName('boom')).toBe('unknown');
+    expect(errorCodeOrName(42)).toBe('unknown');
+    expect(errorCodeOrName(undefined)).toBe('unknown');
+    expect(errorCodeOrName({})).toBe('unknown');
   });
 });
