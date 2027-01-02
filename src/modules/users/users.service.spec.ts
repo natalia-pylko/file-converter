@@ -189,6 +189,7 @@ describe('UsersService', () => {
       async (bad) => {
         await expect(service.findProfileById(bad)).resolves.toBeNull();
         await expect(service.findPhotoRefById(bad)).resolves.toBeNull();
+        await expect(service.findStatusById(bad)).resolves.toBeNull();
         expect(repository.findOne).not.toHaveBeenCalled();
       },
     );
@@ -258,14 +259,18 @@ describe('UsersService', () => {
   });
 
   it('findStatusById selects only id and status', async () => {
-    repository.findOne.mockResolvedValue({ id: 'uuid-1', status: UserStatus.Active });
+    const id = '0b9f6c1e-3d2a-4f5b-8c7d-1e2f3a4b5c6d';
+    repository.findOne.mockResolvedValue({
+      id,
+      status: UserStatus.Active,
+    });
 
-    await expect(service.findStatusById('uuid-1')).resolves.toEqual({
-      id: 'uuid-1',
+    await expect(service.findStatusById(id)).resolves.toEqual({
+      id,
       status: UserStatus.Active,
     });
     expect(repository.findOne).toHaveBeenCalledWith({
-      where: { id: 'uuid-1' },
+      where: { id },
       select: { id: true, status: true },
     });
   });

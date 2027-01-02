@@ -1,7 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { IsEmail, IsIn, IsString, MaxLength } from 'class-validator';
 
 import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
+import { IfPresent } from '@/core/validation/if-present.decorator';
 import { NormalizeEmail } from '@/core/validation/normalize-email.decorator';
 import { UserStatus } from '@/modules/users/user-status.enum';
 
@@ -26,8 +27,8 @@ export class UpdateUserDto {
     example: 'user@example.com',
     description: 'Needs users@update_any. Trimmed and lower-cased; user+tag@ is kept.',
   })
-  // Present means checked: `email: null` is a 400, not "no change".
-  @ValidateIf((_object, value) => value !== undefined)
+  // `email: null` is a 400, not "no change".
+  @IfPresent()
   @NormalizeEmail()
   @IsString({ message: INVALID_EMAIL_MESSAGE })
   @IsEmail({}, { message: INVALID_EMAIL_MESSAGE })
@@ -38,7 +39,7 @@ export class UpdateUserDto {
     enum: EDITABLE_STATUSES,
     description: 'Needs users@update_any. blocked ends the sessions of the user.',
   })
-  @ValidateIf((_object, value) => value !== undefined)
+  @IfPresent()
   @IsIn(EDITABLE_STATUSES, { message: STATUS_MESSAGE })
   status?: EditableStatus;
 }

@@ -79,7 +79,7 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       }
       return { status: 'found', stream: handle.createReadStream() };
     } catch (error) {
-      const failure = await this.failureBehind(dir, error);
+      const failure = await this.findStorageFailure(dir, error);
       if (!failure) {
         return { status: 'not_found' };
       }
@@ -104,7 +104,7 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       // `link` fails on an existing key (rename would overwrite), and readers never see half a file.
       await link(temp, join(dir, key));
     } catch (error) {
-      throw this.unavailable('write', error);
+      throw this.storageFailure('write', error);
     } finally {
       await unlink(temp).catch(() => undefined);
     }
@@ -119,11 +119,11 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       await unlink(join(dir, key));
       return 'deleted';
     } catch (error) {
-      const failure = await this.failureBehind(dir, error);
+      const failure = await this.findStorageFailure(dir, error);
       if (!failure) {
         return 'not_found';
       }
-      throw this.unavailable('delete', failure);
+      throw this.storageFailure('delete', failure);
     }
   }
 
@@ -141,18 +141,18 @@ export class LocalPhotoStorage extends PhotoStorage implements OnModuleInit {
       }
       return keys;
     } catch (error) {
-      throw this.unavailable('list', error);
+      throw this.storageFailure('list', error);
     }
   }
 
-  private unavailable(operation: string, error: unknown): PhotoStorageUnavailableError {
+  private storageFailure(operation: string, error: unknown): PhotoStorageUnavailableError {
     const code = errorCodeOrName(error);
     this.logger.warn({ message: 'Photo storage operation failed', operation, errorCode: code });
     return new PhotoStorageUnavailableError(code);
   }
 
   /** Null: only the photo is missing. A missing marker or folder is a broken storage. */
-  private async failureBehind(dir: string, error: unknown): Promise<unknown> {
+  private async findStorageFailure(dir: string, error: unknown): Promise<unknown> {
     if (errorCodeOf(error) !== 'ENOENT') {
       return error;
     }

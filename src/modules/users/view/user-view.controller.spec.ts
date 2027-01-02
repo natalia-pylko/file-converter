@@ -11,7 +11,7 @@ import { UserViewService } from './user-view.service';
 
 describe('UserViewController', () => {
   const calls: string[] = [];
-  const access = { assert: jest.fn() };
+  const access = { checkAccess: jest.fn() };
   const view = { getProfile: jest.fn(), openPhoto: jest.fn() };
   const reply = { header: jest.fn() };
   const controller = new UserViewController(
@@ -22,7 +22,7 @@ describe('UserViewController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     calls.length = 0;
-    access.assert.mockImplementation(() => {
+    access.checkAccess.mockImplementation(() => {
       calls.push('access');
       return Promise.resolve('foreign');
     });
@@ -40,7 +40,7 @@ describe('UserViewController', () => {
     await expect(controller.getProfile('u1', { userId: 'u2' })).resolves.toEqual({ id: 'u2' });
 
     expect(calls).toEqual(['access', 'lookup']);
-    expect(access.assert).toHaveBeenCalledWith('u1', 'u2', 'UserViewController.getProfile');
+    expect(access.checkAccess).toHaveBeenCalledWith('u1', 'u2', 'UserViewController.getProfile');
     expect(view.getProfile).toHaveBeenCalledWith('u2', {
       actorUserId: 'u1',
       operation: 'UserViewController.getProfile',
@@ -49,7 +49,7 @@ describe('UserViewController', () => {
   });
 
   it('profile: a refused access never reaches the lookup', async () => {
-    access.assert.mockRejectedValue(new Error('403'));
+    access.checkAccess.mockRejectedValue(new Error('403'));
 
     await expect(controller.getProfile('u1', { userId: 'u2' })).rejects.toThrow('403');
     expect(view.getProfile).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('UserViewController', () => {
   });
 
   it('photo: a refused access never reaches the storage lookup', async () => {
-    access.assert.mockRejectedValue(new Error('429'));
+    access.checkAccess.mockRejectedValue(new Error('429'));
 
     await expect(
       controller.getPhoto('u1', { userId: 'u2' }, reply as unknown as FastifyReply),

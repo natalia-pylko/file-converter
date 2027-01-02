@@ -10,7 +10,6 @@ import { OwnershipCheck } from './ownership.check';
 import { PermissionCheck } from './permission-check';
 
 @Module({
-  // RbacModule provides AuthorizationPolicy.
   imports: [AuthModule, RbacModule],
   providers: [AuthorizationGuard, AuthorizationAudit, CsrfCheck, OwnershipCheck, PermissionCheck],
   // AppModule registers the guard as APP_GUARD (useExisting) right after ThrottlerGuard.

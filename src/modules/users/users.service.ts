@@ -59,8 +59,11 @@ export class UsersService {
     });
   }
 
-  /** For the per-request session check: only the two columns it needs. */
+  /** For the per-request session check: only the two columns it needs. A non-UUID id is no user: no query. */
   findStatusById(id: string): Promise<Pick<User, 'id' | 'status'> | null> {
+    if (!isUUID(id)) {
+      return Promise.resolve(null);
+    }
     return this.users.findOne({ where: { id }, select: { id: true, status: true } });
   }
 
@@ -109,11 +112,8 @@ export class UsersService {
   }
 
   /**
-   * Email change confirm, inside the caller's transaction: a SAVEPOINT around the UPDATE. A taken
-   * address rolls back only this write, so the caller can still close its challenge as
-   * `email_conflict` and commit that. `manager.transaction` on the transaction's own query runner
-   * becomes SAVEPOINT; `@Transactional(NESTED)` would open a second connection instead.
-   * Called without an outer transaction it would run as its own transaction (no savepoint).
+   * SAVEPOINT: a taken address rolls back only this UPDATE, so the caller can still close its
+   * challenge. `@Transactional(NESTED)` would open a second connection.
    */
   async changeEmail(id: string, email: string): Promise<void> {
     try {

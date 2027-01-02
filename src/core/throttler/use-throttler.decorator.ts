@@ -4,24 +4,24 @@ import { Reflector } from '@nestjs/core';
 const USE_THROTTLERS = 'throttler:use';
 const reflector = new Reflector();
 
-/** The global per-IP limit on every route (THROTTLE_GLOBAL_*); its header is plain `Retry-After`. */
+/** The global per-IP limit on every route; its header is plain `Retry-After`. */
 export const GLOBAL_THROTTLER = 'default';
 
 /** Named rate limits configured in ThrottlerModule. */
 export enum ThrottlerName {
-  /** POST /auth/register: THROTTLE_REGISTER_TTL / THROTTLE_REGISTER_LIMIT. */
+  /** POST /auth/register. */
   Register = 'register',
-  /** POST /auth/register/resend and /auth/login/resend (separate counters): THROTTLE_RESEND_TTL / THROTTLE_RESEND_LIMIT. */
+  /** POST /auth/register/resend and /auth/login/resend (separate counters). */
   Resend = 'resend',
-  /** POST /auth/register/confirm and /auth/login/confirm (separate counters): THROTTLE_CONFIRM_TTL / THROTTLE_CONFIRM_LIMIT. */
+  /** POST /auth/register/confirm and /auth/login/confirm (separate counters). */
   Confirm = 'confirm',
-  /** POST /auth/login: THROTTLE_LOGIN_TTL / THROTTLE_LOGIN_LIMIT. */
+  /** POST /auth/login. */
   Login = 'login',
-  /** POST /auth/refresh: THROTTLE_REFRESH_TTL / THROTTLE_REFRESH_LIMIT. */
+  /** POST /auth/refresh. */
   Refresh = 'refresh',
-  /** GET /users/:userId/deletion-status: THROTTLE_DELETION_STATUS_TTL / THROTTLE_DELETION_STATUS_LIMIT. */
+  /** GET /users/:userId/deletion-status. */
   DeletionStatus = 'deletionStatus',
-  /** GET /admin/users: THROTTLE_USER_LIST_TTL / THROTTLE_USER_LIST_IP_LIMIT; the per-user limit is UserListLimiter. */
+  /** GET /admin/users; the per-user limit is UserListLimiter. */
   UserList = 'userList',
 }
 

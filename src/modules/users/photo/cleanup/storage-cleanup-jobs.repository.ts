@@ -23,9 +23,8 @@ export class StorageCleanupJobsRepository {
   ) {}
 
   /**
-   * In the caller's transaction, next to the `photo_key` change. A queued or failed job of the same
-   * key only gets the owner; a `succeeded` one (closed because a profile pointed to the key) is queued
-   * again, or the object would never go. `now` is the app's clock, like in `claimDue`.
+   * In the caller's transaction; a `succeeded` job of the key is queued again, or the object would
+   * never go.
    */
   async enqueue(
     objectKey: string,
@@ -58,8 +57,8 @@ export class StorageCleanupJobsRepository {
   }
 
   /**
-   * Takes due jobs in one statement: counts the attempt and moves `next_attempt_at` by the retry
-   * pause. SKIP LOCKED + the moved time: another instance neither waits nor takes the same job.
+   * SKIP LOCKED + the moved `next_attempt_at`: another instance neither waits nor takes the same
+   * job.
    */
   async claimDue(now: Date, limit: number, retryAt: Date): Promise<ClaimedCleanupJob[]> {
     const result = await this.jobs
@@ -86,9 +85,8 @@ export class StorageCleanupJobsRepository {
   }
 
   /**
-   * Queued jobs whose key a profile points to again: an orphan scan raced a slow upload. Nothing to
-   * delete, so they are done; returns how many. Rows a running photo replacement holds are skipped:
-   * the old snapshot would close the job of an object that must still go.
+   * An orphan scan raced a slow upload; rows a running photo replacement holds are skipped, its
+   * snapshot is stale.
    */
   async closeReferenced(): Promise<number> {
     const result = await this.jobs
@@ -119,10 +117,7 @@ export class StorageCleanupJobsRepository {
     );
   }
 
-  /**
-   * Keys no profile points to become `orphan_upload` jobs; returns how many were added. A key with a
-   * `failed` job stays as it is: failed jobs wait for a person (course: 5 attempts, then `failed`).
-   */
+  /** A key with a `failed` job stays as it is: failed jobs wait for a person. */
   async enqueueOrphans(keys: readonly string[], now: Date): Promise<number> {
     if (keys.length === 0) {
       return 0;

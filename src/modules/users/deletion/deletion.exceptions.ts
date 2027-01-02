@@ -61,7 +61,7 @@ export class DeletionAlreadyStartedException extends ConflictException {
   }
 }
 
-/** 429: 5 letters per user per hour; `Retry-After` is set by HttpExceptionFilter. */
+/** 429: 5 letters per user per hour. */
 export class DeletionMailLimitException extends RetryAfterException {
   constructor(retryAfterSeconds: number) {
     super(

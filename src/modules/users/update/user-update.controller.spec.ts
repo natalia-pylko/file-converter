@@ -4,7 +4,7 @@ import { UserUpdateController } from './user-update.controller';
 import { UserUpdateService } from './user-update.service';
 
 describe('UserUpdateController', () => {
-  const access = { assert: jest.fn() };
+  const access = { checkAccess: jest.fn() };
   const updates = { update: jest.fn() };
   const controller = new UserUpdateController(
     access as unknown as UserUpdateAccess,
@@ -18,13 +18,13 @@ describe('UserUpdateController', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    access.assert.mockResolvedValue('own');
+    access.checkAccess.mockResolvedValue('own');
   });
 
   it('passes only the sent fields to the access check (unsent DTO fields do not count)', async () => {
     await patch('u1', 'u1', { displayName: 'Ada' });
 
-    expect(access.assert).toHaveBeenCalledWith(
+    expect(access.checkAccess).toHaveBeenCalledWith(
       'u1',
       'u1',
       ['displayName'],
@@ -35,18 +35,28 @@ describe('UserUpdateController', () => {
   it('null is a sent field: clearing the name is still a change', async () => {
     await patch('u1', 'u1', { displayName: null });
 
-    expect(access.assert).toHaveBeenCalledWith('u1', 'u1', ['displayName'], expect.any(String));
+    expect(access.checkAccess).toHaveBeenCalledWith(
+      'u1',
+      'u1',
+      ['displayName'],
+      expect.any(String),
+    );
   });
 
   it('email and status are passed on, so the access check can ask for update_any', async () => {
     await patch('u1', 'u1', { email: 'a@b.co', status: 'blocked' });
 
-    expect(access.assert).toHaveBeenCalledWith('u1', 'u1', ['email', 'status'], expect.any(String));
+    expect(access.checkAccess).toHaveBeenCalledWith(
+      'u1',
+      'u1',
+      ['email', 'status'],
+      expect.any(String),
+    );
   });
 
   it('checks access before the update, and the update gets the kind it returned', async () => {
     const order: string[] = [];
-    access.assert.mockImplementation(() => {
+    access.checkAccess.mockImplementation(() => {
       order.push('access');
       return Promise.resolve('foreign');
     });
@@ -66,7 +76,7 @@ describe('UserUpdateController', () => {
   });
 
   it('a refused access check stops before the update', async () => {
-    access.assert.mockRejectedValue(new Error('403'));
+    access.checkAccess.mockRejectedValue(new Error('403'));
 
     await expect(patch('u1', 'u2', { displayName: 'Ada' })).rejects.toThrow('403');
     expect(updates.update).not.toHaveBeenCalled();

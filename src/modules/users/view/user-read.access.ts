@@ -17,8 +17,9 @@ export class UserReadAccess {
     private readonly audit: UsersAudit,
   ) {}
 
-  assert(actorUserId: string, targetUserId: string, operation: string): Promise<TargetKind> {
-    return this.access.assert({
+  /** Each call also spends one try of the user's limit. */
+  checkAccess(actorUserId: string, targetUserId: string, operation: string): Promise<TargetKind> {
+    return this.access.checkAccess({
       actorUserId,
       targetUserId,
       operation,

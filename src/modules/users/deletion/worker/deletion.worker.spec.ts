@@ -30,7 +30,7 @@ describe('DeletionWorker', () => {
     markFailed: jest.fn(),
   };
   const anonymizer = { finalize: jest.fn() };
-  const coverage = { problems: jest.fn<string[], []>() };
+  const coverage = { tablesWithoutEraser: jest.fn<string[], []>() };
   const config = { get: () => 'db' } as unknown as ConfigService;
   let calls: string[];
   let logged: unknown[];
@@ -81,7 +81,7 @@ describe('DeletionWorker', () => {
         logged.push(args);
       });
     }
-    coverage.problems.mockReturnValue([]);
+    coverage.tablesWithoutEraser.mockReturnValue([]);
     jobs.failExhausted.mockResolvedValue(0);
     jobs.claimNext.mockResolvedValue(null);
     jobs.findById.mockResolvedValue({ status: DeletionJobStatus.Running, leaseUntil: LEASE });
@@ -285,7 +285,7 @@ describe('DeletionWorker', () => {
   });
 
   it('user data without an eraser: nothing is claimed or failed, logged once', async () => {
-    coverage.problems.mockReturnValue(['conversions']);
+    coverage.tablesWithoutEraser.mockReturnValue(['conversions']);
     queue(claimed());
     const worker = workerWith([]);
 

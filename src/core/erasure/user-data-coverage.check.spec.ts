@@ -49,9 +49,9 @@ describe('UserDataCoverageCheck', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('reports every table linked to users that nothing covers, and logs their names', () => {
-    erasers.cover(['user_roles']);
+    erasers.markCovered(['user_roles']);
 
-    expect(run().problems()).toEqual(['avatars', 'notes', 'settings']);
+    expect(run().tablesWithoutEraser()).toEqual(['avatars', 'notes', 'settings']);
     expect(error).toHaveBeenCalledWith({
       message: 'User data without an eraser: avatars, notes, settings',
       event: 'user_data_uncovered',
@@ -65,9 +65,9 @@ describe('UserDataCoverageCheck', () => {
       tables: ['avatars', 'notes'],
       eraseUserData: () => Promise.resolve({ status: 'succeeded' }),
     });
-    erasers.cover(['user_roles', 'settings']);
+    erasers.markCovered(['user_roles', 'settings']);
 
-    expect(run().problems()).toEqual([]);
+    expect(run().tablesWithoutEraser()).toEqual([]);
     expect(error).not.toHaveBeenCalled();
   });
 });

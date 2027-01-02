@@ -31,7 +31,7 @@ export class RbacRolesService {
   }
 
   create(body: RoleBodyDto): Promise<RoleDto> {
-    return this.write(async () => {
+    return this.runChange(async () => {
       const role = await this.roles.save(
         this.roles.create({ name: body.name, description: body.description ?? null }),
       );
@@ -40,7 +40,7 @@ export class RbacRolesService {
   }
 
   replace(id: string, body: RoleBodyDto): Promise<RoleDto> {
-    return this.write(async () => {
+    return this.runChange(async () => {
       const role = await this.findOrFail(id);
       if (RESERVED_ROLE_NAMES.includes(role.name) && body.name !== role.name) {
         throw new RbacReservedNameException();
@@ -52,7 +52,7 @@ export class RbacRolesService {
   }
 
   remove(id: string): Promise<void> {
-    return this.write(async () => {
+    return this.runChange(async () => {
       if (RESERVED_ROLE_NAMES.includes((await this.findOrFail(id)).name)) {
         throw new RbacReservedNameException();
       }
@@ -68,7 +68,7 @@ export class RbacRolesService {
   }
 
   /** PG errors are translated outside the transaction: after one, it accepts no more queries. */
-  private async write<T>(change: () => Promise<T>): Promise<T> {
+  private async runChange<T>(change: () => Promise<T>): Promise<T> {
     try {
       return await this.runner.run(change);
     } catch (error) {

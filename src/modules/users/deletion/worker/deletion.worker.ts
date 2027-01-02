@@ -51,7 +51,7 @@ export class DeletionWorker implements OnApplicationBootstrap {
   /** Takes due jobs one by one; returns how many were taken. */
   async runDue(now = new Date(), signal?: AbortSignal): Promise<number> {
     // A user must not end up `deleted` with data that no eraser removes.
-    if (this.coverage.problems().length > 0) {
+    if (this.coverage.tablesWithoutEraser().length > 0) {
       // Fixed at startup, so one report is enough.
       if (!this.notReadyReported) this.audit.workerNotReady();
       this.notReadyReported = true;

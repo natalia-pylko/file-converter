@@ -1,5 +1,5 @@
 import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
-import { confirmationExpired } from '@/core/email-challenge/email-challenge.policy';
+import { isConfirmationExpired } from '@/core/email-challenge/email-challenge.policy';
 
 import type { DeletionChallenge } from './deletion-challenge.entity';
 import type { DeletionChallengeRejection } from './deletion-challenge.types';
@@ -23,7 +23,6 @@ export function consumedRejection(challenge: Consumed): DeletionChallengeRejecti
 }
 
 /**
- * Why the challenge can't be confirmed, before the user and the secret are checked; null = go on.
  * Order matters: a closed one keeps its own answer, and an expired one must not count a wrong code.
  */
 export function rejectionOf(
@@ -38,7 +37,7 @@ export function rejectionOf(
   if (challenge.method !== method) {
     return { kind: 'invalid', reason: 'method_mismatch' };
   }
-  if (confirmationExpired(challenge.lastSentAt, now)) {
+  if (isConfirmationExpired(challenge.lastSentAt, now)) {
     return { kind: 'invalid', reason: 'expired' };
   }
   return null;

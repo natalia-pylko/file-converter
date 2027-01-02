@@ -2,11 +2,7 @@ import { BadRequestException, PipeTransform } from '@nestjs/common';
 import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-/**
- * Body of a confirm route: `token` (magic link) or a code with its id field (OTP): `attemptId`
- * for registration and login, `challengeId` for email change.
- * The global ValidationPipe skips union types (Object at runtime), so the DTO is picked here.
- */
+/** The global ValidationPipe skips union types (Object at runtime), so the DTO is picked here. */
 export class ConfirmBodyPipe<Otp extends object, Link extends object> implements PipeTransform<
   unknown,
   Promise<Otp | Link>

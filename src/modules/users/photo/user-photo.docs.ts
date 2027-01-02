@@ -5,7 +5,6 @@ import {
   ApiConflictResponse,
   ApiConsumes,
   ApiNoContentResponse,
-  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -19,6 +18,7 @@ import {
   errorExample,
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
+import { ApiCsrfHeader } from '@/core/http/csrf/api-csrf-header.decorator';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 
@@ -41,13 +41,7 @@ const ORDER =
 /** What both photo routes share: CSRF header, 404, 409, the change limit. */
 const ApiPhotoChangeCommonDocs = (): MethodDecorator =>
   applyDecorators(
-    // Not @ApiCsrfProtection(): its 403 would replace the guard's 403 examples in the document.
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
+    ApiCsrfHeader(),
     ApiNotFoundResponse({
       type: ErrorResponseDto,
       description: 'No such user (only after the actor passed every access check)',

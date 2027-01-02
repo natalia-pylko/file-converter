@@ -23,7 +23,11 @@ describe('LoginService', () => {
   const users = { findForLogin: jest.fn() };
   const passwords = { verifyOrDummy: jest.fn() };
   const tokens = { issuePair: jest.fn() };
-  const failures = { tryBegin: jest.fn(), succeeded: jest.fn(), release: jest.fn() };
+  const failures = {
+    reserveAttempt: jest.fn(),
+    clearFailures: jest.fn(),
+    releaseAttempt: jest.fn(),
+  };
   const audit = { loginSucceeded: jest.fn(), loginFailed: jest.fn(), loginRateLimited: jest.fn() };
   const confirmationSettings = { enabled: false };
   const confirmation = { start: jest.fn() };
@@ -42,9 +46,9 @@ describe('LoginService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    failures.tryBegin.mockResolvedValue(slot);
-    failures.succeeded.mockResolvedValue(undefined);
-    failures.release.mockResolvedValue(undefined);
+    failures.reserveAttempt.mockResolvedValue(slot);
+    failures.clearFailures.mockResolvedValue(undefined);
+    failures.releaseAttempt.mockResolvedValue(undefined);
     users.findForLogin.mockResolvedValue(activeUser);
     passwords.verifyOrDummy.mockResolvedValue(true);
     tokens.issuePair.mockResolvedValue(pair);
@@ -56,13 +60,13 @@ describe('LoginService', () => {
     await expect(service.login(dto, ip)).resolves.toEqual({ kind: 'tokens', pair });
 
     expect(passwords.verifyOrDummy).toHaveBeenCalledWith(activeUser.passwordHash, dto.password);
-    expect(failures.succeeded).toHaveBeenCalledWith(dto.email, ip);
+    expect(failures.clearFailures).toHaveBeenCalledWith(dto.email, ip);
     expect(tokens.issuePair).toHaveBeenCalledWith('uuid-1');
     expect(audit.loginSucceeded).toHaveBeenCalledWith('uuid-1');
   });
 
   it('blocked pair: 429 before the DB and argon2', async () => {
-    failures.tryBegin.mockResolvedValue({ blockedForSeconds: 120 });
+    failures.reserveAttempt.mockResolvedValue({ blockedForSeconds: 120 });
 
     const error = await service.login(dto, ip).catch((e: unknown) => e);
 
@@ -87,8 +91,8 @@ describe('LoginService', () => {
 
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(InvalidCredentialsException);
     expect(audit.loginFailed).toHaveBeenCalledWith({ userId: 'uuid-1' }, 'wrong_password');
-    expect(failures.succeeded).not.toHaveBeenCalled();
-    expect(failures.release).not.toHaveBeenCalled();
+    expect(failures.clearFailures).not.toHaveBeenCalled();
+    expect(failures.releaseAttempt).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -101,32 +105,32 @@ describe('LoginService', () => {
     fail();
 
     await expect(service.login(dto, ip)).rejects.toThrow();
-    expect(failures.release).toHaveBeenCalledWith(dto.email, ip, slot.attemptId);
+    expect(failures.releaseAttempt).toHaveBeenCalledWith(dto.email, ip, slot.attemptId);
     expect(audit.loginFailed).not.toHaveBeenCalled();
   });
 
   it('Redis down before the check: 503 before the DB and argon2', async () => {
-    failures.tryBegin.mockRejectedValue(new RedisUnavailableException());
+    failures.reserveAttempt.mockRejectedValue(new RedisUnavailableException());
 
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
     expect(users.findForLogin).not.toHaveBeenCalled();
     expect(passwords.verifyOrDummy).not.toHaveBeenCalled();
   });
 
-  it('release fails too: the original error goes out, not the Redis one', async () => {
+  it('releaseAttempt fails too: the original error goes out, not the Redis one', async () => {
     const dbDown = new Error('connection terminated');
     users.findForLogin.mockRejectedValue(dbDown);
-    failures.release.mockRejectedValue(new RedisUnavailableException());
+    failures.releaseAttempt.mockRejectedValue(new RedisUnavailableException());
 
     await expect(service.login(dto, ip)).rejects.toBe(dbDown);
   });
 
   it('Redis down when clearing the pair after a right password: 503, no tokens', async () => {
-    failures.succeeded.mockRejectedValue(new RedisUnavailableException());
+    failures.clearFailures.mockRejectedValue(new RedisUnavailableException());
 
     await expect(service.login(dto, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
     expect(tokens.issuePair).not.toHaveBeenCalled();
-    expect(failures.release).toHaveBeenCalledWith(dto.email, ip, slot.attemptId);
+    expect(failures.releaseAttempt).toHaveBeenCalledWith(dto.email, ip, slot.attemptId);
   });
 
   it('right password but not active: the same 401, no tokens', async () => {
@@ -149,7 +153,7 @@ describe('LoginService', () => {
       });
 
       expect(confirmation.start).toHaveBeenCalledWith('uuid-1', dto.email);
-      expect(failures.succeeded).toHaveBeenCalledWith(dto.email, ip);
+      expect(failures.clearFailures).toHaveBeenCalledWith(dto.email, ip);
       expect(tokens.issuePair).not.toHaveBeenCalled();
       expect(audit.loginSucceeded).not.toHaveBeenCalled();
     });

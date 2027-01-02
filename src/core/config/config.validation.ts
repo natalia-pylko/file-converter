@@ -260,7 +260,7 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_HISTORY_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
   TRANSFORM_RETENTION_ENABLED: Joi.boolean().optional().default(true),
   TRANSFORM_RETENTION_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(3600000),
-  // Saved conversion results (1.6): storage, lifetime of a file, background writer, download limit.
+  // Saved conversion results: storage, lifetime of a file, background writer, download limit.
   TRANSFORM_STORAGE_DRIVER: Joi.string().valid('local').optional().default('local'),
   TRANSFORM_STORAGE_DIR: Joi.string().optional().default('./storage/results'),
   TRANSFORM_FILE_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
@@ -306,7 +306,7 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_SVG_MAX_BYTES: maxInputBytes(),
   TRANSFORM_IMAGE_PROCESSES: Joi.number().integer().min(1).max(32).optional().default(2),
   TRANSFORM_IMAGE_QUEUE: Joi.number().integer().min(0).optional().default(8),
-  // Conversions of one user at once, text and images together (11c).
+  // Conversions of one user at once, text and images together.
   TRANSFORM_USER_CONCURRENCY: Joi.number().integer().min(1).max(32).optional().default(2),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
