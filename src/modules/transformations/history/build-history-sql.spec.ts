@@ -34,6 +34,7 @@ describe('buildHistorySql', () => {
       'id, type, source_format AS "sourceFormat", target_format AS "targetFormat", status, ' +
         'input_size AS "inputSize", output_size AS "outputSize", duration_ms AS "durationMs", ' +
         'error_code AS "errorCode", created_at AS "createdAt", ' +
+        'storage_status AS "storageStatus", stored_file_until AS "fileUntil", ' +
         `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAtText"`,
     );
   });

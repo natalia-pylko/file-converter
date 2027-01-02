@@ -1,9 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import { StorageStatus } from '../../storage-status.enum';
 import { TransformationStatus } from '../../transformation-status.enum';
 import { TransformationType } from '../../transformation-type.enum';
-import { STORAGE_STATUSES } from '../history.constants';
-import type { StorageStatus } from '../history.types';
 
 export class HistoryItemDto {
   @ApiProperty({ format: 'uuid' })
@@ -40,7 +39,7 @@ export class HistoryItemDto {
   @ApiProperty({ type: String, format: 'date-time', description: 'When the conversion started' })
   createdAt: string;
 
-  @ApiProperty({ enum: STORAGE_STATUSES })
+  @ApiProperty({ enum: StorageStatus })
   storageStatus: StorageStatus;
 
   @ApiProperty({ type: Boolean })

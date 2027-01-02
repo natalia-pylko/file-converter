@@ -1,6 +1,6 @@
+import type { StorageStatus } from '../storage-status.enum';
 import type { TransformationStatus } from '../transformation-status.enum';
 import type { TransformationType } from '../transformation-type.enum';
-import type { STORAGE_STATUSES } from './history.constants';
 
 /** The canonical set: an absent filter is null. */
 export interface HistoryQuery {
@@ -29,8 +29,6 @@ export type HistoryScope = 'self' | 'admin';
 
 export type CursorProblem = 'format' | 'version' | 'position' | 'query_mismatch';
 
-export type StorageStatus = (typeof STORAGE_STATUSES)[number];
-
 /** One history row as the SQL returns it. */
 export interface HistoryRow {
   id: string;
@@ -45,6 +43,9 @@ export interface HistoryRow {
   createdAt: Date;
   /** Keeps the microseconds a JS Date drops: the cursor position. */
   createdAtText: string;
+  storageStatus: StorageStatus;
+  /** Set only while the file is stored. */
+  fileUntil: Date | null;
 }
 
 /** What the log may say about a request; the cursor itself is never written. */

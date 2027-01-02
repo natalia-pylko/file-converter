@@ -105,6 +105,15 @@ export interface Config {
   TRANSFORM_RETENTION_ENABLED: boolean;
   TRANSFORM_RETENTION_INTERVAL_MS: number;
 
+  // Saved results: storage, lifetime of a file, background writer, download limit
+  TRANSFORM_STORAGE_DRIVER: 'local';
+  TRANSFORM_STORAGE_DIR: string;
+  TRANSFORM_FILE_RETENTION_DAYS: number;
+  TRANSFORM_STORAGE_WORKER_ENABLED: boolean;
+  TRANSFORM_STORAGE_WORKER_INTERVAL_MS: number;
+  THROTTLE_DOWNLOAD_TTL: number;
+  THROTTLE_DOWNLOAD_LIMIT: number;
+
   // Background workers
   STORAGE_CLEANUP_ENABLED: boolean;
   STORAGE_CLEANUP_INTERVAL_MS: number;

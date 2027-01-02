@@ -10,6 +10,9 @@ import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
 import type { ConversionOptions, ConversionOutcome, Converter } from './converter.types';
 import { RecordedFailure } from './recorded-failure.error';
+import { StorageStatus } from './storage-status.enum';
+import { ResultStaging } from './storage/result-staging';
+import { ResultStorageUnavailableError } from './storage/result-storage-unavailable.error';
 import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
 import { TempFiles } from './temp/temp-files';
 import type { TempPair } from './temp/temp-files.types';
@@ -30,6 +33,7 @@ import type {
   FinishedTransformation,
   NewTransformation,
   ReceivedInput,
+  StagedResult,
 } from './transformations.types';
 import { UserConversionLimiter } from './user-conversion.limiter';
 
@@ -48,6 +52,7 @@ export class TransformationRunner {
     private readonly settings: TransformationsSettings,
     private readonly audit: TransformationsAudit,
     private readonly limiter: UserConversionLimiter,
+    private readonly staging: ResultStaging,
   ) {}
 
   /** The temporary files and the user's slot are held until the result stream closes; any failure frees both. */
@@ -93,7 +98,7 @@ export class TransformationRunner {
   private async process(
     attempt: AttemptFields,
     files: TempPair,
-    { source, target, inputSize, options }: ReceivedInput,
+    { source, target, inputSize, save, options }: ReceivedInput,
   ): Promise<FinishedTransformation> {
     const { transformationId: id, userId, type } = attempt;
     Object.assign(attempt, { sourceFormat: source, targetFormat: target, inputSize });
@@ -107,6 +112,10 @@ export class TransformationRunner {
     // Not from the wall clock, which may be moved while the conversion runs.
     const durationMs = Math.round(performance.now() - started);
     attempt.durationMs = durationMs;
+    const storage: StagedResult =
+      outcome.ok && save
+        ? await this.stage(attempt, files.outputPath)
+        : { status: StorageStatus.NotRequested };
     try {
       await this.record({
         id,
@@ -119,8 +128,11 @@ export class TransformationRunner {
         completedAt: new Date(startedAt.getTime() + durationMs),
         durationMs,
         result: outcome.ok ? { outputSize: outcome.size } : { errorCode: outcome.code },
+        storage,
       });
     } catch (error) {
+      // No row will ever point at the copy.
+      if (storage.status === StorageStatus.Pending) await this.staging.remove(storage.key);
       if (outcome.ok) await outcome.file.close();
       throw error;
     }
@@ -130,8 +142,30 @@ export class TransformationRunner {
     }
     const { contentType, extension, size, width, height, file } = outcome;
     const dimensions = width !== undefined && height !== undefined ? { width, height } : {};
-    this.audit.succeeded({ ...attempt, outputSize: size, ...dimensions });
-    return { id, contentType, extension, size, stream: file.createReadStream() };
+    const saveStatus = storage.status;
+    this.audit.succeeded({ ...attempt, outputSize: size, ...dimensions, saveStatus });
+    return {
+      id,
+      contentType,
+      extension,
+      size,
+      stream: file.createReadStream(),
+      saveStatus,
+    };
+  }
+
+  /** A lost copy does not lose the conversion. */
+  private async stage(attempt: AttemptFields, outputPath: string): Promise<StagedResult> {
+    const key = randomUUID();
+    try {
+      await this.staging.put(key, outputPath);
+      return { status: StorageStatus.Pending, key };
+    } catch (error) {
+      const errorCode =
+        error instanceof ResultStorageUnavailableError ? error.errorCode : errorCodeOf(error);
+      this.audit.saveFailed(attempt, errorCode ?? 'unknown');
+      return { status: StorageStatus.Error, code: 'staging_failed' };
+    }
   }
 
   private async convert(

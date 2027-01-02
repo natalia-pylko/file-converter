@@ -93,7 +93,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 ## File conversion
 
 - **Routes** (Swagger tag `transformations`, both need `transformations@convert`): `POST /api/convert` converts one file, `GET /api/convert/formats` lists the directions: CSV, JSON, XML and YAML, each into the other three
-- **Request:** multipart with `file` (`.csv`, `.json`, `.xml`, `.yaml`, `.yml`), `targetFormat` and an optional `save` (`true`/`false`). `save` is only checked for now: nothing is stored, the answer has `X-Save-Status: not_requested`. The answer is the file itself with `X-Transformation-Id`
+- **Request:** multipart with `file` (`.csv`, `.json`, `.xml`, `.yaml`, `.yml`), `targetFormat` and an optional `save` (`true`/`false`). `save=true` also keeps the result, see "Saved results". The answer is the file itself with `X-Transformation-Id`
 - **Rules:** CSV has a header with unique names, its values stay strings; JSON/YAML → CSV takes an array of flat objects with the same keys; CSV ↔ XML is `<rows><row><field name="…">`; XML ↔ JSON/YAML uses `@attribute`, `#text` and an array for repeated elements, with one root key. `null` becomes an empty string in CSV and XML. Text is UTF-8
 - **Refused instead of changed silently:** integers beyond 2^53, `NaN`, `Infinity`, repeated JSON keys, custom YAML tags, any DTD, nesting deeper than 100. Known limits: fractions are rounded to a JavaScript number, and a column with a numeric name (`1`) comes first in JSON and YAML
 - **Limits:** input `TRANSFORM_{CSV,JSON,XML,YAML}_MAX_BYTES` (10 MiB each, at most 50 MiB), result 50 MiB, 30 seconds including the queue. A larger input needs more `TRANSFORM_WORKER_MEMORY_MB`
@@ -116,10 +116,22 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 
 - **Routes** (Swagger tag `transformations`): `GET /api/transformations/history` returns your own conversions (`transformations@history`), `GET /admin/users/:userId/transformations/history` those of a user (`transformations@history_any`, checked before the lookup; then a missing user is 404)
 - **Query:** `limit` (1-100, default 20), `type` (`file`/`image`), `sourceFormat`, `targetFormat`, `status` (`success`/`error`), `createdAtFrom` (inclusive), `createdAtTo` (exclusive; UTC like `2026-01-31T12:00:00Z`), `cursor`. Any other or repeated parameter and `createdAtFrom >= createdAtTo` are 400
-- **Answer:** `{ items, nextCursor }`, newest first; no user id, email or file name. `storageStatus` is `not_requested` for now: results are not stored yet
+- **Answer:** `{ items, nextCursor }`, newest first; no user id, email or file name. `storageStatus`, `hasStoredFile` and `fileExpiresAt` tell about the saved result
 - **Next page:** send `nextCursor` as `cursor` with the same `limit` and filters; `null` means the end. A broken cursor or one of another query is 400 `invalid_cursor`: start again without it
 - **Limit:** `THROTTLE_HISTORY_LIMIT` (60) pages per user in `THROTTLE_HISTORY_TTL` (60000 ms), own and admin together, then 429 `too_many_history_requests`; the global limit also applies
-- **Retention:** a timer removes rows older than `TRANSFORM_HISTORY_RETENTION_DAYS` (90, 1-3650) in small batches. `TRANSFORM_RETENTION_ENABLED` (true), `TRANSFORM_RETENTION_INTERVAL_MS` (3600000, at least 1000)
+- **Retention:** a timer removes rows older than `TRANSFORM_HISTORY_RETENTION_DAYS` (90, 1-3650) in small batches. `TRANSFORM_RETENTION_ENABLED` (true), `TRANSFORM_RETENTION_INTERVAL_MS` (3600000, at least 1000). The saved file goes first, then its row
+
+### Saved results
+
+- **Saving:** with `save=true` the answer does not wait for the storage. `X-Save-Status` is `pending` (a background task stores the file), `error` (it will not be stored, the conversion itself succeeded) or `not_requested`
+- **Status:** `storageStatus` in the history goes from `pending` to `available` or `error`. While the storage is down the task tries again. After 15 minutes the row becomes `error`, but only once the storage confirms that no object is left; after `error` convert the file again
+- **Routes** (Swagger tag `transformations`): `GET /api/transformations/history/:itemId/download` returns your own file (`transformations@download`), `GET /admin/users/:userId/transformations/history/:itemId/download` that of a user (`transformations@download_any`)
+- **Answers:** 404 for a missing, foreign, not saved or expired file, 409 `file_not_ready` while it is `pending`, 503 when the storage or its object is not available
+- **Limit:** `THROTTLE_DOWNLOAD_LIMIT` (60) downloads per user in `THROTTLE_DOWNLOAD_TTL` (60000 ms), own and admin together, then 429
+- **Storage:** `TRANSFORM_STORAGE_DRIVER` (`local`, the only one), folder `TRANSFORM_STORAGE_DIR` (`./storage/results`); it must not be public and works for a single app instance only. Several instances need a shared object storage behind the `ResultStorage` port
+- **Storage marker:** the folder holds an empty file `.result-storage`. Without it the storage counts as not mounted: nothing is written, and no row is deleted as "file already gone". It is created on start, except with `NODE_ENV=production`: there create it once on the real volume, before the first start; if the app is already running, restart it
+- **Term:** a file is deleted after `TRANSFORM_FILE_RETENTION_DAYS` (90, 1-3650), its history row stays. Deleting a user deletes the files first
+- **Background task:** `TRANSFORM_STORAGE_WORKER_ENABLED` (true), `TRANSFORM_STORAGE_WORKER_INTERVAL_MS` (5000, at least 1000)
 
 ## Libraries
 

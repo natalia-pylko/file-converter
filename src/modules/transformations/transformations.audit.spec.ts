@@ -65,6 +65,18 @@ describe('TransformationsAudit', () => {
     },
   );
 
+  it('a result that was not staged: error with the cause, the conversion fields', () => {
+    audit.saveFailed(FIELDS, 'ENOSPC');
+
+    expect(log.error).toHaveBeenCalledWith({
+      message: 'Conversion csv → json: the result was not staged: ENOSPC',
+      event: 'transformation_save_failed',
+      result: 'error',
+      errorCode: 'ENOSPC',
+      ...FIELDS,
+    });
+  });
+
   it('rejected by the request: warn, the code of the answer, only the known fields', () => {
     const { transformationId, userId, type } = FIELDS;
 

@@ -6,6 +6,9 @@ import { ConfigService } from '@/core/config/config.service';
 import { parseCorsOrigins } from '@/core/config/cors-origins';
 import { ConversionPoolBusyError } from '@/modules/transformations/conversion-pool-busy.error';
 import { ImageConversionProcesses } from '@/modules/transformations/image/process/image-conversion.processes';
+import { ResultStaging } from '@/modules/transformations/storage/result-staging';
+import { ResultStorage } from '@/modules/transformations/storage/result-storage';
+import { ResultStorageUnavailableError } from '@/modules/transformations/storage/result-storage-unavailable.error';
 import { TextConversionPool } from '@/modules/transformations/text/pool/text-conversion.pool';
 import { TransformationsRepository } from '@/modules/transformations/transformations.repository';
 
@@ -142,11 +145,38 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
     ]);
   });
 
-  it.each(['true', 'false'])('save=%s is accepted, nothing is stored yet', async (save) => {
-    const res = await send([...convertForm('csv', 'json', CSV), { name: 'save', value: save }]);
+  describe('save', () => {
+    const saving = (value: string) => [...convertForm('csv', 'json', CSV), { name: 'save', value }];
 
-    expect(res.statusCode).toBe(200);
-    expect(res.headers['x-save-status']).toBe('not_requested');
+    it('save=true: pending, the row holds the key of the staged copy', async () => {
+      const res = await send(saving('true'));
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['x-save-status']).toBe('pending');
+      const [row] = await historyRows(app);
+      expect(row).toMatchObject({
+        storage_status: 'pending',
+        stored_file_key: expect.stringMatching(UUID) as string,
+        storage_error_code: null,
+      });
+      expect((await world.readStaged(row.stored_file_key!)).toString()).toBe(JSON_TABLE);
+    });
+
+    it.each([
+      ['save=false', saving('false')],
+      ['no save', convertForm('csv', 'json', CSV)],
+    ])('%s: not_requested, nothing is staged', async (_case, parts) => {
+      const before = await world.stagedFiles();
+
+      const res = await send(parts);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['x-save-status']).toBe('not_requested');
+      expect(await historyRows(app)).toEqual([
+        expect.objectContaining({ storage_status: 'not_requested', stored_file_key: null }),
+      ]);
+      expect(await world.stagedFiles()).toEqual(before);
+    });
   });
 
   describe('access: the file is not read', () => {
@@ -503,5 +533,55 @@ describe('POST /api/convert, GET /api/convert/formats (e2e)', () => {
       await until(async () => (await world.tempFiles()).length === 0);
       expect(await historyRows(app)).toEqual([]);
     });
+  });
+});
+
+describe('POST /api/convert with a broken storage (e2e)', () => {
+  let world: ConvertApp;
+  let actor: Actor;
+  const fail = () => Promise.reject(new ResultStorageUnavailableError('EIO'));
+  const storage = { save: jest.fn(fail), read: jest.fn(fail), delete: jest.fn(fail) };
+
+  beforeAll(async () => {
+    world = await startConvertApp([
+      { provide: ResultStorage, useValue: storage },
+      { provide: ResultStaging, useValue: { put: fail, remove: () => Promise.resolve() } },
+    ]);
+  });
+
+  beforeEach(async () => {
+    await resetConvertWorld(world.app);
+    actor = await signIn(world.app, 'broken@example.com');
+  });
+
+  afterAll(() => world?.close());
+
+  const convert = (save: string) =>
+    postConvert(
+      world.app,
+      [...convertForm('csv', 'json', CSV), { name: 'save', value: save }],
+      actor,
+    );
+
+  it('the copy cannot be staged → 200 with the file, the row is error', async () => {
+    const res = await convert('true');
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe(JSON_TABLE);
+    expect(res.headers['x-save-status']).toBe('error');
+    expect(await historyRows(world.app)).toEqual([
+      expect.objectContaining({
+        status: 'success',
+        storage_status: 'error',
+        stored_file_key: null,
+        storage_error_code: 'staging_failed',
+      }),
+    ]);
+  });
+
+  it('a conversion never calls the storage itself', async () => {
+    expect((await convert('false')).statusCode).toBe(200);
+    expect((await convert('true')).statusCode).toBe(200);
+    expect(storage.save).not.toHaveBeenCalled();
   });
 });

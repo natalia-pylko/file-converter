@@ -97,7 +97,23 @@ describe('configValidationSchema', () => {
       TRANSFORM_HISTORY_RETENTION_DAYS: 90,
       TRANSFORM_RETENTION_ENABLED: true,
       TRANSFORM_RETENTION_INTERVAL_MS: 3600000,
+      TRANSFORM_STORAGE_DRIVER: 'local',
+      TRANSFORM_STORAGE_DIR: './storage/results',
+      TRANSFORM_FILE_RETENTION_DAYS: 90,
+      TRANSFORM_STORAGE_WORKER_ENABLED: true,
+      TRANSFORM_STORAGE_WORKER_INTERVAL_MS: 5000,
+      THROTTLE_DOWNLOAD_TTL: 60000,
+      THROTTLE_DOWNLOAD_LIMIT: 60,
     });
+  });
+
+  it.each([
+    ['TRANSFORM_STORAGE_DRIVER', 's3'],
+    ['TRANSFORM_FILE_RETENTION_DAYS', '0'],
+    ['TRANSFORM_FILE_RETENTION_DAYS', '3651'],
+    ['TRANSFORM_STORAGE_WORKER_INTERVAL_MS', '999'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(errorFor({ ...baseEnv, [key]: value })).toContain(`"${key}" must be`);
   });
 
   it('requires PUBLIC_API_BASE_URL in production, and it must be https there', () => {

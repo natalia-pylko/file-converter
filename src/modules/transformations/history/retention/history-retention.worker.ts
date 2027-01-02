@@ -1,11 +1,17 @@
 import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 
+import { deleteStoredFiles, removeStagedCopies } from '../../storage/delete-stored-files';
+import { ResultStaging } from '../../storage/result-staging';
+import { ResultStorage } from '../../storage/result-storage';
+import { ResultStorageAudit } from '../../storage/result-storage.audit';
 import { HistoryAudit } from '../history.audit';
 import { HistorySettings } from '../history.settings';
 import {
   MAX_BATCHES_PER_TICK,
   RETENTION_BATCH,
+  RETENTION_FIRST_RUN_DELAY_MS,
+  RETENTION_FIRST_RUN_NAME,
   RETENTION_INTERVAL_NAME,
 } from './history-retention.constants';
 import { HistoryRetentionRepository } from './history-retention.repository';
@@ -31,6 +37,9 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
     private readonly settings: HistorySettings,
     private readonly scheduler: SchedulerRegistry,
     private readonly audit: HistoryAudit,
+    private readonly storage: ResultStorage,
+    private readonly staging: ResultStaging,
+    private readonly files: ResultStorageAudit,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -39,11 +48,18 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
       RETENTION_INTERVAL_NAME,
       setInterval(() => void this.tick(), this.settings.retentionIntervalMs),
     );
+    this.scheduler.addTimeout(
+      RETENTION_FIRST_RUN_NAME,
+      setTimeout(() => void this.tick(), RETENTION_FIRST_RUN_DELAY_MS),
+    );
   }
 
   onApplicationShutdown(): void {
     if (this.scheduler.doesExist('interval', RETENTION_INTERVAL_NAME)) {
       this.scheduler.deleteInterval(RETENTION_INTERVAL_NAME);
+    }
+    if (this.scheduler.doesExist('timeout', RETENTION_FIRST_RUN_NAME)) {
+      this.scheduler.deleteTimeout(RETENTION_FIRST_RUN_NAME);
     }
   }
 
@@ -52,12 +68,30 @@ export class HistoryRetentionWorker implements OnApplicationBootstrap, OnApplica
     const before = new Date(now.getTime() - this.settings.retentionDays * DAY_MS);
     const startedAt = Date.now();
     let total = 0;
+    const skip: string[] = [];
     try {
       for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch += 1) {
-        // 12b: delete the stored objects of these rows before the rows.
-        const deleted = await this.rows.deleteOlderThan(before, RETENTION_BATCH);
+        const batchResult = await this.rows.deleteOlderThan(
+          before,
+          RETENTION_BATCH,
+          skip,
+          async (rows) => {
+            const cleared = await deleteStoredFiles(
+              this.storage,
+              this.files,
+              'history_retention',
+              rows,
+            );
+            const going = rows.filter((row) => row.key !== null && cleared.has(row.key));
+            await removeStagedCopies(this.staging, going);
+            return cleared;
+          },
+        );
+        const { found, deleted, kept } = batchResult;
         total += deleted;
-        if (deleted < RETENTION_BATCH) break;
+        skip.push(...kept);
+        // Nothing deleted from a whole batch: the storage is down, the next run tries again.
+        if (found < RETENTION_BATCH || deleted === 0) break;
       }
     } finally {
       // Batches done before a failure are deleted for good, so they are logged too.

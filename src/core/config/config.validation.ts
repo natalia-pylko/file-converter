@@ -244,6 +244,14 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_HISTORY_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
   TRANSFORM_RETENTION_ENABLED: Joi.boolean().optional().default(true),
   TRANSFORM_RETENTION_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(3600000),
+  // Saved conversion results (1.6): storage, lifetime of a file, background writer, download limit.
+  TRANSFORM_STORAGE_DRIVER: Joi.string().valid('local').optional().default('local'),
+  TRANSFORM_STORAGE_DIR: Joi.string().optional().default('./storage/results'),
+  TRANSFORM_FILE_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
+  TRANSFORM_STORAGE_WORKER_ENABLED: Joi.boolean().optional().default(true),
+  TRANSFORM_STORAGE_WORKER_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(5000),
+  THROTTLE_DOWNLOAD_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_DOWNLOAD_LIMIT: Joi.number().integer().positive().optional().default(60),
   // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
   STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
   STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),
