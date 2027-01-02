@@ -22,8 +22,8 @@ export class PasswordService implements OnModuleInit {
     return argon2.verify(hash, plain);
   }
 
-  /** No user → check against the dummy hash anyway: an unknown email must not answer faster. */
-  async verifyOrDummy(hash: string | undefined, plain: string): Promise<boolean> {
+  /** No user or no hash → check against the dummy hash anyway: an unknown email must not answer faster. */
+  async verifyOrDummy(hash: string | null | undefined, plain: string): Promise<boolean> {
     if (hash) {
       return this.verify(hash, plain);
     }

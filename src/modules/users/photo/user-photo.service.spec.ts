@@ -8,6 +8,7 @@ import { PhotoStorageUnavailableError } from '../common/photo-storage.types';
 import type { UsersSettings } from '../common/users-settings';
 import { UserStatus } from '../user-status.enum';
 import type { UsersService } from '../users.service';
+import { CleanupJobReason } from './cleanup/cleanup-job-reason.enum';
 import type { StorageCleanupJobsRepository } from './cleanup/storage-cleanup-jobs.repository';
 import { UserPhotoAudit } from './user-photo.audit';
 import { PhotoStorageUnavailableException } from './user-photo.exceptions';
@@ -74,6 +75,19 @@ describe('UserPhotoService', () => {
     expect(jobs.enqueue).not.toHaveBeenCalled();
   });
 
+  it('a replaced photo is queued with the target user as its owner', async () => {
+    users.findProfileByIdWithLock.mockResolvedValue({ ...row, id: 'u2', photoKey: 'old' });
+
+    await service.replace('u2', upload, ctx);
+
+    expect(jobs.enqueue).toHaveBeenCalledWith(
+      'old',
+      CleanupJobReason.PhotoReplaced,
+      expect.any(Date),
+      'u2',
+    );
+  });
+
   it('storage down: 503 before the database is touched', async () => {
     storage.write.mockRejectedValue(new PhotoStorageUnavailableError('EIO'));
     const unavailable = jest.spyOn(audit, 'unavailable');
@@ -112,6 +126,19 @@ describe('UserPhotoService', () => {
   });
 
   describe('clear', () => {
+    it('a cleared photo is queued with the target user as its owner', async () => {
+      users.findProfileByIdWithLock.mockResolvedValue({ ...row, id: 'u2', photoKey: 'old' });
+
+      await service.clear('u2', ctx);
+
+      expect(jobs.enqueue).toHaveBeenCalledWith(
+        'old',
+        CleanupJobReason.PhotoCleared,
+        expect.any(Date),
+        'u2',
+      );
+    });
+
     it('no photo: no write and no job', async () => {
       users.findProfileByIdWithLock.mockResolvedValue(row);
 

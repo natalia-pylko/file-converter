@@ -46,7 +46,8 @@ export const ApiRbacNotFound = (exceptions: Record<string, HttpException>) =>
 export const ApiRbacConflict = (exceptions: Record<string, HttpException>) =>
   ApiConflictResponse({
     type: ErrorResponseDto,
-    description: 'Name taken, entity in use, or the change would leave no RBAC administrator',
+    description:
+      'Name taken, entity in use, the user is being deleted, or the change would leave no RBAC administrator',
     examples: Object.fromEntries(
       Object.entries(exceptions).map(([key, exception]) => [key, example(key, exception)]),
     ),

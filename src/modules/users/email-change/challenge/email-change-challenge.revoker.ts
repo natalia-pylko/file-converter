@@ -17,6 +17,11 @@ export class EmailChangeChallengeRevoker {
     );
   }
 
+  /** For anonymization: the rows hold the new address, so they go. */
+  async deleteAll(userId: string): Promise<void> {
+    await this.challenges.deleteByUserId(userId);
+  }
+
   async revokeForInactiveUser(userId: string): Promise<void> {
     await this.challenges.consumeOpenByUserId(
       userId,

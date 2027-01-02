@@ -6,6 +6,7 @@ import { HealthService } from './health.service';
 import { PolicyHealthIndicator } from './checks/policy.health';
 import { RedisHealthIndicator } from './checks/redis.health';
 import { RoutesHealthIndicator } from './checks/routes.health';
+import { UserDataHealthIndicator } from './checks/user-data.health';
 
 @Module({})
 export class HealthModule {
@@ -20,6 +21,7 @@ export class HealthModule {
         RedisHealthIndicator,
         RoutesHealthIndicator,
         PolicyHealthIndicator,
+        UserDataHealthIndicator,
       ],
     };
   }

@@ -6,6 +6,7 @@ import { ConfigService } from '@/core/config/config.service';
 import type { Config } from '@/core/config/config.types';
 import { RbacPolicyRepository } from '@/modules/rbac/policy/rbac-policy.repository';
 import { RbacSnapshotStore } from '@/modules/rbac/policy/rbac-snapshot.store';
+import { UserPhotoEraser } from '@/modules/users/photo/user-photo.eraser';
 
 import { createTestApp } from '../../support/create-test-app';
 import { deadRedisOverride } from '../../support/redis-down';
@@ -33,7 +34,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     expect(res.json()).toEqual({ status: 'ok' });
   });
 
-  it('ready returns 200 with the database, Redis, routes and rbac up', async () => {
+  it('ready returns 200 with the database, Redis, routes, rbac and user data up', async () => {
     const res = await app.inject({ method: 'GET', url: '/health/ready' });
 
     expect(res.statusCode).toBe(200);
@@ -44,8 +45,25 @@ describe('GET /health/live and /health/ready (e2e)', () => {
         redis: { status: 'up' },
         routes: { status: 'up' },
         rbac: { status: 'up' },
+        userData: { status: 'up' },
       },
     });
+  });
+
+  it('ready returns 503 with only a count when user data has no eraser', async () => {
+    await app.close();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    // A plain object has no lifecycle hooks: the photo eraser is never registered.
+    app = await createTestApp({ overrides: [{ provide: UserPhotoEraser, useValue: {} }] });
+
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({
+      status: 'error',
+      details: { userData: { status: 'down', problems: 1 } },
+    });
+    expect(res.body).not.toContain('storage_cleanup_jobs');
   });
 
   it('rbac is down after a failed snapshot reload and up again after a good one', async () => {
@@ -125,6 +143,7 @@ describe('GET /health/live and /health/ready (e2e)', () => {
     expect(res.json<{ details: unknown }>().details).toEqual({
       routes: { status: 'down', problems: 1 },
       rbac: { status: 'up' },
+      userData: { status: 'up' },
     });
   });
 });

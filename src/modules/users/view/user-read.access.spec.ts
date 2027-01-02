@@ -3,6 +3,7 @@ import {
   PermissionDeniedException,
 } from '@/modules/authorization/authorization.exceptions';
 
+import { TargetAccessCheck } from '../common/target-access.check';
 import { UserPermissionCheck } from '../common/user-permission.check';
 import { UserReadAccess } from './user-read.access';
 import { UserReadLimiter } from './user-read.limiter';
@@ -15,7 +16,7 @@ describe('UserReadAccess', () => {
   const limiter = { hit: jest.fn() };
   const audit = { rateLimited: jest.fn() };
   const access = new UserReadAccess(
-    permissions as unknown as UserPermissionCheck,
+    new TargetAccessCheck(permissions as unknown as UserPermissionCheck),
     limiter as unknown as UserReadLimiter,
     audit as unknown as UsersAudit,
   );
@@ -72,7 +73,7 @@ describe('UserReadAccess', () => {
     expect(calls).toEqual(['read_any', 'limit:foreign']);
   });
 
-  it('ids that differ only in case are two users: a foreign read, as in the course', async () => {
+  it('compares ids as given (the param DTO lowercases UUIDs first): another case is a foreign read', async () => {
     await expect(access.assert('abc-1', 'ABC-1', 'Op.run')).resolves.toBe('foreign');
     expect(permissions.require).toHaveBeenCalledTimes(1);
   });

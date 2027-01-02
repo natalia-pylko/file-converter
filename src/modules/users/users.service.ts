@@ -22,7 +22,7 @@ const PROFILE_COLUMNS = {
   updatedAt: true,
 } as const;
 
-export type CreateUserData = Pick<User, 'email' | 'passwordHash' | 'status'>;
+export type CreateUserData = Pick<User, 'email' | 'status'> & { passwordHash: string };
 
 /** The only place that writes to the `users` table. */
 @Injectable()
@@ -140,6 +140,25 @@ export class UsersService {
       where: { id },
       select: { id: true, status: true, photoKey: true },
     });
+  }
+
+  /** Deletion accepted, inside the caller's transaction: login and refresh stop at once. */
+  async markDeleting(id: string): Promise<void> {
+    await this.users.update({ id }, { status: UserStatus.Deleting });
+  }
+
+  /** One UPDATE: ck_users_deleted_anonymized rejects a half-anonymized row. */
+  async anonymize(id: string, tombstoneEmail: string): Promise<void> {
+    await this.users.update(
+      { id },
+      {
+        email: tombstoneEmail,
+        displayName: null,
+        photoKey: null,
+        passwordHash: null,
+        status: UserStatus.Deleted,
+      },
+    );
   }
 
   /** Pending → active. Runs inside the caller's transaction. */

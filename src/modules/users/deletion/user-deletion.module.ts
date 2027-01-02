@@ -1,0 +1,57 @@
+import { Module, OnModuleInit } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { UserDataErasers } from '@/core/erasure/user-data-erasers';
+import { AuthModule } from '@/modules/auth/auth.module';
+import { AuthorizationModule } from '@/modules/authorization/authorization.module';
+import { RbacModule } from '@/modules/rbac/rbac.module';
+
+import { UserPermissionCheck } from '../common/user-permission.check';
+import { EmailChangeModule } from '../email-change/email-change.module';
+import { UsersModule } from '../users.module';
+import { DeletionAudit } from './deletion.audit';
+import { DeletionJob } from './job/deletion-job.entity';
+import { DeletionJobsRepository } from './job/deletion-jobs.repository';
+import { UserAnonymizer } from './user-anonymizer';
+import { UserDeletionAccess } from './user-deletion.access';
+import { UserDeletionController } from './user-deletion.controller';
+import { UserDeletionService } from './user-deletion.service';
+import { DeletionWorkerSettings } from './worker/deletion-worker.settings';
+import { DeletionWorker } from './worker/deletion.worker';
+
+/** Deletion touches data of every module: roles (RBAC), attempts (auth, email change). */
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([DeletionJob]),
+    UsersModule,
+    AuthorizationModule,
+    RbacModule,
+    AuthModule,
+    EmailChangeModule,
+  ],
+  controllers: [UserDeletionController],
+  providers: [
+    UserDeletionService,
+    UserAnonymizer,
+    UserDeletionAccess,
+    UserPermissionCheck,
+    DeletionJobsRepository,
+    DeletionAudit,
+    DeletionWorkerSettings,
+    DeletionWorker,
+  ],
+})
+export class UserDeletionModule implements OnModuleInit {
+  constructor(private readonly erasers: UserDataErasers) {}
+
+  // What UserAnonymizer cleans in its transaction needs no eraser.
+  onModuleInit(): void {
+    this.erasers.cover([
+      'user_roles',
+      'email_confirmations',
+      'login_challenges',
+      'email_change_challenges',
+      'deletion_jobs',
+    ]);
+  }
+}

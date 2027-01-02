@@ -367,13 +367,14 @@ describe('OpenAPI (e2e)', () => {
       }
     });
 
-    it('the two user view routes are documented with cookie security and every error status', () => {
+    it('the three user GET routes are documented with cookie security and every error status', () => {
       const routes = Object.entries(doc.paths).filter(
         ([path, operations]) => path.startsWith('/users/') && 'get' in operations,
       );
 
       expect(routes.map(([path]) => path).sort()).toEqual([
         '/users/{userId}',
+        '/users/{userId}/deletion-status',
         '/users/{userId}/photo',
       ]);
       for (const [path, operations] of routes) {

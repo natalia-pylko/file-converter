@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import type { UserReadKind } from './user-read.limiter';
+import type { TargetKind } from '../common/target-kind';
 
 export interface ReadLogFields {
   actorUserId: string;
   operation: string;
-  kind: UserReadKind;
+  kind: TargetKind;
   /** Only after the actor passed the permission checks: a refusal before the lookup never names a target. */
   targetUserId?: string;
   durationMs?: number;

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { UserPermissionCheck } from '../common/user-permission.check';
-import { UserReadKind, UserReadLimiter } from './user-read.limiter';
-import { UserReadRateLimitedException } from './user-view.exceptions';
+import { TargetAccessCheck } from '../common/target-access.check';
+import type { TargetKind } from '../common/target-kind';
+import { UserReadLimiter } from './user-read.limiter';
 import { UsersAudit } from './users-audit';
 
 /**
@@ -12,28 +12,19 @@ import { UsersAudit } from './users-audit';
 @Injectable()
 export class UserReadAccess {
   constructor(
-    private readonly permissions: UserPermissionCheck,
+    private readonly access: TargetAccessCheck,
     private readonly limiter: UserReadLimiter,
     private readonly audit: UsersAudit,
   ) {}
 
-  async assert(
-    actorUserId: string,
-    targetUserId: string,
-    operation: string,
-  ): Promise<UserReadKind> {
-    const kind: UserReadKind = actorUserId === targetUserId ? 'own' : 'foreign';
-    if (kind === 'foreign') {
-      await this.permissions.require(actorUserId, operation, 'read_any');
-    }
-    try {
-      await this.limiter.hit(actorUserId, kind);
-    } catch (error) {
-      if (error instanceof UserReadRateLimitedException) {
-        this.audit.rateLimited({ actorUserId, operation, kind });
-      }
-      throw error;
-    }
-    return kind;
+  assert(actorUserId: string, targetUserId: string, operation: string): Promise<TargetKind> {
+    return this.access.assert({
+      actorUserId,
+      targetUserId,
+      operation,
+      anyAction: 'read_any',
+      hitLimit: (kind) => this.limiter.hit(actorUserId, kind),
+      onRateLimited: (kind) => this.audit.rateLimited({ actorUserId, operation, kind }),
+    });
   }
 }

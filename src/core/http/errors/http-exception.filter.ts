@@ -6,10 +6,14 @@ import { DatabaseUnavailableException } from '@/core/database/database-unavailab
 import { ConfigService } from '@/core/config/config.service';
 import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgres-errors';
 import { errorCodeOf } from '@/core/logging/error-code';
+import { errorFieldsOf } from '@/core/logging/error-fields';
 import { LogEvent } from '@/core/logging/log-event';
+import { stackFramesOf } from '@/core/logging/stack-frames';
 
 import { pathOf } from '../request/request-logging';
 import { RetryAfterException } from './retry-after.exception';
+
+const UNKNOWN_ERROR = 'Internal server error';
 
 /** Logs why a request failed (the access log has only the status); never the request body. */
 @Catch()
@@ -38,7 +42,18 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
       }
     }
 
-    super.catch(exception, host);
+    super.catch(
+      exception instanceof HttpException ? exception : this.toHttpException(exception),
+      host,
+    );
+  }
+
+  /** The body Nest would send. Nest prints any other error whole: message, SQL and parameters. */
+  private toHttpException(error: unknown): HttpException {
+    const { statusCode, message } = this.isHttpError(error)
+      ? error
+      : { statusCode: HttpStatus.INTERNAL_SERVER_ERROR, message: UNKNOWN_ERROR };
+    return new HttpException({ statusCode, message }, statusCode);
   }
 
   private log(exception: unknown, request: FastifyRequest, errorCode?: string): void {
@@ -46,19 +61,26 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const path = pathOf(request.url);
     const reason = reasonOf(exception);
+    const unexpected = exception instanceof HttpException ? undefined : errorFieldsOf(exception);
+    // In the text too: dev output prints only the message.
+    const details = unexpected
+      ? ` (${[unexpected.errorName, unexpected.errorCode].filter(Boolean).join(' ')})`
+      : '';
     const event: LogEvent = {
-      message: `${request.method} ${path} -> ${status}: ${reason} reqId=${request.id}`,
+      message: `${request.method} ${path} -> ${status}: ${reason}${details} reqId=${request.id}`,
       method: request.method,
       path,
       status,
       reason,
       requestId: request.id,
       ...(errorCode && { errorCode }),
+      ...unexpected,
     };
 
     if (status >= 500) {
-      // The stack of unknown errors is logged by BaseExceptionFilter itself.
-      this.logger.error(event);
+      // An HttpException is thrown on purpose: its reason is enough.
+      const stack = unexpected && stackFramesOf(exception);
+      this.logger.error(event, ...(stack ? [stack] : []));
     } else {
       this.logger.warn(event);
     }
@@ -68,7 +90,7 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
 /** Short reason: validation messages for 400, exception message otherwise. */
 function reasonOf(exception: unknown): string {
   if (!(exception instanceof HttpException)) {
-    return 'Internal server error';
+    return UNKNOWN_ERROR;
   }
 
   const response = exception.getResponse();

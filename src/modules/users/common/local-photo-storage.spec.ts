@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 
+import { Logger } from '@nestjs/common';
+
 import { LocalPhotoStorage } from './local-photo-storage';
 import { PhotoStorageUnavailableError } from './photo-storage.types';
 import type { UsersSettings } from './users-settings';
@@ -20,8 +22,8 @@ describe('LocalPhotoStorage', () => {
   let dir: string;
   let storage: LocalPhotoStorage;
 
-  const storageFor = (photoDir: string) =>
-    new LocalPhotoStorage({ photoDir } as unknown as UsersSettings);
+  const storageFor = (photoDir: string, nodeEnv: UsersSettings['nodeEnv'] = 'test') =>
+    new LocalPhotoStorage({ photoDir, nodeEnv } as UsersSettings);
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'photos-'));
@@ -73,13 +75,52 @@ describe('LocalPhotoStorage', () => {
     });
   });
 
-  it('creates a missing photo folder on start, then works', async () => {
-    const fresh = storageFor(join(root, 'new', 'photos'));
+  it.each(['development', 'test'] as const)(
+    '%s: creates a missing photo folder on start, then works',
+    async (nodeEnv) => {
+      const fresh = storageFor(join(root, 'new', 'photos'), nodeEnv);
 
-    await fresh.onModuleInit();
-    await fresh.write('k1', Buffer.from('x'));
+      await fresh.onModuleInit();
+      await fresh.write('k1', Buffer.from('x'));
 
-    await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual(['k1']);
+      await expect(readdir(join(root, 'new', 'photos'))).resolves.toEqual(['k1']);
+    },
+  );
+
+  describe('start in production', () => {
+    let errors: unknown[][];
+
+    beforeEach(() => {
+      errors = [];
+      jest.spyOn(Logger.prototype, 'error').mockImplementation((...args: unknown[]) => {
+        errors.push(args);
+      });
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('a missing folder is not created: delete is unavailable, the error has no path', async () => {
+      const missing = storageFor(join(root, 'nope'), 'production');
+
+      await missing.onModuleInit();
+
+      await expect(readdir(root)).resolves.toEqual(['photos']);
+      await expect(missing.delete('k1')).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
+      expect(errors).toEqual([
+        [{ message: 'Photo storage folder is missing', event: 'users_photo_storage_missing' }],
+      ]);
+    });
+
+    it('an existing folder works and logs no error', async () => {
+      const existing = storageFor(dir, 'production');
+
+      await existing.onModuleInit();
+      await existing.write('k1', Buffer.from('x'));
+
+      await expect(existing.delete('k1')).resolves.toBe('deleted');
+      expect(errors).toEqual([]);
+    });
   });
 
   describe('write', () => {

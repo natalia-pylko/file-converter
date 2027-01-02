@@ -28,6 +28,7 @@ import { RbacAudit } from './rbac-audit';
 import { RbacAuthorizationPolicy } from './policy/rbac-authorization.policy';
 import { RbacBootstrap } from './bootstrap/rbac-bootstrap';
 import { RbacPolicyRepository } from './policy/rbac-policy.repository';
+import { UserAccessRevoker } from './policy/user-access.revoker';
 import { RbacSettings } from './rbac-settings';
 import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
 
@@ -63,6 +64,7 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
     RbacSettings,
     RbacBootstrap,
     DefaultRoleAssigner,
+    UserAccessRevoker,
     { provide: AuthorizationPolicy, useClass: RbacAuthorizationPolicy },
     { provide: PolicyReadiness, useExisting: RbacSnapshotStore },
   ],
@@ -74,6 +76,7 @@ import { RbacSnapshotStore } from './policy/rbac-snapshot.store';
     RbacPolicyRepository,
     DefaultRoleAssigner,
     PolicyReadiness,
+    UserAccessRevoker,
   ],
 })
 export class RbacModule {}

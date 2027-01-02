@@ -9,6 +9,7 @@ import {
 import { PolicyHealthIndicator } from './checks/policy.health';
 import { RedisHealthIndicator } from './checks/redis.health';
 import { RoutesHealthIndicator } from './checks/routes.health';
+import { UserDataHealthIndicator } from './checks/user-data.health';
 
 @Injectable()
 export class HealthService {
@@ -18,10 +19,11 @@ export class HealthService {
     private readonly redis: RedisHealthIndicator,
     private readonly routes: RoutesHealthIndicator,
     private readonly policy: PolicyHealthIndicator,
+    private readonly userData: UserDataHealthIndicator,
   ) {}
 
   /**
-   * Route declarations and the loaded policy always; DB `SELECT 1` and Redis `PING` only with `dependencies`.
+   * Route declarations, the loaded policy and user data coverage always; DB `SELECT 1` and Redis `PING` only with `dependencies`.
    * 200 if all up, 503 with `<name>: down` otherwise.
    */
   checkHealth({ dependencies }: { dependencies: boolean }): Promise<HealthCheckResult> {
@@ -32,6 +34,7 @@ export class HealthService {
       ...external,
       () => this.routes.check('routes'),
       () => this.policy.check('rbac'),
+      () => this.userData.check('userData'),
     ]);
   }
 }

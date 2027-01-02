@@ -21,6 +21,9 @@ async function bootstrap() {
 
   await configureApp(app);
 
+  // Without this SIGTERM kills the process and no shutdown hook runs (workers, DB, Redis).
+  app.enableShutdownHooks();
+
   // All interfaces: in a container the default (localhost) is unreachable from outside.
   await app.listen(configService.get('PORT'), '0.0.0.0');
 }

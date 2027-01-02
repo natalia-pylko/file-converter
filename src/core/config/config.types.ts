@@ -25,6 +25,8 @@ export interface Config {
   THROTTLE_LOGIN_LIMIT: number;
   THROTTLE_REFRESH_TTL: number;
   THROTTLE_REFRESH_LIMIT: number;
+  THROTTLE_DELETION_STATUS_TTL: number;
+  THROTTLE_DELETION_STATUS_LIMIT: number;
 
   // Proxies trusted to set X-Forwarded-For
   TRUST_PROXY: string;
@@ -86,6 +88,9 @@ export interface Config {
   STORAGE_CLEANUP_ENABLED: boolean;
   STORAGE_CLEANUP_INTERVAL_MS: number;
   STORAGE_ORPHAN_SCAN_INTERVAL_MS: number;
+  DELETION_WORKER_ENABLED: boolean;
+  DELETION_WORKER_INTERVAL_MS: number;
+  DELETION_WORKER_LEASE_SECONDS: number;
 
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;

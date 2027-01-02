@@ -4,6 +4,7 @@ import type { PermissionAction } from './entities/permission-action.entity';
 import type { Permission } from './entities/permission.entity';
 import type { Role } from './entities/role.entity';
 import type { UserRole } from './entities/user-role.entity';
+import type { BOOTSTRAP_PERMISSIONS } from './rbac.constants';
 
 /** Flat rows of the six RBAC tables, only the columns the snapshot needs. */
 export interface PolicyRows {
@@ -26,3 +27,6 @@ export interface PolicySnapshot {
   /** roleId → permissionName → rule */
   readonly grantsByRole: ReadonlyMap<string, ReadonlyMap<string, GrantRule>>;
 }
+
+export type UsersAction = (typeof BOOTSTRAP_PERMISSIONS)['users'][number];
+export type UsersAnyAction = Extract<UsersAction, `${string}_any`>;

@@ -108,7 +108,7 @@ export class UserPhotoService {
       return false;
     }
     await this.users.setPhotoKey(targetUserId, null);
-    await this.jobs.enqueue(row.photoKey, CleanupJobReason.PhotoCleared, new Date());
+    await this.jobs.enqueue(row.photoKey, CleanupJobReason.PhotoCleared, new Date(), targetUserId);
     return true;
   }
 
@@ -132,7 +132,12 @@ export class UserPhotoService {
     await this.users.setPhotoKey(targetUserId, key);
     // Same transaction: either the profile points to the new object and the old one is queued, or neither.
     if (row.photoKey) {
-      await this.jobs.enqueue(row.photoKey, CleanupJobReason.PhotoReplaced, new Date());
+      await this.jobs.enqueue(
+        row.photoKey,
+        CleanupJobReason.PhotoReplaced,
+        new Date(),
+        targetUserId,
+      );
     }
     // Row still locked: reads the `updated_at` the database just set.
     return { row: await this.lockEditable(targetUserId), replaced: Boolean(row.photoKey) };
