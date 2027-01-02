@@ -14,7 +14,8 @@ export type ImageErrorCode =
   | 'corrupted_image'
   | 'animated_image'
   | 'unsupported_dimensions'
-  | 'content_mismatch';
+  | 'content_mismatch'
+  | 'unsafe_svg';
 
 /** Safe for the history, the log and the client: never a library message. */
 export type ConversionErrorCode =
@@ -25,11 +26,8 @@ export type ConversionErrorCode =
   | 'converter_unavailable'
   | 'internal_error';
 
-/** Already checked by the route; a converter uses the ones that fit its target. */
-export interface ConversionOptions {
-  quality?: number;
-  background?: string;
-}
+/** Opaque here: each kind of file checks its own options at the route and reads them in its converter. */
+export type ConversionOptions = Readonly<Record<string, unknown>>;
 
 /** Both files belong to the caller; the converter reads one and writes the other. */
 export interface ConversionTask {

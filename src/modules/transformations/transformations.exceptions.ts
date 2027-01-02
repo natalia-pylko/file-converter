@@ -161,6 +161,13 @@ export class BinaryContentException extends UnsupportedMediaTypeException {
   }
 }
 
+/** 400: the SVG has a script, an event handler, a DTD or a reference outside the document. */
+export class UnsafeSvgException extends BadRequestException {
+  constructor() {
+    super(codedErrorBody(400, 'Bad Request', 'The SVG contains forbidden content', 'unsafe_svg'));
+  }
+}
+
 /** 415: the content is of another format than the extension says. */
 export class ContentMismatchException extends UnsupportedMediaTypeException {
   constructor() {

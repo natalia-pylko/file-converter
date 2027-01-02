@@ -1,6 +1,6 @@
 import type { ImageTarget } from './image-format.types';
 
-export const IMAGE_SOURCES = ['png', 'jpeg'] as const;
+export const IMAGE_SOURCES = ['png', 'jpeg', 'svg'] as const;
 export const IMAGE_TARGETS = ['png', 'jpeg'] as const;
 
 /** What the client gets for each target format. */
@@ -18,3 +18,6 @@ export const MAX_PIXELS = 16_777_216;
 export const DEFAULT_QUALITY = 85;
 /** JPEG has no alpha: transparent pixels take this color. */
 export const DEFAULT_BACKGROUND = '#ffffff';
+
+/** Bytes read in the app before a process starts: the signature and the chunks of a usual PNG header. */
+export const PRECHECK_BYTES = 64 * 1024;

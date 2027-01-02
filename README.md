@@ -104,10 +104,11 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 
 ### Images
 
-- **Routes** (the same permission): `POST /api/images/convert` converts PNG to JPEG or JPEG to PNG, `GET /api/images/convert/formats` lists the directions
-- **Request:** multipart with `file` (`.png`, `.jpg`, `.jpeg`; extension, MIME type and content must agree), `targetFormat` (`png`, `jpeg`), optional `save` and `options`. `options` is JSON, only for a JPEG result: `{"quality":85,"background":"#ffffff"}` (these are the defaults; `quality` 1–100). An unknown or inapplicable field is 400 `invalid_options`
+- **Routes** (the same permission): `POST /api/images/convert` converts PNG to JPEG, JPEG to PNG and SVG to either, `GET /api/images/convert/formats` lists the directions
+- **Request:** multipart with `file` (`.png`, `.jpg`, `.jpeg`, `.svg` as `image/svg+xml`; extension, MIME type and content must agree), `targetFormat` (`png`, `jpeg`), optional `save` and `options`. `options` is JSON, only for a JPEG result: `{"quality":85,"background":"#ffffff"}` (these are the defaults; `quality` 1–100). For an SVG source also `width` and `height` (integers 1–4096; one of them keeps the proportions). An unknown or inapplicable field is 400 `invalid_options`
 - **Result:** encoded anew with EXIF orientation applied; EXIF, GPS and the color profile are dropped, so shades may differ slightly from a file with a wide-gamut profile. Transparent pixels take `background` in JPEG
-- **Limits:** input `TRANSFORM_{PNG,JPEG}_MAX_BYTES` (10 MiB each), each side at most 4096 pixels (checked from the header, before decoding), the same result limit and 30 seconds as for text. Animated PNG is refused
+- **SVG:** parsed before rendering; a DTD, processing instructions, `script`, `foreignObject`, `on*` attributes and any reference other than `#id` (`href`, `url(...)`, `@import`) are 400 `unsafe_svg`, so the renderer has no link to follow. The size is the request's, else the file's `width`/`height` (units at 96 DPI) or `viewBox`, else 1024×1024; a result over 4096 per side is 400 `unsupported_dimensions`
+- **Limits:** input `TRANSFORM_{PNG,JPEG,SVG}_MAX_BYTES` (10 MiB each), each side at most 4096 pixels (checked from the header, before decoding), the same result limit and 30 seconds as for text. Animated PNG is refused
 - **Processes:** native image code cannot be interrupted, so each conversion runs in its own child process, killed at the timeout. `TRANSFORM_IMAGE_PROCESSES` (2) run at once, `TRANSFORM_IMAGE_QUEUE` (8) wait, the next gets 503 `conversion_busy`. They come on top of the text threads and have no memory limit of their own: limit the memory of the container
 
 ## Libraries
@@ -119,7 +120,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 | ORM         | TypeORM (`@nestjs/typeorm`)          |
 | Database    | PostgreSQL (`pg`)                    |
 | Rate limits | Redis (`ioredis`)                    |
-| Conversion  | `csv-parse`, `csv-stringify`, `jsonc-parser`, `js-yaml`, `saxes`, `fast-xml-builder`; threads: `piscina` |
+| Conversion  | `csv-parse`, `csv-stringify`, `jsonc-parser`, `js-yaml`, `saxes`, `fast-xml-builder`; images: `sharp` (librsvg for SVG); threads: `piscina` |
 
 ## Core Modules
 

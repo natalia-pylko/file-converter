@@ -198,7 +198,8 @@ describe('ImageConversionProcesses', () => {
 
   it.each([
     ['at start', DIES_AT_START, 'converter_unavailable', 'exit 3'],
-    ['at work', DIES_AT_WORK, 'internal_error', 'exit 4'],
+    // Course 4.2.2 §1.4 has no 500: a library that crashed is unavailable.
+    ['at work', DIES_AT_WORK, 'converter_unavailable', 'exit 4'],
   ])('the process dies %s', async (_case, body, code, errorName) => {
     create({ workerFile: await workerOf(body), queue: 0 });
 
@@ -208,6 +209,20 @@ describe('ImageConversionProcesses', () => {
     );
     // Its place is free again.
     expect(await processes.run(await job(), NEVER)).toMatchObject({ ok: false, code });
+  });
+
+  it('leaves no abort listener behind after the result', async () => {
+    // Restored by `restoreAllMocks` after each test.
+    const added = jest.spyOn(AbortSignal.prototype, 'addEventListener');
+    const removed = jest.spyOn(AbortSignal.prototype, 'removeEventListener');
+    const count = (spy: jest.SpyInstance) =>
+      spy.mock.calls.filter(([type]) => type === 'abort').length;
+    create();
+
+    await processes.run(await job(), NEVER);
+
+    expect(count(added)).toBeGreaterThan(0);
+    expect(count(removed)).toBe(count(added));
   });
 
   it('the process gets no secret from the environment and no flags of the parent', async () => {

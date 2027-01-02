@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 import { convertImage } from '../convert/convert-image';
+import type { ImageSource } from '../image-format.types';
 import type {
   ImageConversionJob,
   ImageConversionResult,
@@ -15,13 +16,20 @@ import type {
 // The parent died: nobody else would stop this process. Not `process.exit()`: it waits for native work.
 process.once('disconnect', () => process.kill(process.pid, 'SIGKILL'));
 
-// Untrusted bytes reach only the two decoders that are needed.
+// Untrusted bytes reach only the decoder of the job's format; a prefix covers the file and buffer loaders.
+const LOADERS: Readonly<Record<ImageSource, string>> = {
+  png: 'VipsForeignLoadPng',
+  jpeg: 'VipsForeignLoadJpeg',
+  svg: 'VipsForeignLoadSvg',
+};
 sharp.block({ operation: ['VipsForeignLoad'] });
-sharp.unblock({ operation: ['VipsForeignLoadPng', 'VipsForeignLoadJpeg'] });
 
 const send = (message: WorkerMessage) => process.send?.(message);
 
-process.once('message', (job: ImageConversionJob) => void convertFile(job).then(send));
+process.once('message', (job: ImageConversionJob) => {
+  sharp.unblock({ operation: [LOADERS[job.source]] });
+  void convertFile(job).then(send);
+});
 send('ready');
 
 async function convertFile(job: ImageConversionJob): Promise<ImageConversionResult> {

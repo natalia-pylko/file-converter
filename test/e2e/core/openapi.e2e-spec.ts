@@ -499,6 +499,7 @@ describe('OpenAPI (e2e)', () => {
         'corrupted_image',
         'animated_image',
         'unsupported_dimensions',
+        'unsafe_svg',
       ]);
       expect(codesOf('413')).toEqual(['file_too_large', 'result_too_large']);
       expect(codesOf('415')).toEqual(['format_unsupported', 'content_mismatch']);
