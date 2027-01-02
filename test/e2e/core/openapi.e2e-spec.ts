@@ -463,6 +463,7 @@ describe('OpenAPI (e2e)', () => {
           'authorization_unavailable',
         ]),
       );
+      expect(codesOf('429')).toContain('conversion_limit');
       expect(codesOf('504')).toEqual(['conversion_timeout']);
       expect(Object.keys(operation.responses)).toEqual(
         expect.arrayContaining(['401', '403', '429']),
@@ -503,6 +504,7 @@ describe('OpenAPI (e2e)', () => {
       ]);
       expect(codesOf('413')).toEqual(['file_too_large', 'result_too_large']);
       expect(codesOf('415')).toEqual(['format_unsupported', 'content_mismatch']);
+      expect(codesOf('429')).toContain('conversion_limit');
       expect(codesOf('503')).toEqual(
         expect.arrayContaining(['conversion_busy', 'converter_unavailable', 'history_unavailable']),
       );
