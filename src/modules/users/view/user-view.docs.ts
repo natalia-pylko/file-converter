@@ -18,7 +18,7 @@ import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UserNotFoundException } from '../users.exceptions';
-import { USER_ID_MESSAGE } from '../common/dto/user-id-param.dto';
+import { USER_ID_MESSAGE } from '@/core/validation/user-id-param.dto';
 import { PhotoStorageException, UserReadRateLimitedException } from './user-view.exceptions';
 
 const ORDER =

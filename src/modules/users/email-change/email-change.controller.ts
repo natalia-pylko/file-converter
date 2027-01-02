@@ -12,9 +12,9 @@ import {
   RESEND_CHALLENGE_FIELDS,
   ResendChallengeDto,
 } from '../common/challenge/dto/resend-challenge.dto';
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
-import { StrictBodyPipe } from '../common/strict-body.pipe';
+import { StrictBodyPipe } from '@/core/validation/strict-body.pipe';
 import { START_EMAIL_CHANGE_FIELDS, StartEmailChangeDto } from './dto/start-email-change.dto';
 import {
   ApiConfirmEmailChangeDocs,

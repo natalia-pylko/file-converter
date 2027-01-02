@@ -112,6 +112,15 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Limits:** input `TRANSFORM_{PNG,JPEG,SVG}_MAX_BYTES` (10 MiB each), each side at most 4096 pixels (checked from the header, before decoding), the same result limit and 30 seconds as for text. Animated PNG is refused
 - **Processes:** native image code cannot be interrupted, so each conversion runs in its own child process, killed at the timeout. `TRANSFORM_IMAGE_PROCESSES` (2) run at once, `TRANSFORM_IMAGE_QUEUE` (8) wait, the next gets 503 `conversion_busy`. They come on top of the text threads and have no memory limit of their own: limit the memory of the container. The per-user `TRANSFORM_USER_CONCURRENCY` counts image conversions too
 
+### History
+
+- **Routes** (Swagger tag `transformations`): `GET /api/transformations/history` returns your own conversions (`transformations@history`), `GET /admin/users/:userId/transformations/history` those of a user (`transformations@history_any`, checked before the lookup; then a missing user is 404)
+- **Query:** `limit` (1-100, default 20), `type` (`file`/`image`), `sourceFormat`, `targetFormat`, `status` (`success`/`error`), `createdAtFrom` (inclusive), `createdAtTo` (exclusive; UTC like `2026-01-31T12:00:00Z`), `cursor`. Any other or repeated parameter and `createdAtFrom >= createdAtTo` are 400
+- **Answer:** `{ items, nextCursor }`, newest first; no user id, email or file name. `storageStatus` is `not_requested` for now: results are not stored yet
+- **Next page:** send `nextCursor` as `cursor` with the same `limit` and filters; `null` means the end. A broken cursor or one of another query is 400 `invalid_cursor`: start again without it
+- **Limit:** `THROTTLE_HISTORY_LIMIT` (60) pages per user in `THROTTLE_HISTORY_TTL` (60000 ms), own and admin together, then 429 `too_many_history_requests`; the global limit also applies
+- **Retention:** a timer removes rows older than `TRANSFORM_HISTORY_RETENTION_DAYS` (90, 1-3650) in small batches. `TRANSFORM_RETENTION_ENABLED` (true), `TRANSFORM_RETENTION_INTERVAL_MS` (3600000, at least 1000)
+
 ## Libraries
 
 | Purpose     | Library                              |

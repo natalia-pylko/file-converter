@@ -2,7 +2,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
 import { isStatementTimeout } from '@/core/database/postgres-errors';
-import { buildPageSql, utcText } from '@/modules/users/list/build-page-sql';
+import { utcText } from '@/core/database/utc-text';
+import { buildPageSql } from '@/modules/users/list/build-page-sql';
 import { UserListRepository } from '@/modules/users/list/user-list.repository';
 import type { UserListSettings } from '@/modules/users/list/user-list.settings';
 import type {

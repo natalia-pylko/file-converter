@@ -787,6 +787,8 @@ describe('OpenAPI (e2e)', () => {
         path.startsWith('/users/') ||
         path.startsWith('/api/convert') ||
         path.startsWith('/api/images/convert') ||
+        path.startsWith('/api/transformations/') ||
+        /^\/admin\/users\/\{userId\}\/transformations\//.test(path) ||
         PROTECTED_TEST_OPERATIONS.some(([m, p]) => m === method && p === path);
       const open = Object.entries(doc.paths).flatMap(([path, operations]) =>
         Object.entries(operations)

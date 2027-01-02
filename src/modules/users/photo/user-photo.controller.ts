@@ -5,7 +5,7 @@ import type { FastifyRequest } from 'fastify';
 import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator';
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
-import { UserIdParamDto } from '../common/dto/user-id-param.dto';
+import { UserIdParamDto } from '@/core/validation/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
 import { UserUpdateAccess } from '../update/user-update.access';
 import { readPhotoUpload } from './read-photo-upload';

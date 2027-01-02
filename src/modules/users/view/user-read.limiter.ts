@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { FixedWindowLimiter } from '../common/fixed-window.limiter';
+import { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
 import type { TargetKind } from '../common/target-kind';
 import { UsersSettings } from '../common/users-settings';
 import { UserReadRateLimitedException } from './user-view.exceptions';

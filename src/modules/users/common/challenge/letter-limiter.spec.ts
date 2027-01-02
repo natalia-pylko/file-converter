@@ -1,4 +1,4 @@
-import { FixedWindowLimiter } from '../fixed-window.limiter';
+import { FixedWindowLimiter } from '@/core/throttler/fixed-window.limiter';
 import { LetterLimiter } from './letter-limiter';
 
 describe('LetterLimiter', () => {

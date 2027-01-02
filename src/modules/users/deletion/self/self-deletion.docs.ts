@@ -37,7 +37,7 @@ import {
   CHALLENGE_ID_MESSAGE,
   ResendChallengeDto,
 } from '../../common/challenge/dto/resend-challenge.dto';
-import { USER_ID_MESSAGE } from '../../common/dto/user-id-param.dto';
+import { USER_ID_MESSAGE } from '@/core/validation/user-id-param.dto';
 import { deletionKeyMessage } from '../deletion-key.pipe';
 import {
   DeletionAlreadyStartedException,

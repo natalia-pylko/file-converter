@@ -2,8 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
 
+import { utcText } from '@/core/database/utc-text';
+
 import type { ProfileRow } from '../users.types';
-import { buildPageSql, utcText } from './build-page-sql';
+import { buildPageSql } from './build-page-sql';
 import { UserListSettings } from './user-list.settings';
 import type { UserListPage, UserListQuery, UserListStart } from './user-list.types';
 

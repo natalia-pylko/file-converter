@@ -92,6 +92,11 @@ describe('configValidationSchema', () => {
       THROTTLE_USER_LIST_TTL: 60000,
       THROTTLE_USER_LIST_LIMIT: 60,
       THROTTLE_USER_LIST_IP_LIMIT: 120,
+      THROTTLE_HISTORY_TTL: 60000,
+      THROTTLE_HISTORY_LIMIT: 60,
+      TRANSFORM_HISTORY_RETENTION_DAYS: 90,
+      TRANSFORM_RETENTION_ENABLED: true,
+      TRANSFORM_RETENTION_INTERVAL_MS: 3600000,
     });
   });
 
@@ -376,6 +381,12 @@ describe('configValidationSchema', () => {
     ['TRANSFORM_IMAGE_QUEUE', '-1'],
     ['TRANSFORM_USER_CONCURRENCY', '0'],
     ['TRANSFORM_USER_CONCURRENCY', '33'],
+    ['THROTTLE_HISTORY_TTL', '0'],
+    ['THROTTLE_HISTORY_LIMIT', '1.5'],
+    ['TRANSFORM_HISTORY_RETENTION_DAYS', '0'],
+    ['TRANSFORM_HISTORY_RETENTION_DAYS', '3651'],
+    ['TRANSFORM_RETENTION_ENABLED', 'maybe'],
+    ['TRANSFORM_RETENTION_INTERVAL_MS', '999'],
   ])('rejects %s=%s', (key, value) => {
     expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });

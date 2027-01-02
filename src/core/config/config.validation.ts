@@ -238,6 +238,12 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_USER_LIST_TTL: Joi.number().integer().positive().optional().default(60000),
   THROTTLE_USER_LIST_LIMIT: Joi.number().integer().positive().optional().default(60),
   THROTTLE_USER_LIST_IP_LIMIT: Joi.number().integer().positive().optional().default(120),
+  // Course 5.2.3: pages of the conversion history per user; rows older than the retention are removed.
+  THROTTLE_HISTORY_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_HISTORY_LIMIT: Joi.number().integer().positive().optional().default(60),
+  TRANSFORM_HISTORY_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
+  TRANSFORM_RETENTION_ENABLED: Joi.boolean().optional().default(true),
+  TRANSFORM_RETENTION_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(3600000),
   // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
   STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
   STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),
