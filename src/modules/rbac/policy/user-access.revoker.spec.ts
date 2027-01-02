@@ -45,7 +45,7 @@ describe('UserAccessRevoker', () => {
   it('deletes the roles, bumps the version and reports it only on commit, without ids', async () => {
     repository.hasActiveRbacManager.mockResolvedValue(true);
 
-    await revoker.revokeAll(userId);
+    await revoker.revokeAllRoles(userId);
 
     expect(userRoles.delete).toHaveBeenCalledWith({ userId });
     expect(repository.bumpVersion).toHaveBeenCalledTimes(1);
@@ -57,7 +57,7 @@ describe('UserAccessRevoker', () => {
   it('refuses when the change takes the last manager away: no bump, no event', async () => {
     repository.hasActiveRbacManager.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
-    await expect(revoker.revokeAll(userId)).rejects.toThrow(LastRbacManagerException);
+    await expect(revoker.revokeAllRoles(userId)).rejects.toThrow(LastRbacManagerException);
 
     expect(repository.bumpVersion).not.toHaveBeenCalled();
     expect(runOnTransactionCommit).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('UserAccessRevoker', () => {
   it('allows the change when there was no manager before it', async () => {
     repository.hasActiveRbacManager.mockResolvedValue(false);
 
-    await revoker.revokeAll(userId);
+    await revoker.revokeAllRoles(userId);
 
     expect(repository.bumpVersion).toHaveBeenCalledTimes(1);
   });

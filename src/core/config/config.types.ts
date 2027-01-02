@@ -39,6 +39,8 @@ export interface Config {
   REGISTRATION_CONFIRM_URL: string;
 
   // Authentication
+  PASSWORD_HASH_MEMORY_KIB: number;
+  PASSWORD_HASH_TIME_COST: number;
   JWT_ACCESS_SECRET: string;
   JWT_REFRESH_SECRET: string;
   AUDIT_HMAC_KEY: string;

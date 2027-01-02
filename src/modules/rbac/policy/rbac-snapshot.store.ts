@@ -21,7 +21,7 @@ export class RbacSnapshotStore {
     private readonly audit: RbacAudit,
   ) {}
 
-  async current(): Promise<PolicySnapshot> {
+  async freshSnapshot(): Promise<PolicySnapshot> {
     let version: number;
     try {
       version = await this.repository.readVersion();
@@ -57,7 +57,7 @@ export class RbacSnapshotStore {
   /** Readiness probe: the same version check as a request, so a failed startup load recovers without traffic. */
   async checkReady(): Promise<boolean> {
     try {
-      await this.current();
+      await this.freshSnapshot();
       return true;
     } catch {
       return false; // logged by load(); a version read failure is the DB outage itself

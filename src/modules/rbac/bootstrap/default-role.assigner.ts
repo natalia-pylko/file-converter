@@ -25,7 +25,7 @@ export class DefaultRoleAssigner {
   /** MANDATORY: the role must commit or roll back together with the status change. */
   @Transactional({ propagation: Propagation.MANDATORY })
   async assign(userId: string): Promise<void> {
-    // RBAC writers lock the version row before RBAC rows (05b relies on it); already held when `lockPolicy` ran.
+    // RBAC writers lock the version row before RBAC rows; already held when `lockPolicy` ran.
     await this.repository.lockState();
     if (await this.repository.assignRole(userId, ROLE_USER)) {
       this.audit.versionChanged(await this.repository.bumpVersion(), 'default_role', userId);

@@ -231,12 +231,12 @@ describe('Accepting a user deletion (e2e, service)', () => {
     const mandatory = /No existing transaction found .*'MANDATORY'/i;
     await expect(acceptance.assertKeyFree(newKey(), id)).rejects.toThrow(mandatory);
     await expect(acceptance.lockTarget(id)).rejects.toThrow(mandatory);
-    await expect(acceptance.begin(id, newKey(), new Date())).rejects.toThrow(mandatory);
+    await expect(acceptance.startDeletion(id, newKey(), new Date())).rejects.toThrow(mandatory);
 
     const revoker = app.get(UserAccessRevoker);
 
     await expect(revoker.lockPolicy()).rejects.toThrow();
-    await expect(revoker.revokeAll(id)).rejects.toThrow();
+    await expect(revoker.revokeAllRoles(id)).rejects.toThrow();
 
     expect(await roleNamesOf(app, id)).toEqual(['user']);
   });

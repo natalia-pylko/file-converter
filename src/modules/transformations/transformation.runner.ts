@@ -70,7 +70,7 @@ export class TransformationRunner {
       if (!release) throw new ConversionLimitException();
       const pair = await this.temp.create();
       files = pair;
-      const finished = await this.process(attempt, pair, await receive(pair.inputPath));
+      const finished = await this.convertAndRecord(attempt, pair, await receive(pair.inputPath));
       finished.stream.once('close', () => {
         release();
         void pair.dispose();
@@ -97,7 +97,7 @@ export class TransformationRunner {
     return exception;
   }
 
-  private async process(
+  private async convertAndRecord(
     attempt: AttemptFields,
     files: TempPair,
     { source, target, inputSize, save, options }: ReceivedInput,
@@ -116,7 +116,7 @@ export class TransformationRunner {
     attempt.durationMs = durationMs;
     const storage: StagedResult =
       outcome.ok && save
-        ? await this.stage(attempt, files.outputPath)
+        ? await this.stageForSaving(attempt, files.outputPath)
         : { status: StorageStatus.NotRequested };
     try {
       await this.record({
@@ -161,7 +161,7 @@ export class TransformationRunner {
   }
 
   /** A lost copy does not lose the conversion. */
-  private async stage(attempt: AttemptFields, outputPath: string): Promise<StagedResult> {
+  private async stageForSaving(attempt: AttemptFields, outputPath: string): Promise<StagedResult> {
     const key = randomUUID();
     try {
       await this.staging.put(key, outputPath);

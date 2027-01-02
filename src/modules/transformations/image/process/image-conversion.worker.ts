@@ -51,6 +51,7 @@ async function convertFile(job: ImageConversionJob): Promise<ImageConversionResu
       ok: false,
       code: syscall ? 'temp_area_unavailable' : 'internal_error',
       // Never the message: it may carry a path.
+      // Own copy of errorCodeOrName: the shared one loads TypeORM into this process.
       errorName: code ?? name ?? typeof error,
     };
   }

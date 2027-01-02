@@ -60,6 +60,18 @@ const maxInputBytes = () =>
     .optional()
     .default(10 * MIB);
 
+/** Argon2id cost: below OWASP's minimum only under NODE_ENV=test, where hashing speed is all that matters. */
+const passwordHashCost = (fallback: number, minimum: number, testMinimum: number) =>
+  Joi.number()
+    .integer()
+    .optional()
+    .default(fallback)
+    .when('NODE_ENV', {
+      is: 'test',
+      then: Joi.number().min(testMinimum),
+      otherwise: Joi.number().min(minimum),
+    });
+
 const offInProduction = () =>
   Joi.boolean()
     .optional()
@@ -126,7 +138,10 @@ export const configValidationSchema = Joi.object<Config>({
   CONFIRMATION_HMAC_SECRET: Joi.string().min(32).required(),
   REGISTRATION_CONFIRM_URL: confirmUrl(),
 
-  // Authentication: JWT keys, audit key for log ids of unknown emails, auth cookies.
+  // Authentication: password hash cost, JWT keys, audit key for log ids of unknown emails, auth cookies.
+  // Defaults are argon2's own (64 MiB, 3 passes); OWASP minimum is 19 MiB with 2 passes; argon2 needs 1 MiB.
+  PASSWORD_HASH_MEMORY_KIB: passwordHashCost(65536, 19456, 1024),
+  PASSWORD_HASH_TIME_COST: passwordHashCost(3, 2, 1),
   JWT_ACCESS_SECRET: secretKey('CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
   JWT_REFRESH_SECRET: secretKey('JWT_ACCESS_SECRET', 'CONFIRMATION_HMAC_SECRET', 'COOKIE_SECRET'),
   AUDIT_HMAC_KEY: secretKey(
@@ -260,7 +275,7 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_HISTORY_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
   TRANSFORM_RETENTION_ENABLED: Joi.boolean().optional().default(true),
   TRANSFORM_RETENTION_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(3600000),
-  // Saved conversion results (1.6): storage, lifetime of a file, background writer, download limit.
+  // Saved conversion results: storage, lifetime of a file, background writer, download limit.
   TRANSFORM_STORAGE_DRIVER: Joi.string().valid('local').optional().default('local'),
   TRANSFORM_STORAGE_DIR: Joi.string().optional().default('./storage/results'),
   TRANSFORM_FILE_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
@@ -306,7 +321,7 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_SVG_MAX_BYTES: maxInputBytes(),
   TRANSFORM_IMAGE_PROCESSES: Joi.number().integer().min(1).max(32).optional().default(2),
   TRANSFORM_IMAGE_QUEUE: Joi.number().integer().min(0).optional().default(8),
-  // Conversions of one user at once, text and images together (11c).
+  // Conversions of one user at once, text and images together.
   TRANSFORM_USER_CONCURRENCY: Joi.number().integer().min(1).max(32).optional().default(2),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.

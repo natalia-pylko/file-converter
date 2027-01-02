@@ -46,6 +46,8 @@ describe('RBAC policy behind the guard (e2e)', () => {
   const readAs = (target: NestFastifyApplication = app) =>
     target.inject({ method: 'GET', url: PROTECTED_URL, cookies: { access_token: accessToken } });
 
+  // A fresh app per test: closing the second instance leaves the shared
+  // typeorm-transactional DataSource closed for an app that lives on.
   beforeEach(async () => {
     app = await createTestApp({ imports: [AuthorizationTestModule] });
     await truncateTables(app, 'email_confirmations', 'users');

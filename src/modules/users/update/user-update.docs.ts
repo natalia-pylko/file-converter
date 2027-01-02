@@ -3,7 +3,6 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
-  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -16,6 +15,7 @@ import {
   LIMITS_UNAVAILABLE_EXAMPLE,
 } from '@/core/http/errors/error-response.dto';
 import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
+import { ApiCsrfHeader } from '@/core/http/csrf/api-csrf-header.decorator';
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
@@ -46,13 +46,7 @@ export const ApiUpdateUserDocs = (): MethodDecorator =>
         `Send 1-3 fields. Values equal to the current ones change nothing (200, same updatedAt). ` +
         `status=blocked ends the user’s sessions and is refused if it leaves no active RBAC admin. ${ORDER}`,
     }),
-    // Not @ApiCsrfProtection(): its 403 would replace the guard's 403 examples in the document.
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
+    ApiCsrfHeader(),
     ApiBody({ type: UpdateUserDto }),
     ApiOkResponse({ type: SafeProfileDto }),
     ApiBadRequestResponse({

@@ -50,7 +50,7 @@ export class FailedLoginLimiter {
     this.emailRefs = new KeyedHmac(config.get('AUDIT_HMAC_KEY'));
   }
 
-  async tryBegin(email: string, ip: string): Promise<LoginAttemptSlot> {
+  async reserveAttempt(email: string, ip: string): Promise<LoginAttemptSlot> {
     const now = Date.now();
     const attemptId = `${now}:${randomUUID()}`;
     const oldest = await failClosed(() =>
@@ -71,12 +71,12 @@ export class FailedLoginLimiter {
   }
 
   /** A correct password: the attempt was not a failure, the pair starts clean. */
-  async succeeded(email: string, ip: string): Promise<void> {
+  async clearFailures(email: string, ip: string): Promise<void> {
     await failClosed(() => this.redis.del(this.keyOf(email, ip)));
   }
 
   /** The request ended before a password check (e.g. DB down): only this attempt is given back. */
-  async release(email: string, ip: string, attemptId: string): Promise<void> {
+  async releaseAttempt(email: string, ip: string, attemptId: string): Promise<void> {
     await failClosed(() => this.redis.zrem(this.keyOf(email, ip), attemptId));
   }
 

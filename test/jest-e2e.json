@@ -12,6 +12,6 @@
   "globalSetup": "<rootDir>/setup/global-setup.ts",
   "setupFiles": ["<rootDir>/setup/setup-env.ts"],
   "setupFilesAfterEnv": ["<rootDir>/setup/flush-redis.ts"],
-  "maxWorkers": 1,
+  "maxWorkers": "50%",
   "testTimeout": 20000
 }

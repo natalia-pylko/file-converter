@@ -14,10 +14,7 @@ import {
   WEBP_QUALITY,
 } from './photo-image.constants';
 
-/**
- * Course 3.1.5 §1.3.4: declared MIME, signature and decoder agree → one still frame within the
- * size limits → EXIF orientation applied → fit into 1024x1024 → a new WebP without metadata.
- */
+/** Course 3.1.5 §1.3.4. */
 export async function normalizePhoto(bytes: Buffer, declaredMime: string): Promise<Buffer> {
   const format = detectImageFormat(bytes);
   if (!format || SUPPORTED_MIME[format] !== declaredMime) {

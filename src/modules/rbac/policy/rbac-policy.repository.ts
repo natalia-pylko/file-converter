@@ -212,7 +212,6 @@ export class RbacPolicyRepository {
     return row.found;
   }
 
-  /** null: no such user. */
   async findUserStatus(userId: string): Promise<UserStatus | null> {
     return (await this.users.findStatusById(userId))?.status ?? null;
   }

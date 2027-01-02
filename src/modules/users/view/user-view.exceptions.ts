@@ -3,7 +3,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
 import { RetryAfterException } from '@/core/http/errors/retry-after.exception';
 
-/** 429 of the per-user read limit (not the per-IP throttler); `Retry-After` is set by HttpExceptionFilter. */
+/** 429 of the per-user read limit (not the per-IP throttler). */
 export class UserReadRateLimitedException extends RetryAfterException {
   constructor(retryAfterSeconds: number) {
     super(

@@ -36,8 +36,8 @@ describe('FailedLoginLimiter', () => {
   it('reserves an attempt with a unique id when the pair is not blocked', async () => {
     redis.loginFailureBegin.mockResolvedValue(null);
 
-    const first = await limiter.tryBegin(email, ip);
-    const second = await limiter.tryBegin(email, ip);
+    const first = await limiter.reserveAttempt(email, ip);
+    const second = await limiter.reserveAttempt(email, ip);
 
     const { attemptId } = first as { attemptId: string };
     expect(attemptId.startsWith(`${now}:`)).toBe(true);
@@ -53,12 +53,12 @@ describe('FailedLoginLimiter', () => {
     const oldest = now - LOGIN_FAILURE_WINDOW_SECONDS * 1000 + 1500;
     redis.loginFailureBegin.mockResolvedValue(String(oldest));
 
-    await expect(limiter.tryBegin(email, ip)).resolves.toEqual({ blockedForSeconds: 2 });
+    await expect(limiter.reserveAttempt(email, ip)).resolves.toEqual({ blockedForSeconds: 2 });
   });
 
-  it('success deletes the pair, release removes only the given attempt', async () => {
-    await limiter.succeeded(email, ip);
-    await limiter.release(email, ip, 'attempt-1');
+  it('success deletes the pair, releaseAttempt removes only the given attempt', async () => {
+    await limiter.clearFailures(email, ip);
+    await limiter.releaseAttempt(email, ip, 'attempt-1');
 
     const [key] = redis.del.mock.calls[0] as [string];
     expect(redis.zrem).toHaveBeenCalledWith(key, 'attempt-1');
@@ -70,8 +70,14 @@ describe('FailedLoginLimiter', () => {
     redis.del.mockRejectedValue(down);
     redis.zrem.mockRejectedValue(down);
 
-    await expect(limiter.tryBegin(email, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
-    await expect(limiter.succeeded(email, ip)).rejects.toBeInstanceOf(RedisUnavailableException);
-    await expect(limiter.release(email, ip, 'a')).rejects.toBeInstanceOf(RedisUnavailableException);
+    await expect(limiter.reserveAttempt(email, ip)).rejects.toBeInstanceOf(
+      RedisUnavailableException,
+    );
+    await expect(limiter.clearFailures(email, ip)).rejects.toBeInstanceOf(
+      RedisUnavailableException,
+    );
+    await expect(limiter.releaseAttempt(email, ip, 'a')).rejects.toBeInstanceOf(
+      RedisUnavailableException,
+    );
   });
 });

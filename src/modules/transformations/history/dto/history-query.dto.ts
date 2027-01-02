@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsString, Matches, ValidateIf } from 'class-validator';
+import { IsIn, IsNotEmpty, IsString, Matches } from 'class-validator';
+
+import { IfPresent } from '@/core/validation/if-present.decorator';
 
 import { TransformationStatus } from '../../transformation-status.enum';
 import { TransformationType } from '../../transformation-type.enum';
@@ -18,9 +20,6 @@ import {
 const FORMAT = /^[a-z]{2,10}$/;
 // Year 0000 is refused: Postgres has no such year.
 const ISO_UTC = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
-
-/** Present means checked: `?status=` is a 400, not "no filter". */
-const IfPresent = () => ValidateIf((_object, value) => value !== undefined);
 
 /** Raw query strings; a repeated parameter arrives as an array and fails every check below. */
 export class HistoryQueryDto {

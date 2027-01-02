@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 
 import type { EraseResult, UserDataEraser } from '@/core/erasure/erasure.types';
 import { UserDataErasers } from '@/core/erasure/user-data-erasers';
-import { UserStatus } from '@/modules/users/user-status.enum';
+import { isBeingDeleted } from '@/modules/users/is-being-deleted';
 import { UsersService } from '@/modules/users/users.service';
 
 import { deleteStoredFiles, removeStagedCopies } from './storage/delete-stored-files';
@@ -35,7 +35,7 @@ export class TransformationsEraser implements UserDataEraser, OnModuleInit {
     ...[userId]: Parameters<UserDataEraser['eraseUserData']>
   ): Promise<EraseResult> {
     const user = await this.users.findStatusById(userId);
-    if (user?.status !== UserStatus.Deleting && user?.status !== UserStatus.Deleted) {
+    if (!isBeingDeleted(user?.status)) {
       return { status: 'permanent_failure', code: 'user_not_deleting' };
     }
     try {

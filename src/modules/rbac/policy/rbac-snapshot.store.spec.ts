@@ -53,9 +53,9 @@ describe('RbacSnapshotStore', () => {
 
   it('same version → the cached snapshot, no reload', async () => {
     dbAt(3);
-    const first = await store.current();
+    const first = await store.freshSnapshot();
 
-    const second = await store.current();
+    const second = await store.freshSnapshot();
 
     expect(second).toBe(first);
     expect(repository.readSnapshotRows).toHaveBeenCalledTimes(1);
@@ -65,10 +65,10 @@ describe('RbacSnapshotStore', () => {
 
   it('a newer version → full reload and a new snapshot; the log has versions only', async () => {
     dbAt(3);
-    const old = await store.current();
+    const old = await store.freshSnapshot();
     dbAt(4, rowsFor('u2'));
 
-    const next = await store.current();
+    const next = await store.freshSnapshot();
 
     expect(next).not.toBe(old);
     expect(next.version).toBe(4);
@@ -84,7 +84,7 @@ describe('RbacSnapshotStore', () => {
   it('10 parallel calls on a new version share one load', async () => {
     dbAt(5);
 
-    const snapshots = await Promise.all(Array.from({ length: 10 }, () => store.current()));
+    const snapshots = await Promise.all(Array.from({ length: 10 }, () => store.freshSnapshot()));
 
     expect(repository.readSnapshotRows).toHaveBeenCalledTimes(1);
     expect(new Set(snapshots).size).toBe(1);
@@ -102,8 +102,8 @@ describe('RbacSnapshotStore', () => {
       )
       .mockResolvedValueOnce({ version: 2, rows: rowsFor('u2') });
 
-    const first = store.current();
-    const second = store.current();
+    const first = store.freshSnapshot();
+    const second = store.freshSnapshot();
     await new Promise(setImmediate);
     finishOld();
 
@@ -115,19 +115,19 @@ describe('RbacSnapshotStore', () => {
   it('the version cannot be read → rbac_version', async () => {
     repository.readVersion.mockRejectedValue(new Error('connection terminated'));
 
-    expect(await unavailable(store.current())).toBe('rbac_version');
+    expect(await unavailable(store.freshSnapshot())).toBe('rbac_version');
     expect(repository.readSnapshotRows).not.toHaveBeenCalled();
   });
 
   it('a failed load → rbac_snapshot; the old snapshot is not served for the same version', async () => {
     dbAt(1);
-    await store.current();
+    await store.freshSnapshot();
     repository.readVersion.mockResolvedValue(2);
     repository.readSnapshotRows.mockRejectedValue(new Error('connection terminated'));
 
-    expect(await unavailable(store.current())).toBe('rbac_snapshot');
+    expect(await unavailable(store.freshSnapshot())).toBe('rbac_snapshot');
     expect(store.ready()).toBe(false);
-    expect(await unavailable(store.current())).toBe('rbac_snapshot');
+    expect(await unavailable(store.freshSnapshot())).toBe('rbac_snapshot');
     expect(repository.readSnapshotRows).toHaveBeenCalledTimes(3);
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -149,7 +149,7 @@ describe('RbacSnapshotStore', () => {
 
   it('checkReady: false when the version cannot be read', async () => {
     dbAt(1);
-    await store.current();
+    await store.freshSnapshot();
     repository.readVersion.mockRejectedValue(new Error('db down'));
 
     expect(await store.checkReady()).toBe(false);
@@ -157,13 +157,13 @@ describe('RbacSnapshotStore', () => {
 
   it('a failure even when the version goes back to the cached one still reloads', async () => {
     dbAt(1);
-    await store.current();
+    await store.freshSnapshot();
     repository.readVersion.mockResolvedValue(2);
     repository.readSnapshotRows.mockRejectedValueOnce(new Error('boom'));
-    await unavailable(store.current());
+    await unavailable(store.freshSnapshot());
     dbAt(1);
 
-    const snapshot = await store.current();
+    const snapshot = await store.freshSnapshot();
 
     expect(snapshot.version).toBe(1);
     expect(repository.readSnapshotRows).toHaveBeenCalledTimes(3);
@@ -173,13 +173,13 @@ describe('RbacSnapshotStore', () => {
   it('broken links → rbac_snapshot with the integrity reason; fixed + new version → loads', async () => {
     dbAt(1, BROKEN);
 
-    expect(await unavailable(store.current())).toBe('rbac_snapshot');
+    expect(await unavailable(store.freshSnapshot())).toBe('rbac_snapshot');
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'grant_without_actions', fromVersion: null }),
       expect.any(String),
     );
 
     dbAt(2);
-    expect((await store.current()).version).toBe(2);
+    expect((await store.freshSnapshot()).version).toBe(2);
   });
 });

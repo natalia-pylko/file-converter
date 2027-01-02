@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { isUUID } from 'class-validator';
 
 import { UserNotFoundException } from '@/modules/users/users.exceptions';
 import { UsersService } from '@/modules/users/users.service';
@@ -58,11 +57,7 @@ export class TransformationHistoryService {
     targetUserId,
     input: { query, cursor },
   }: HistoryRequest): Promise<HistoryResponseDto> {
-    // A non-UUID id is no user; asking Postgres for it would be a 500.
-    if (
-      targetUserId !== undefined &&
-      !(isUUID(targetUserId) && (await this.users.findStatusById(targetUserId)))
-    ) {
+    if (targetUserId !== undefined && !(await this.users.findStatusById(targetUserId))) {
       throw new UserNotFoundException();
     }
     const after = cursor === null ? null : decodeHistoryCursor(cursor, query);

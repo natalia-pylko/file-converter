@@ -7,8 +7,6 @@ import {
   ApiOkResponse,
   ApiBody,
   ApiConflictResponse,
-  ApiForbiddenResponse,
-  ApiHeader,
   ApiOperation,
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
@@ -27,8 +25,8 @@ import {
 import { ApiTooManyRequests } from '@/core/throttler/api-too-many-requests.decorator';
 import { GLOBAL_THROTTLER } from '@/core/throttler/use-throttler.decorator';
 import { INVALID_EMAIL_MESSAGE } from '@/core/validation/email.constants';
-import { OwnershipDeniedException } from '@/modules/authorization/authorization.exceptions';
 
+import { ApiSelfOnly } from '../common/api-self-only.decorator';
 import { ChallengeNotSentException } from '../common/challenge/challenge-not-sent.exception';
 import { ChallengeAcceptedDto } from '../common/challenge/dto/challenge-accepted.dto';
 import { ChallengeNotSentResponseDto } from '../common/challenge/dto/challenge-not-sent-response.dto';
@@ -52,27 +50,6 @@ const SAMPLE_CHALLENGE = {
   id: '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70',
   method: ConfirmationMethod.Otp,
 };
-
-/** Shared by the three routes: CSRF header, Self-only 403. */
-const SelfOnly = (): MethodDecorator =>
-  applyDecorators(
-    ApiHeader({
-      name: 'X-CSRF-Protection',
-      required: false,
-      description: 'Must be `1` when the request comes from another trusted origin',
-      schema: { type: 'string', enum: ['1'] },
-    }),
-    ApiForbiddenResponse({
-      type: ErrorResponseDto,
-      description: 'Only for your own userId, checked before any lookup; an admin uses PATCH',
-      examples: {
-        ownershipDenied: {
-          summary: 'Someone else’s userId',
-          value: errorExample(new OwnershipDeniedException()),
-        },
-      },
-    }),
-  );
 
 type Examples = Record<string, { summary: string; value: unknown }>;
 
@@ -127,7 +104,7 @@ export const ApiStartEmailChangeDocs = (): MethodDecorator =>
         'confirm. A new start replaces the open one. Order: session → CSRF → users@update → own ' +
         'userId (403) → current or taken address (409) → 60 s pause and 5 letters/hour (429).',
     }),
-    SelfOnly(),
+    ApiSelfOnly('PATCH'),
     ApiBody({ type: StartEmailChangeDto }),
     ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
@@ -177,7 +154,7 @@ export const ApiResendEmailChangeDocs = (): MethodDecorator =>
         'Same challenge, method and address; a new code or link, attempts back to 0, the old ' +
         'secret stops working at once. 60 s pause and 5 letters/hour as for start.',
     }),
-    SelfOnly(),
+    ApiSelfOnly('PATCH'),
     ApiBody({ type: ResendChallengeDto }),
     ApiAcceptedResponse({ type: ChallengeAcceptedDto }),
     ApiBadRequestResponse({
@@ -218,7 +195,7 @@ export const ApiConfirmEmailChangeDocs = (): MethodDecorator =>
         '5 wrong codes close the challenge (the 5th answer is still 400, then 429). On success ' +
         'the email and updatedAt change and the safe profile is returned.',
     }),
-    SelfOnly(),
+    ApiSelfOnly('PATCH'),
     ApiExtraModels(ConfirmChallengeOtpDto, ConfirmChallengeLinkDto),
     ApiBody({
       schema: {

@@ -13,7 +13,7 @@ export class UserDataHealthIndicator {
   // Only the count: table names stay in the startup log, not in a public body.
   check<const Key extends string>(key: Key) {
     const session = this.indicator.check(key);
-    const problems = this.coverage.problems().length;
+    const problems = this.coverage.tablesWithoutEraser().length;
     return problems === 0 ? session.up() : session.down({ problems });
   }
 }

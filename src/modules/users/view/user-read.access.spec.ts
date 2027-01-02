@@ -35,14 +35,14 @@ describe('UserReadAccess', () => {
   });
 
   it('own profile: no read_any check, counted as own', async () => {
-    await expect(access.assert('u1', 'u1', 'Op.run')).resolves.toBe('own');
+    await expect(access.checkAccess('u1', 'u1', 'Op.run')).resolves.toBe('own');
 
     expect(permissions.require).not.toHaveBeenCalled();
     expect(calls).toEqual(['limit:own']);
   });
 
   it('foreign profile with the right: read_any first, then the foreign limit', async () => {
-    await expect(access.assert('u1', 'u2', 'Op.run')).resolves.toBe('foreign');
+    await expect(access.checkAccess('u1', 'u2', 'Op.run')).resolves.toBe('foreign');
 
     expect(permissions.require).toHaveBeenCalledWith('u1', 'Op.run', 'read_any');
     expect(calls).toEqual(['read_any', 'limit:foreign']);
@@ -51,14 +51,14 @@ describe('UserReadAccess', () => {
   it('foreign profile without the right: 403 and the limiter is not touched', async () => {
     permissions.require.mockRejectedValue(new PermissionDeniedException());
 
-    await expect(access.assert('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
+    await expect(access.checkAccess('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
       PermissionDeniedException,
     );
     expect(limiter.hit).not.toHaveBeenCalled();
   });
 
   it('the target id is never passed to the permission check', async () => {
-    await access.assert('u1', 'target-secret-id', 'Op.run');
+    await access.checkAccess('u1', 'target-secret-id', 'Op.run');
 
     expect(JSON.stringify(permissions.require.mock.calls)).not.toContain('target-secret-id');
   });
@@ -69,19 +69,19 @@ describe('UserReadAccess', () => {
       return Promise.reject(new Error('redis down'));
     });
 
-    await expect(access.assert('u1', 'u2', 'Op.run')).rejects.toThrow('redis down');
+    await expect(access.checkAccess('u1', 'u2', 'Op.run')).rejects.toThrow('redis down');
     expect(calls).toEqual(['read_any', 'limit:foreign']);
   });
 
   it('compares ids as given (the param DTO lowercases UUIDs first): another case is a foreign read', async () => {
-    await expect(access.assert('abc-1', 'ABC-1', 'Op.run')).resolves.toBe('foreign');
+    await expect(access.checkAccess('abc-1', 'ABC-1', 'Op.run')).resolves.toBe('foreign');
     expect(permissions.require).toHaveBeenCalledTimes(1);
   });
 
   it('a policy outage is 503 and nothing is counted', async () => {
     permissions.require.mockRejectedValue(new AuthorizationUnavailableException());
 
-    await expect(access.assert('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
+    await expect(access.checkAccess('u1', 'u2', 'Op.run')).rejects.toBeInstanceOf(
       AuthorizationUnavailableException,
     );
     expect(limiter.hit).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('UserReadAccess', () => {
   it('over the limit: 429 and one audit event with the kind, no target', async () => {
     limiter.hit.mockRejectedValue(new UserReadRateLimitedException(5));
 
-    await expect(access.assert('u1', 'u1', 'Op.run')).rejects.toBeInstanceOf(
+    await expect(access.checkAccess('u1', 'u1', 'Op.run')).rejects.toBeInstanceOf(
       UserReadRateLimitedException,
     );
     expect(audit.rateLimited).toHaveBeenCalledWith({
@@ -104,7 +104,7 @@ describe('UserReadAccess', () => {
     const failure = new Error('redis down');
     limiter.hit.mockRejectedValue(failure);
 
-    await expect(access.assert('u1', 'u1', 'Op.run')).rejects.toBe(failure);
+    await expect(access.checkAccess('u1', 'u1', 'Op.run')).rejects.toBe(failure);
     expect(audit.rateLimited).not.toHaveBeenCalled();
   });
 });

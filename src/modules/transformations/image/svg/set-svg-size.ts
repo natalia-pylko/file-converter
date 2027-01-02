@@ -12,7 +12,7 @@ const ESCAPES: Readonly<Record<string, string>> = {
 const escape = (value: string) => value.replace(/[&<>"\t\n\r]/g, (char) => ESCAPES[char]);
 
 /**
- * librsvg cannot be told the size (prototype 23.12), so the root says it: the start tag is rebuilt
+ * librsvg cannot be told the size, so the root says it: the start tag is rebuilt
  * with the final `width`/`height`, and a `viewBox` of the intrinsic size when there was none.
  */
 export function setSvgSize(

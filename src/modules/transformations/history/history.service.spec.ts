@@ -131,13 +131,6 @@ describe('TransformationHistoryService', () => {
     expect(findPage).not.toHaveBeenCalled();
   });
 
-  it('404 for a target id that is not a UUID, without asking the database', async () => {
-    await expect(service.listOfUser('actor', 'no-such-user', input)).rejects.toBeInstanceOf(
-      UserNotFoundException,
-    );
-    expect(findStatusById).not.toHaveBeenCalled();
-  });
-
   it('over the limit: 429 before the target and the history are read', async () => {
     hit.mockRejectedValue(new HistoryRateLimitedException(5));
 

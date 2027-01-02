@@ -32,7 +32,7 @@ export class UserUpdateController {
   ): Promise<SafeProfileDto> {
     const operation = 'UserUpdateController.update';
     const fields = (Object.keys(body) as UpdatedField[]).filter((key) => body[key] !== undefined);
-    const kind = await this.access.assert(actorUserId, userId, fields, operation);
+    const kind = await this.access.checkAccess(actorUserId, userId, fields, operation);
     return this.updates.update(userId, body, { actorUserId, operation, kind });
   }
 }
