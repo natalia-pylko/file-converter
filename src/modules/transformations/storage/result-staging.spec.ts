@@ -32,8 +32,8 @@ describe('ResultStaging', () => {
   afterEach(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
   const read = async (): Promise<string | null> => {
-    const stream = await staging.open(key);
-    return stream && (await buffer(stream)).toString('utf8');
+    const staged = await staging.open(key);
+    return staged && (await buffer(staged.stream)).toString('utf8');
   };
 
   it('put then open gives the bytes, also after the source is gone', async () => {
@@ -42,6 +42,15 @@ describe('ResultStaging', () => {
 
     await expect(read()).resolves.toBe('converted');
     await expect(readdir(join(root, 'storage', 'staging'))).resolves.toEqual([key]);
+  });
+
+  it('open gives the size of the copy', async () => {
+    await staging.put(key, source);
+
+    const staged = await staging.open(key);
+    staged?.stream.destroy();
+
+    expect(staged?.size).toBe('converted'.length);
   });
 
   it('a second put of the key throws and keeps the first copy', async () => {
@@ -117,5 +126,38 @@ describe('ResultStaging', () => {
 
   it('no folder yet: nothing to list', async () => {
     await expect(staging.listOlderThan(new Date())).resolves.toEqual([]);
+  });
+  describe('on start', () => {
+    const fresh = (createMarker: boolean) =>
+      new ResultStaging({ dir: join(root, 'fresh'), createMarker } as ResultStorageSettings);
+
+    it('creates the marker itself: works without the local storage (S3 driver)', async () => {
+      const own = fresh(true);
+      await own.onModuleInit();
+
+      await expect(own.put(key, source)).resolves.toBeUndefined();
+    });
+
+    it('never creates the marker in production: a missing volume stays an outage', async () => {
+      const own = fresh(false);
+      await own.onModuleInit();
+
+      await expect(own.put(key, source)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    });
+
+    it('a failure to create it does not stop the app', async () => {
+      await writeFile(join(root, 'blocked'), 'a file, not a folder');
+      const own = new ResultStaging({
+        dir: join(root, 'blocked'),
+        createMarker: true,
+      } as ResultStorageSettings);
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+      await expect(own.onModuleInit()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'transformation_staging_init_failed' }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(root);
+    });
   });
 });

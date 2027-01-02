@@ -51,6 +51,12 @@ process.env.DELETION_WORKER_INTERVAL_MS = '10000';
 process.env.DELETION_WORKER_LEASE_SECONDS = '300';
 process.env.TRANSFORM_TEMP_DIR = worker.tempDir;
 process.env.TRANSFORM_STORAGE_DIR = worker.storageDir;
+// Local MinIO of docker-compose; drivers stay local, S3 tests build the adapters themselves.
+process.env.S3_ENDPOINT = 'http://localhost:9100';
+process.env.S3_REGION = 'us-east-1';
+process.env.S3_ACCESS_KEY_ID = 'file-converter';
+process.env.S3_SECRET_ACCESS_KEY = 'file-converter-dev-secret';
+process.env.S3_FORCE_PATH_STYLE = 'true';
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });

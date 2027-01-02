@@ -146,12 +146,12 @@ export class ResultStorageWorker implements OnApplicationBootstrap {
 
   private async save(row: PendingRow, now: Date): Promise<SaveAttempt> {
     try {
-      const content = await this.staging.open(row.key);
-      if (!content) return this.giveUp(row.key, 'staging_missing');
+      const staged = await this.staging.open(row.key);
+      if (!staged) return this.giveUp(row.key, 'staging_missing');
       try {
-        await this.storage.save(row.key, content);
+        await this.storage.save(row.key, staged.stream, staged.size);
       } finally {
-        content.destroy();
+        staged.stream.destroy();
       }
       const until = new Date(now.getTime() + this.settings.fileRetentionDays * DAY_MS);
       return { outcome: { status: 'available', until } };

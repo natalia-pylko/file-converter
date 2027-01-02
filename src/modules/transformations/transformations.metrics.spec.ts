@@ -2,6 +2,7 @@ import { metrics } from '@opentelemetry/api';
 import { MeterProvider, MetricReader, type MetricData } from '@opentelemetry/sdk-metrics';
 
 import { TransformationType } from './transformation-type.enum';
+import { CONVERSION_DURATION_BUCKETS_MS } from './transformations.constants';
 import { TransformationsMetrics } from './transformations.metrics';
 
 class TestReader extends MetricReader {
@@ -74,5 +75,14 @@ describe('TransformationsMetrics', () => {
       'error.type': 'format_unsupported',
     });
     expect(found.get('conversion.duration')?.dataPoints ?? []).toEqual([]);
+  });
+
+  it('a 25 s conversion lands in the bucket up to 30 s', async () => {
+    new TransformationsMetrics().record('success', { ...FIELDS, durationMs: 25_000 });
+
+    const [point] = (await collected()).get('conversion.duration')!.dataPoints;
+    const { buckets } = point.value as { buckets: { boundaries: number[]; counts: number[] } };
+    expect(buckets.boundaries).toEqual(CONVERSION_DURATION_BUCKETS_MS);
+    expect(buckets.boundaries[buckets.counts.indexOf(1)]).toBe(30_000);
   });
 });

@@ -72,6 +72,16 @@ const passwordHashCost = (fallback: number, minimum: number, testMinimum: number
       otherwise: Joi.number().min(minimum),
     });
 
+const storageDriver = () => Joi.string().valid('local', 's3').optional().default('local');
+
+/** Required as soon as either storage driver is s3. */
+const requiredForS3 = () =>
+  Joi.string()
+    .optional()
+    .empty('')
+    .when('TRANSFORM_STORAGE_DRIVER', { is: 's3', then: Joi.required() })
+    .when('USERS_PHOTO_STORAGE_DRIVER', { is: 's3', then: Joi.required() });
+
 const offInProduction = () =>
   Joi.boolean()
     .optional()
@@ -276,13 +286,25 @@ export const configValidationSchema = Joi.object<Config>({
   TRANSFORM_RETENTION_ENABLED: Joi.boolean().optional().default(true),
   TRANSFORM_RETENTION_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(3600000),
   // Saved conversion results: storage, lifetime of a file, background writer, download limit.
-  TRANSFORM_STORAGE_DRIVER: Joi.string().valid('local').optional().default('local'),
+  TRANSFORM_STORAGE_DRIVER: storageDriver(),
   TRANSFORM_STORAGE_DIR: Joi.string().optional().default('./storage/results'),
   TRANSFORM_FILE_RETENTION_DAYS: Joi.number().integer().min(1).max(3650).optional().default(90),
   TRANSFORM_STORAGE_WORKER_ENABLED: Joi.boolean().optional().default(true),
   TRANSFORM_STORAGE_WORKER_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(5000),
   THROTTLE_DOWNLOAD_TTL: Joi.number().integer().positive().optional().default(60000),
   THROTTLE_DOWNLOAD_LIMIT: Joi.number().integer().positive().optional().default(60),
+  // Profile photos storage and the S3 backend shared with saved results. No endpoint means AWS.
+  USERS_PHOTO_STORAGE_DRIVER: storageDriver(),
+  S3_ENDPOINT: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .optional()
+    .empty(''),
+  S3_REGION: Joi.string().optional().default('us-east-1'),
+  S3_BUCKET: requiredForS3(),
+  S3_ACCESS_KEY_ID: requiredForS3(),
+  S3_SECRET_ACCESS_KEY: requiredForS3(),
+  S3_FORCE_PATH_STYLE: Joi.boolean().optional().default(false),
+  S3_REQUEST_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).optional().default(10000),
   // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
   STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
   STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),

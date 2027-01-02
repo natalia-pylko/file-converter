@@ -97,7 +97,9 @@ describe('ResultStorageWorker', () => {
         return true;
       },
     );
-    staging.open.mockImplementation(() => Promise.resolve(Readable.from(['content'])));
+    staging.open.mockImplementation(() =>
+      Promise.resolve({ stream: Readable.from(['content']), size: 7 }),
+    );
     staging.remove.mockImplementation((key: string) => {
       events.push(`remove ${key}`);
       return Promise.resolve(true);
@@ -140,7 +142,7 @@ describe('ResultStorageWorker', () => {
 
     await expect(workerWith().runOnce(NOW)).resolves.toEqual({ saved: 1, expired: 0 });
 
-    expect(storage.save).toHaveBeenCalledWith('key-1', expect.any(Readable));
+    expect(storage.save).toHaveBeenCalledWith('key-1', expect.any(Readable), 7);
     expect(outcomes).toEqual([{ status: 'available', until: UNTIL }]);
     expect(events).toEqual(['commit key-1', 'remove key-1']);
     expect(audit.saved).toHaveBeenCalledWith(

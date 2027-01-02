@@ -7,7 +7,7 @@ import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 
 import { buildInstrumentations } from './build-instrumentations';
-import { SERVICE_NAME } from './telemetry.constants';
+import { SERVICE_NAME, TELEMETRY_SHUTDOWN_TIMEOUT_MS } from './telemetry.constants';
 import type { TelemetryOptions } from './telemetry.types';
 import { UrlRedactionProcessor } from './url-redaction.processor';
 
@@ -45,5 +45,14 @@ export function startTelemetry(options: TelemetryOptions): void {
 /** Sends the last batch; a missing collector must not break the shutdown. */
 export async function shutdownTelemetry(): Promise<void> {
   if (!sdk) return;
-  await sdk.shutdown().catch(() => undefined);
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, TELEMETRY_SHUTDOWN_TIMEOUT_MS);
+    timer.unref();
+  });
+  try {
+    await Promise.race([sdk.shutdown().catch(() => undefined), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

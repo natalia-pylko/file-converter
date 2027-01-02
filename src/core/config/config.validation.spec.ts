@@ -112,8 +112,22 @@ describe('configValidationSchema', () => {
     });
   });
 
+  it('reads empty S3 lines of .env as not set', () => {
+    const empty = {
+      S3_ENDPOINT: '',
+      S3_BUCKET: '',
+      S3_ACCESS_KEY_ID: '',
+      S3_SECRET_ACCESS_KEY: '',
+    };
+
+    expect(errorFor({ ...baseEnv, ...empty })).toBeUndefined();
+    expect(errorFor({ ...baseEnv, ...empty, TRANSFORM_STORAGE_DRIVER: 's3' })).toContain(
+      '"S3_BUCKET" is required',
+    );
+  });
+
   it.each([
-    ['TRANSFORM_STORAGE_DRIVER', 's3'],
+    ['TRANSFORM_STORAGE_DRIVER', 'ftp'],
     ['TRANSFORM_FILE_RETENTION_DAYS', '0'],
     ['TRANSFORM_FILE_RETENTION_DAYS', '3651'],
     ['TRANSFORM_STORAGE_WORKER_INTERVAL_MS', '999'],
@@ -509,5 +523,44 @@ describe('configValidationSchema', () => {
     const error = errorFor({ ...baseEnv, [key]: value });
     if (valid) expect(error).toBeUndefined();
     else expect(error).toContain(key);
+  });
+});
+
+describe('configValidationSchema: S3 storage', () => {
+  const s3 = { S3_BUCKET: 'files', S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'secret' };
+
+  it('needs no S3 settings while both drivers are local', () => {
+    const result = configValidationSchema.validate(baseEnv);
+
+    expect(result.error).toBeUndefined();
+    expect(result.value).toMatchObject({
+      TRANSFORM_STORAGE_DRIVER: 'local',
+      USERS_PHOTO_STORAGE_DRIVER: 'local',
+      S3_REGION: 'us-east-1',
+      S3_FORCE_PATH_STYLE: false,
+      S3_REQUEST_TIMEOUT_MS: 10000,
+    });
+  });
+
+  it.each(['TRANSFORM_STORAGE_DRIVER', 'USERS_PHOTO_STORAGE_DRIVER'])(
+    '%s=s3 requires bucket and both keys',
+    (driver) => {
+      expect(errorFor({ ...baseEnv, ...s3, [driver]: 's3' })).toBeUndefined();
+      for (const key of Object.keys(s3)) {
+        const env: Env = { ...baseEnv, ...s3, [driver]: 's3' };
+        delete env[key];
+        expect(errorFor(env)).toContain(`"${key}" is required`);
+      }
+    },
+  );
+
+  it.each([
+    ['TRANSFORM_STORAGE_DRIVER', 'ftp'],
+    ['USERS_PHOTO_STORAGE_DRIVER', 'ftp'],
+    ['S3_REQUEST_TIMEOUT_MS', '0'],
+    ['S3_REQUEST_TIMEOUT_MS', '60001'],
+    ['S3_ENDPOINT', 'localhost:9100'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(errorFor({ ...baseEnv, ...s3, [key]: value })).toContain(`"${key}"`);
   });
 });

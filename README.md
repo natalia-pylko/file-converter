@@ -14,6 +14,8 @@ npm run test         # Unit tests
 npm run test:e2e     # E2E tests
 ```
 
+E2E need Postgres, Redis and MinIO running: `docker compose up -d`.
+
 ## Project Structure
 
 ```
@@ -79,7 +81,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 
 - **Routes** (Swagger tag `users`): `GET /users/:userId` returns the safe profile (`id`, `email`, `displayName`, `photoUrl`, `status`, `createdAt`, `updatedAt`), `GET /users/:userId/photo` the photo (WebP)
 - **Access:** your own id needs `users@read`; someone else's also `users@read_any`, checked before the lookup (a missing id without it is 403, not 404). Reads are limited per user: `THROTTLE_USER_READ_OWN_LIMIT` (120) and `THROTTLE_USER_READ_FOREIGN_LIMIT` (60) per `THROTTLE_USER_READ_TTL`
-- **Photos:** `users.photo_key` holds an opaque storage key, never a path or URL. `PhotoStorage` reads it; the only implementation is a local folder (`USERS_PHOTO_DIR`, default `./storage/photos`, git-ignored). `photoUrl` points at the protected route and is built from `PUBLIC_API_BASE_URL` (https in production)
+- **Photos:** `users.photo_key` holds an opaque storage key, never a path or URL. `PhotoStorage` reads it; `USERS_PHOTO_STORAGE_DRIVER` selects a local folder (`local`, default: `USERS_PHOTO_DIR`, `./storage/photos`, git-ignored) or `s3` (see "S3 storage"). `photoUrl` points at the protected route and is built from `PUBLIC_API_BASE_URL` (https in production)
 - **Photo folder in production:** before the first start mount the volume and create an empty file `.photo-storage` in its root (a different marker from `.result-storage`, so swapped volumes are not taken for each other). Without the marker the app logs `users_photo_storage_missing` and treats the storage as not mounted: uploads answer 503, deletion and photo cleanup jobs are tried 5 times, 1 minute apart, then `failed`, and the user stays `deleting`. Once the volume is back, restart the app and repeat `DELETE /users/:userId`; `failed` rows of `storage_cleanup_jobs` have to be queued again by hand. In development and tests the folder and the marker are created on start
 - **Unfinished photo writes:** on start the app removes `<key>.tmp-…` files a dead process left. A single instance only: a second one would remove a write still in progress (that upload gets 503)
 - **List** (`GET /admin/users`): needs `users@list`; returns `{ items, nextCursor }` with the same safe profiles, emails unmasked, all five statuses. Query: `limit` (1-100, default 20), `searchBy` + `q` (`id` exact; `email` or `displayName` from the beginning, at least 3 characters), `status`, `sort` (`createdAt`/`id`), `order` (`asc`/`desc`; default `createdAt desc`), `cursor`. Any other or repeated parameter is 400. No page numbers and no total count
@@ -88,7 +90,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Change** (`PATCH /users/:userId`): 1-3 of `displayName` (null clears it), `email`, `status` (`active`/`blocked`). Your own `displayName` needs `users@update`; someone else's profile, or `email`/`status` even for yourself, also `users@update_any`, checked before the lookup. Unknown, repeated or read-only fields are 400; values equal to the current ones change nothing (same `updatedAt`). Per-user limit: `THROTTLE_USER_UPDATE_LIMIT` (30) per `THROTTLE_USER_UPDATE_TTL` (1 hour)
 - **Blocking:** `status: blocked` ends the user's sessions (access and refresh check the status) and consumes an open login code. It is refused (409 `rbac_last_manager`) when no other active user with `rbac@manage` would remain. Lock order everywhere: policy version → user row → the user's challenges
 - **Photo upload** (`PUT /users/:userId/photo`, multipart field `file`): one JPEG, PNG or WebP up to 5 MiB, 64x64-4096x4096, not animated. The server checks the signature against the declared type, applies EXIF orientation, fits it into 1024x1024 and stores a new WebP without metadata under a random key; same access and change limit as PATCH. `DELETE /users/:userId/photo` removes the link at once (204)
-- **Photo cleanup:** replaced and cleared objects are queued in `storage_cleanup_jobs` in the same transaction and removed by a background worker (5 tries, 1 minute apart, then `failed`); objects older than an hour that no profile points to are removed too. Settings: `STORAGE_CLEANUP_ENABLED`, `STORAGE_CLEANUP_INTERVAL_MS`, `STORAGE_ORPHAN_SCAN_INTERVAL_MS`. Images are processed with `sharp` (native libvips, installed by npm). Only the local folder storage exists (one instance, development); S3 is not implemented
+- **Photo cleanup:** replaced and cleared objects are queued in `storage_cleanup_jobs` in the same transaction and removed by a background worker (5 tries, 1 minute apart, then `failed`); objects older than an hour that no profile points to are removed too. Settings: `STORAGE_CLEANUP_ENABLED`, `STORAGE_CLEANUP_INTERVAL_MS`, `STORAGE_ORPHAN_SCAN_INTERVAL_MS`. Images are processed with `sharp` (native libvips, installed by npm). The local folder works for one instance only; several instances need `s3`
 - **Deletion** (`DELETE /users/:userId`, header `Idempotency-Key`: 32 lowercase hex, chosen by the client): `users@delete` and `users@delete_any`, someone else only (own id is 403 `self_confirmation_required`). 202 with `jobId`, `status`, `statusUrl`; at once the user is `deleting`, loses roles, sessions and open codes. A repeat returns the same job and queues a `failed` one again. Refused with 409 when no active `rbac@manage` holder would remain
 - **Deleting yourself** (`users@delete`, own id only): `POST /users/:userId/deletion-challenge` (no body) mails a code or a link to the current address (`DELETION_CONFIRMATION_METHOD`: `otp` or `magic_link`), `…/deletion-challenge/resend` (`challengeId`) sends a new one; 60 s between letters, 5 letters an hour. `POST /users/:userId/deletion-confirm` with the header `Idempotency-Key` and `{ challengeId, code }` or `{ token }` starts the same job as `DELETE`, answers 202 and expires both auth cookies. If the answer is lost, send the same request again: a known key returns its job even without a session. Changing the email or blocking the user closes an open code. Required settings: `DELETION_CHALLENGE_HMAC_KEY` (at least 32 bytes, its own value), `DELETION_CONFIRM_URL` (frontend page; it gets `#token=…` and POSTs it)
 - **Deletion status** (`GET /users/:userId/deletion-status`): `jobId`, `status` (`queued`/`running`/`succeeded`/`failed`), `createdAt`, `updatedAt`, `finishedAt`. Either header `Deletion-Receipt` (the `Idempotency-Key` value, no session needed) or an admin session with `users@delete` and `users@delete_any` for another id. Limit per IP: `THROTTLE_DELETION_STATUS_LIMIT` (60) per `THROTTLE_DELETION_STATUS_TTL` (1 minute)
@@ -137,10 +139,39 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Routes** (Swagger tag `transformations`): `GET /api/transformations/history/:itemId/download` returns your own file (`transformations@download`), `GET /admin/users/:userId/transformations/history/:itemId/download` that of a user (`transformations@download_any`)
 - **Answers:** 404 for a missing, foreign, not saved or expired file, 409 `file_not_ready` while it is `pending`, 503 when the storage or its object is not available
 - **Limit:** `THROTTLE_DOWNLOAD_LIMIT` (60) downloads per user in `THROTTLE_DOWNLOAD_TTL` (60000 ms), own and admin together, then 429
-- **Storage:** `TRANSFORM_STORAGE_DRIVER` (`local`, the only one), folder `TRANSFORM_STORAGE_DIR` (`./storage/results`); it must not be public and works for a single app instance only. Several instances need a shared object storage behind the `ResultStorage` port
-- **Storage marker:** the folder holds an empty file `.result-storage`. Without it the storage counts as not mounted: nothing is written, and no row is deleted as "file already gone". It is created on start, except with `NODE_ENV=production`: there create it once on the real volume, before the first start; if the app is already running, restart it
+- **Storage:** `TRANSFORM_STORAGE_DRIVER`: `local` (default, folder `TRANSFORM_STORAGE_DIR`, `./storage/results`; it must not be public and works for a single app instance only) or `s3` (see "S3 storage"). The temporary copy made before the background write stays in `TRANSFORM_STORAGE_DIR/staging` with both drivers, so several instances do not share it
+- **Storage marker:** the folder holds an empty file `.result-storage`. Without it the storage counts as not mounted: nothing is written, and no row is deleted as "file already gone". The app creates it on start with either driver (staging needs it with `s3` too), except with `NODE_ENV=production`: there create it once on the real volume, before the first start; if the app is already running, restart it
 - **Term:** a file is deleted after `TRANSFORM_FILE_RETENTION_DAYS` (90, 1-3650), its history row stays. Deleting a user deletes the files first
 - **Background task:** `TRANSFORM_STORAGE_WORKER_ENABLED` (true), `TRANSFORM_STORAGE_WORKER_INTERVAL_MS` (5000, at least 1000)
+
+## S3 storage
+
+Saved results and profile photos can live in an S3-compatible bucket: objects `results/<uuid>` and `photos/<key>`. The drivers are independent. The app never creates the bucket, and existing local files are not moved.
+
+**Local MinIO:** `docker compose up -d` starts it (API http://localhost:9100, console http://localhost:9101, login `file-converter` / `file-converter-dev-secret` from `docker-compose.yml`, local only) and creates the private bucket `file-converter`. To switch, set in `.env` and restart:
+
+```bash
+TRANSFORM_STORAGE_DRIVER=s3
+USERS_PHOTO_STORAGE_DRIVER=s3
+S3_ENDPOINT=http://localhost:9100
+S3_REGION=us-east-1
+S3_BUCKET=file-converter
+S3_ACCESS_KEY_ID=file-converter
+S3_SECRET_ACCESS_KEY=file-converter-dev-secret
+S3_FORCE_PATH_STYLE=true
+```
+
+With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on the local disk; its marker is created on start outside production, see "Saved results".
+
+`S3_REQUEST_TIMEOUT_MS` (10000, 1000-60000) limits connecting and waiting for the response headers of one attempt (2 attempts, a streamed write has one), and the silence on a socket until the body ends: a download whose S3 body stalls, or whose client stops reading, for that long is cut.
+
+**Deploy checklist**
+
+- A private bucket: block all public access, no presigned or direct links
+- A separate user (or role key) limited to this bucket: `s3:ListBucket` on the bucket, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on its objects
+- `S3_*` come from the secret store, not from the repository
+- AWS: do not set `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=false`, set `S3_REGION`. Another provider: set its endpoint (and path style if it needs it); it has to support `PutObject` with `If-None-Match: *`
+- A persistent `TRANSFORM_STORAGE_DIR` with `.result-storage` for staging
 
 ## Observability
 

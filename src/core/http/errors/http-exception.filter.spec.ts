@@ -7,11 +7,14 @@ import {
   Logger,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
+import { context, SpanStatusCode } from '@opentelemetry/api';
+import { RPCType, setRPCMetadata } from '@opentelemetry/core';
 
 import { ConfigService } from '@/core/config/config.service';
 import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
 
+import { useInMemoryTracing } from '../../../../test/support/in-memory-tracing';
 import { HttpExceptionFilter } from './http-exception.filter';
 import { RetryAfterException } from './retry-after.exception';
 
@@ -136,5 +139,64 @@ describe('HttpExceptionFilter', () => {
     const [sent] = baseCatch.mock.calls[0] as [HttpException];
     expect(sent.getStatus()).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
     expect(sent.getResponse()).toEqual({ statusCode: 500, message: 'Internal server error' });
+  });
+
+  describe('the active span', () => {
+    const tracing = useInMemoryTracing();
+
+    function catchInSpan(caught: unknown) {
+      tracing.tracer().startActiveSpan('request', (span) => {
+        filter.catch(caught, host);
+        span.end();
+      });
+      return tracing.exporter.getFinishedSpans()[0];
+    }
+
+    it('gets an exception event with the code for a 500', () => {
+      const span = catchInSpan(Object.assign(new Error('secret'), { code: 'E_BROKEN' }));
+
+      expect(span.status.code).toBe(SpanStatusCode.ERROR);
+      expect(span.events.map((event) => event.attributes)).toEqual([
+        { 'exception.type': 'E_BROKEN' },
+      ]);
+    });
+
+    it('gets no event for a 400', () => {
+      const span = catchInSpan(new BadRequestException('bad'));
+
+      expect(span.events).toEqual([]);
+      expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+    });
+
+    it('gets no event for a non-Nest error answered with a 4xx', () => {
+      const span = catchInSpan(Object.assign(new Error('too large'), { statusCode: 413 }));
+
+      expect(span.events).toEqual([]);
+    });
+
+    it('puts the event on the HTTP server span from the context, not on the active child', () => {
+      tracing.tracer().startActiveSpan('server', (server) => {
+        const ctx = setRPCMetadata(context.active(), { type: RPCType.HTTP, span: server });
+        context.with(ctx, () => {
+          tracing.tracer().startActiveSpan('handler', (handler) => {
+            filter.catch(Object.assign(new Error('secret'), { code: 'E_BROKEN' }), host);
+            handler.end();
+          });
+        });
+        server.end();
+      });
+      const spans = tracing.exporter.getFinishedSpans();
+      const byName = (name: string) => spans.find((span) => span.name === name)!;
+
+      expect(byName('server').events.map((event) => event.attributes)).toEqual([
+        { 'exception.type': 'E_BROKEN' },
+      ]);
+      expect(byName('handler').events).toEqual([]);
+    });
+
+    it('is optional: a 500 without a span is answered as usual', () => {
+      expect(() => filter.catch(new Error('boom'), host)).not.toThrow();
+      expect(baseCatch).toHaveBeenCalledTimes(1);
+    });
   });
 });

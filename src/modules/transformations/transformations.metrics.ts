@@ -4,6 +4,7 @@ import { metrics } from '@opentelemetry/api';
 import { SERVICE_NAME } from '@/core/telemetry/telemetry.constants';
 
 import { attemptAttributes } from './attempt-attributes';
+import { CONVERSION_DURATION_BUCKETS_MS } from './transformations.constants';
 import type { AttemptFields, AttemptOutcome } from './transformations.types';
 
 /** Without the SDK (tests, `npm run start`) the global meter is a no-op. */
@@ -17,6 +18,7 @@ export class TransformationsMetrics {
   private readonly duration = this.meter.createHistogram('conversion.duration', {
     description: 'Time the converter spent on one file',
     unit: 'ms',
+    advice: { explicitBucketBoundaries: CONVERSION_DURATION_BUCKETS_MS },
   });
 
   record(outcome: AttemptOutcome, fields: AttemptFields, errorCode?: string): void {

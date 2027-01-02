@@ -43,7 +43,7 @@ describe('LocalResultStorage', () => {
   });
 
   it('save then read returns the same bytes and the size', async () => {
-    await storage.save(key, content('result-bytes'));
+    await storage.save(key, content('result-bytes'), 1);
 
     const result = await storage.read(key);
 
@@ -54,9 +54,9 @@ describe('LocalResultStorage', () => {
   });
 
   it('a repeated save of the key is success and keeps one file with the first content', async () => {
-    await storage.save(key, content('first'));
+    await storage.save(key, content('first'), 1);
 
-    await expect(storage.save(key, content('second'))).resolves.toBeUndefined();
+    await expect(storage.save(key, content('second'), 1)).resolves.toBeUndefined();
 
     await expect(readdir(objects)).resolves.toEqual([key]);
     await expect(readFile(join(objects, key), 'utf8')).resolves.toBe('first');
@@ -70,13 +70,15 @@ describe('LocalResultStorage', () => {
       })(),
     );
 
-    await expect(storage.save(key, broken)).rejects.toBeInstanceOf(ResultStorageUnavailableError);
+    await expect(storage.save(key, broken, 1)).rejects.toBeInstanceOf(
+      ResultStorageUnavailableError,
+    );
 
     await expect(readdir(objects)).resolves.toEqual([]);
   });
 
   it.each(['../x', 'x', '', 'a/b'])('refuses the key %j and creates nothing', async (bad) => {
-    await expect(storage.save(bad, content('x'))).rejects.toMatchObject({
+    await expect(storage.save(bad, content('x'), 1)).rejects.toMatchObject({
       errorCode: 'invalid_key',
     });
     await expect(storage.read(bad)).rejects.toMatchObject({ errorCode: 'invalid_key' });
@@ -91,7 +93,7 @@ describe('LocalResultStorage', () => {
   });
 
   it('delete removes the object, a repeat is not_found', async () => {
-    await storage.save(key, content('x'));
+    await storage.save(key, content('x'), 1);
 
     await expect(storage.delete(key)).resolves.toBe('deleted');
     await expect(storage.delete(key)).resolves.toBe('not_found');
@@ -101,7 +103,7 @@ describe('LocalResultStorage', () => {
   it('a removed folder is unavailable for every operation, the log has no key or path', async () => {
     await rm(objects, { recursive: true });
 
-    await expect(storage.save(key, content('x'))).rejects.toBeInstanceOf(
+    await expect(storage.save(key, content('x'), 1)).rejects.toBeInstanceOf(
       ResultStorageUnavailableError,
     );
     await expect(storage.read(key)).rejects.toMatchObject({ errorCode: 'ENOENT' });
@@ -112,12 +114,14 @@ describe('LocalResultStorage', () => {
   });
 
   it('without the marker nothing is "already gone": every operation is unavailable', async () => {
-    await storage.save(key, content('x'));
+    await storage.save(key, content('x'), 1);
     await rm(join(root, STORAGE_MARKER));
     const absent = randomUUID();
     const source = content('y');
 
-    await expect(storage.save(absent, source)).rejects.toMatchObject({ errorCode: 'not_mounted' });
+    await expect(storage.save(absent, source, 1)).rejects.toMatchObject({
+      errorCode: 'not_mounted',
+    });
     await expect(storage.read(absent)).rejects.toMatchObject({ errorCode: 'not_mounted' });
     await expect(storage.delete(absent)).rejects.toMatchObject({ errorCode: 'not_mounted' });
 

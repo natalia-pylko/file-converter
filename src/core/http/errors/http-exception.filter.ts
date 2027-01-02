@@ -1,5 +1,7 @@
 import { ArgumentsHost, Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
+import { context, trace } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import { FastifyReply, FastifyRequest } from 'fastify';
 
 import { DatabaseUnavailableException } from '@/core/database/database-unavailable.exception';
@@ -8,6 +10,7 @@ import { errorCodeOf } from '@/core/logging/error-code';
 import { errorFieldsOf } from '@/core/logging/error-fields';
 import { LogEvent } from '@/core/logging/log-event';
 import { stackFramesOf } from '@/core/logging/stack-frames';
+import { recordSpanError } from '@/core/telemetry/record-span-error';
 
 import { pathOf } from '../request/request-logging';
 import { RetryAfterException } from './retry-after.exception';
@@ -38,10 +41,12 @@ export class HttpExceptionFilter extends BaseExceptionFilter {
       }
     }
 
-    super.catch(
-      exception instanceof HttpException ? exception : this.toHttpException(exception),
-      host,
-    );
+    const answer = exception instanceof HttpException ? exception : this.toHttpException(exception);
+    // By the status sent: a parser error carries its own 4xx.
+    const span = answer.getStatus() >= 500 ? serverSpan() : undefined;
+    if (span) recordSpanError(span, caught);
+
+    super.catch(answer, host);
   }
 
   /** The body Nest would send. Nest prints any other error whole: message, SQL and parameters. */
@@ -96,4 +101,9 @@ function reasonOf(exception: unknown): string {
   }
 
   return exception.message;
+}
+
+/** The HTTP server span the instrumentation keeps in the context; the active one here is a Fastify child. */
+function serverSpan() {
+  return getRPCMetadata(context.active())?.span ?? trace.getActiveSpan();
 }

@@ -90,7 +90,7 @@ describe('transformation history retention (e2e)', () => {
     };
     const insertStored = async (userId: string, createdAt: Date, withObject = true) => {
       const key = randomUUID();
-      if (withObject) await storage.save(key, Readable.from(['content']));
+      if (withObject) await storage.save(key, Readable.from(['content']), 'content'.length);
       await app.get(DataSource).query(
         `INSERT INTO transformations (id, user_id, type, source_format, target_format, status,
            input_size, output_size, duration_ms, created_at, completed_at,

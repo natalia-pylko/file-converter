@@ -3,11 +3,11 @@ import { copyFile, mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
-import { requireStorageMarker } from '@/core/storage/storage-marker';
+import { createStorageMarker, requireStorageMarker } from '@/core/storage/storage-marker';
 
 import { ResultStorageUnavailableError } from './result-storage-unavailable.error';
 import { STORAGE_MARKER } from './result-storage.constants';
@@ -18,12 +18,26 @@ const REMOVE = { force: true, maxRetries: 5, retryDelay: 100 };
 
 /** Local copy of a result until the background write; local also when the storage is remote. */
 @Injectable()
-export class ResultStaging {
+export class ResultStaging implements OnModuleInit {
   private readonly logger = new Logger('Transformations');
   private readonly dir: string;
 
   constructor(private readonly settings: ResultStorageSettings) {
     this.dir = join(settings.dir, 'staging');
+  }
+
+  /** Own marker: with a remote storage no local adapter creates it. A failure does not stop the app. */
+  async onModuleInit(): Promise<void> {
+    if (!this.settings.createMarker) return;
+    try {
+      await createStorageMarker(this.settings.dir, STORAGE_MARKER);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Result staging marker was not created',
+        event: 'transformation_staging_init_failed',
+        errorCode: errorCodeOrName(error),
+      });
+    }
   }
 
   async put(key: string, fromPath: string): Promise<void> {
@@ -38,10 +52,16 @@ export class ResultStaging {
   }
 
   /** `null`: there is no copy. */
-  async open(key: string): Promise<Readable | null> {
+  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
     try {
       const handle = await open(join(this.dir, key), 'r');
-      return handle.createReadStream();
+      try {
+        const { size } = await handle.stat();
+        return { stream: handle.createReadStream(), size };
+      } catch (error) {
+        await handle.close();
+        throw error;
+      }
     } catch (error) {
       // A missing marker or folder is an outage, not a lost copy.
       if (errorCodeOrName(error) === 'ENOENT') {
