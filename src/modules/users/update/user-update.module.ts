@@ -24,5 +24,7 @@ import { UserUpdateService } from './user-update.service';
     UserUpdateAudit,
     UserPermissionCheck,
   ],
+  // The photo routes share PATCH's access order and change budget.
+  exports: [UserUpdateAccess],
 })
 export class UserUpdateModule {}

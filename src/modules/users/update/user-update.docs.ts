@@ -28,7 +28,7 @@ import {
   UserNotFoundException,
 } from '../users.exceptions';
 import { DISPLAY_NAME_MESSAGE } from './display-name.decorator';
-import { UPDATE_USER_EMPTY_MESSAGE } from './dto/update-user-body.pipe';
+import { UPDATE_USER_EMPTY_MESSAGE } from './dto/update-user-body';
 import { STATUS_MESSAGE, UpdateUserDto } from './dto/update-user.dto';
 import { UserUpdateRateLimitedException } from './user-update.exceptions';
 

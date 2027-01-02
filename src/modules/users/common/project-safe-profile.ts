@@ -13,8 +13,9 @@ export function projectSafeProfile(row: ProfileRow, publicApiBaseUrl: string): S
     id: row.id,
     email: row.email,
     displayName: row.displayName ?? null,
+    // `v` changes with every profile write: a replaced photo gets a new URL, so a cached one is never shown.
     photoUrl: hasVisiblePhoto(row.status, row.photoKey)
-      ? `${publicApiBaseUrl}/users/${row.id}/photo`
+      ? `${publicApiBaseUrl}/users/${row.id}/photo?v=${row.updatedAt.getTime()}`
       : null,
     status: row.status,
     createdAt: row.createdAt,

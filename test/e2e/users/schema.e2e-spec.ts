@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm';
 import { EMAIL_CHANGE_CHALLENGES_OPEN_UNIQUE } from '@/modules/users/email-change/challenge/email-change-challenge.entity';
 import { EmailChangeConsumedReason } from '@/modules/users/email-change/challenge/email-change-consumed-reason.enum';
 import { UserStatus } from '@/modules/users/user-status.enum';
-import { USERS_DISPLAY_NAME_CHECK } from '@/modules/users/user.entity';
+import { USERS_DISPLAY_NAME_CHECK, USERS_PHOTO_KEY_UNIQUE } from '@/modules/users/user.entity';
 
 import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
@@ -81,6 +81,16 @@ describe('users table: profile columns and statuses (e2e)', () => {
     await expect(insert('d@example.com', { display_name: '' })).rejects.toThrow(
       new RegExp(USERS_DISPLAY_NAME_CHECK),
     );
+  });
+
+  it('photo_key is unique, while many users may have none', async () => {
+    await insert('a@example.com', { photo_key: 'k1' });
+    await insert('b@example.com');
+    await insert('c@example.com');
+
+    await expect(insert('d@example.com', { photo_key: 'k1' })).rejects.toMatchObject({
+      driverError: { code: '23505', constraint: USERS_PHOTO_KEY_UNIQUE },
+    });
   });
 });
 

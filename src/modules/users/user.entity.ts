@@ -15,9 +15,12 @@ import { UserStatus } from './user-status.enum';
 /** Constraint name is fixed so the code can recognise a duplicate-email error. */
 export const USERS_EMAIL_UNIQUE = 'uq_users_email';
 export const USERS_DISPLAY_NAME_CHECK = 'ck_users_display_name_length';
+/** NULLs never conflict: many users without a photo. */
+export const USERS_PHOTO_KEY_UNIQUE = 'uq_users_photo_key';
 
 @Entity('users')
 @Unique(USERS_EMAIL_UNIQUE, ['email'])
+@Unique(USERS_PHOTO_KEY_UNIQUE, ['photoKey'])
 @Check(USERS_DISPLAY_NAME_CHECK, 'char_length("display_name") BETWEEN 1 AND 80')
 export class User {
   @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'pk_users' })

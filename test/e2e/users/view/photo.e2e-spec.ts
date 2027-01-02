@@ -74,7 +74,7 @@ describe('GET /users/:userId/photo (e2e)', () => {
     const targetId = await withPhoto('target@example.com');
     const profile = await getAs(app, `/users/${targetId}`, any);
     const url = profile.json<{ photoUrl: string }>().photoUrl;
-    expect(url).toBe(`${PUBLIC_BASE_URL}/users/${targetId}/photo`);
+    expect(url).toMatch(new RegExp(`^${PUBLIC_BASE_URL}/users/${targetId}/photo\\?v=\\d+$`));
     const path = url.slice(PUBLIC_BASE_URL.length);
 
     expect((await getAs(app, path, any)).statusCode).toBe(200);

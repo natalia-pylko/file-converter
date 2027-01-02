@@ -6,7 +6,7 @@ import { RequirePermission } from '@/modules/authorization/require-permission.de
 
 import { UserIdParamDto } from '../common/dto/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
-import { UpdateUserBodyPipe } from './dto/update-user-body.pipe';
+import { updateUserBodyPipe } from './dto/update-user-body';
 import type { UpdateUserBody } from './dto/update-user.dto';
 import { UserUpdateAccess } from './user-update.access';
 import { ApiUpdateUserDocs } from './user-update.docs';
@@ -28,7 +28,7 @@ export class UserUpdateController {
   async update(
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
-    @Body(UpdateUserBodyPipe) body: UpdateUserBody,
+    @Body(updateUserBodyPipe) body: UpdateUserBody,
   ): Promise<SafeProfileDto> {
     const operation = 'UserUpdateController.update';
     const fields = (Object.keys(body) as UpdatedField[]).filter((key) => body[key] !== undefined);

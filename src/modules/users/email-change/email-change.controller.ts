@@ -10,7 +10,7 @@ import { SafeProfileDto } from '../common/safe-profile.dto';
 import type { ConfirmEmailChangeBody } from './dto/confirm-email-change-body';
 import { confirmEmailChangeBodyPipe } from './dto/confirm-email-change-body';
 import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
-import { EmailChangeBodyPipe } from './dto/email-change-body.pipe';
+import { StrictBodyPipe } from '../common/strict-body.pipe';
 import { RESEND_EMAIL_CHANGE_FIELDS, ResendEmailChangeDto } from './dto/resend-email-change.dto';
 import { START_EMAIL_CHANGE_FIELDS, StartEmailChangeDto } from './dto/start-email-change.dto';
 import {
@@ -36,7 +36,7 @@ export class EmailChangeController {
   start(
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
-    @Body(new EmailChangeBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS)) body: unknown,
+    @Body(new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS)) body: unknown,
   ): Promise<EmailChangeAcceptedDto> {
     // Before any lookup: someone else's id is a 403 whether it exists or not (an admin uses PATCH).
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.start');
@@ -50,7 +50,7 @@ export class EmailChangeController {
   resend(
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
-    @Body(new EmailChangeBodyPipe(ResendEmailChangeDto, RESEND_EMAIL_CHANGE_FIELDS)) body: unknown,
+    @Body(new StrictBodyPipe(ResendEmailChangeDto, RESEND_EMAIL_CHANGE_FIELDS)) body: unknown,
   ): Promise<EmailChangeAcceptedDto> {
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.resend');
     return this.emailChange.resend(userId, (body as ResendEmailChangeDto).challengeId);

@@ -12,10 +12,10 @@ export const EDITABLE_STATUSES = [UserStatus.Active, UserStatus.Blocked] as cons
 export type EditableStatus = (typeof EDITABLE_STATUSES)[number];
 export const STATUS_MESSAGE = `status must be one of: ${EDITABLE_STATUSES.join(', ')}`;
 
-/** What the handler gets: an alias, so Nest sees `Object` and the global ValidationPipe leaves the body to `UpdateUserBodyPipe`. */
+/** What the handler gets: an alias, so Nest sees `Object` and the global ValidationPipe leaves the body to `updateUserBodyPipe`. */
 export type UpdateUserBody = Readonly<UpdateUserDto>;
 
-/** 1-3 fields; `email` and `status` also need `users@update_any`. Keys are checked by `UpdateUserBodyPipe`. */
+/** 1-3 fields; `email` and `status` also need `users@update_any`. Keys are checked by `updateUserBodyPipe`. */
 export class UpdateUserDto {
   @DisplayName()
   displayName?: string | null;

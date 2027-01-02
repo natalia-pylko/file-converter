@@ -175,6 +175,10 @@ export const configValidationSchema = Joi.object<Config>({
   // Course 3.1.5: at most 30 profile changes (PATCH and photo) per user an hour.
   THROTTLE_USER_UPDATE_TTL: Joi.number().integer().positive().optional().default(3600000),
   THROTTLE_USER_UPDATE_LIMIT: Joi.number().integer().positive().optional().default(30),
+  // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
+  STORAGE_CLEANUP_ENABLED: Joi.boolean().optional().default(true),
+  STORAGE_CLEANUP_INTERVAL_MS: Joi.number().integer().min(1000).optional().default(30000),
+  STORAGE_ORPHAN_SCAN_INTERVAL_MS: Joi.number().integer().min(60000).optional().default(900000),
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),

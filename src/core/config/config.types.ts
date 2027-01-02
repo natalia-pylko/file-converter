@@ -83,6 +83,9 @@ export interface Config {
   THROTTLE_USER_READ_FOREIGN_LIMIT: number;
   THROTTLE_USER_UPDATE_TTL: number;
   THROTTLE_USER_UPDATE_LIMIT: number;
+  STORAGE_CLEANUP_ENABLED: boolean;
+  STORAGE_CLEANUP_INTERVAL_MS: number;
+  STORAGE_ORPHAN_SCAN_INTERVAL_MS: number;
 
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;

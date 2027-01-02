@@ -30,6 +30,8 @@ process.env.TRUST_PROXY = '';
 process.env.REDIS_URL = 'redis://localhost:6380/1';
 // Above every named limit (login: 30/min), so e2e can reach each of them; default is 10.
 process.env.THROTTLE_GLOBAL_LIMIT = '60';
+// No timers in e2e: cleanup tests call the worker by hand with their own clock.
+process.env.STORAGE_CLEANUP_ENABLED = 'false';
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });

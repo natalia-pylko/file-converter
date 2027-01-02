@@ -16,9 +16,11 @@ export class SafeProfileDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    example: 'https://api.example.com/users/0b9f6c1e-3d2a-4f5b-8c7d-1e2f3a4b5c6d/photo',
+    example:
+      'https://api.example.com/users/0b9f6c1e-3d2a-4f5b-8c7d-1e2f3a4b5c6d/photo?v=1797616199012',
     description:
-      'Protected API route, never a storage address; null: no photo, or deleting/deleted',
+      'Protected API route, never a storage address; `v` changes with the profile, so a new photo ' +
+      'gets a new URL past the browser cache. null: no photo, or deleting/deleted',
   })
   photoUrl: string | null;
 

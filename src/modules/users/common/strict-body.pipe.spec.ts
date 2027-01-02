@@ -1,10 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { EmailChangeBodyPipe } from './email-change-body.pipe';
-import { START_EMAIL_CHANGE_FIELDS, StartEmailChangeDto } from './start-email-change.dto';
+import { StrictBodyPipe } from './strict-body.pipe';
+import {
+  START_EMAIL_CHANGE_FIELDS,
+  StartEmailChangeDto,
+} from '../email-change/dto/start-email-change.dto';
 
-describe('EmailChangeBodyPipe', () => {
-  const pipe = new EmailChangeBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS);
+describe('StrictBodyPipe', () => {
+  const pipe = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS);
 
   const messagesOf = async (value: unknown): Promise<unknown> => {
     const error = await pipe.transform(value).catch((e: unknown) => e);
@@ -36,5 +39,18 @@ describe('EmailChangeBodyPipe', () => {
 
   it('rejects an invalid email with the shared message', async () => {
     expect(await messagesOf({ newEmail: 'nope' })).toContain('email must be a valid email address');
+  });
+
+  it('rejects an empty object by validation, or by the empty message when set', async () => {
+    const optional = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS);
+    const required = new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS, {
+      emptyMessage: 'send something',
+    });
+
+    await expect(optional.transform({})).rejects.toBeInstanceOf(BadRequestException);
+    const error = await required.transform({}).catch((e: unknown) => e);
+    expect((error as BadRequestException).getResponse()).toMatchObject({
+      message: ['send something'],
+    });
   });
 });
