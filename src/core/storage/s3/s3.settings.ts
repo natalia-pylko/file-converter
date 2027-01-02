@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 
-/** Connection to the S3 backend; bucket and keys are set only when a driver is s3. */
+/** Connection to the S3 backend; without keys the SDK takes them from the server role. */
 @Injectable()
 export class S3Settings {
   readonly endpoint?: string;
@@ -26,7 +26,8 @@ export class S3Settings {
     this.#secretAccessKey = config.get('S3_SECRET_ACCESS_KEY') ?? '';
   }
 
-  get credentials(): { accessKeyId: string; secretAccessKey: string } {
+  get credentials(): { accessKeyId: string; secretAccessKey: string } | undefined {
+    if (!this.#accessKeyId) return undefined;
     return { accessKeyId: this.#accessKeyId, secretAccessKey: this.#secretAccessKey };
   }
 }
