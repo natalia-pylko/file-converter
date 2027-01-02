@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,9 +7,15 @@ import type { Readable } from 'node:stream';
 import { Logger } from '@nestjs/common';
 
 import { LocalPhotoStorage } from './local-photo-storage';
-import { PHOTO_STORAGE_MARKER } from './photo-storage.constants';
+import { ORPHAN_PAGE_SIZE, PHOTO_STORAGE_MARKER } from './photo-storage.constants';
 import { PhotoStorageUnavailableError } from './photo-storage.types';
 import type { UsersSettings } from './users-settings';
+
+// Built-in exports cannot be spied on: the real module, with `opendir` replaceable.
+jest.mock('node:fs/promises', () => {
+  const actual = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+  return { ...actual, opendir: jest.fn(actual.opendir) };
+});
 
 const readAll = async (stream: Readable): Promise<string> => {
   const chunks: Buffer[] = [];
@@ -16,6 +23,12 @@ const readAll = async (stream: Readable): Promise<string> => {
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks).toString('utf8');
+};
+
+const collect = async (pages: AsyncIterable<string[]>): Promise<string[][]> => {
+  const all: string[][] = [];
+  for await (const page of pages) all.push(page);
+  return all;
 };
 
 describe('LocalPhotoStorage', () => {
@@ -162,7 +175,7 @@ describe('LocalPhotoStorage', () => {
       const unmounted = storageFor(empty, 'production');
 
       await expect(unmounted.write('k1', Buffer.from('x'))).rejects.toMatchObject(notMounted);
-      await expect(unmounted.listOlderThan(new Date())).rejects.toMatchObject(notMounted);
+      await expect(collect(unmounted.listOlderThan(new Date()))).rejects.toMatchObject(notMounted);
       await expect(readdir(empty)).resolves.toEqual([]);
     });
 
@@ -194,7 +207,9 @@ describe('LocalPhotoStorage', () => {
     const past = new Date('2026-01-01T10:00:00Z');
     await utimes(join(dir, PHOTO_STORAGE_MARKER), past, past);
 
-    await expect(storage.listOlderThan(new Date('2026-01-01T12:00:00Z'))).resolves.toEqual([]);
+    await expect(collect(storage.listOlderThan(new Date('2026-01-01T12:00:00Z')))).resolves.toEqual(
+      [[]],
+    );
     await expect(storage.delete(PHOTO_STORAGE_MARKER)).resolves.toBe('not_found');
     await expect(readdir(dir)).resolves.toEqual([PHOTO_STORAGE_MARKER]);
   });
@@ -264,13 +279,63 @@ describe('LocalPhotoStorage', () => {
       await age('old.tmp-ab', new Date('2026-01-01T10:00:00Z'));
       await mkdir(join(dir, 'folder'));
 
-      await expect(storage.listOlderThan(at)).resolves.toEqual(['old']);
+      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([['old']]);
     });
 
     it('a missing folder is unavailable', async () => {
-      await expect(storageFor(join(root, 'nope')).listOlderThan(at)).rejects.toBeInstanceOf(
-        PhotoStorageUnavailableError,
-      );
+      await expect(
+        collect(storageFor(join(root, 'nope')).listOlderThan(at)),
+      ).rejects.toBeInstanceOf(PhotoStorageUnavailableError);
+    });
+
+    it('a folder without photos gives one empty page', async () => {
+      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([[]]);
+    });
+
+    const oldPhotos = async (count: number): Promise<string[]> => {
+      const names = Array.from({ length: count }, (_, i) => `k${i}`);
+      await Promise.all(names.map((name) => age(name, new Date('2026-01-01T10:00:00Z'))));
+      return names;
+    };
+
+    it('without old photos yields per page of entries read, so a scan can stop', async () => {
+      const names = Array.from({ length: ORPHAN_PAGE_SIZE }, (_, i) => `k${i}`);
+      await Promise.all(names.map((name) => age(name, new Date('2026-01-01T12:30:00Z'))));
+
+      // The marker is the one entry over the page size.
+      await expect(collect(storage.listOlderThan(at))).resolves.toEqual([[], []]);
+    });
+
+    it('splits the keys into pages of the page size and the rest', async () => {
+      const names = await oldPhotos(ORPHAN_PAGE_SIZE + 1);
+
+      const pages = await collect(storage.listOlderThan(at));
+
+      // Where the marker falls in the read order decides the split.
+      expect(pages).toHaveLength(2);
+      expect(Math.max(...pages.map((page) => page.length))).toBeLessThanOrEqual(ORPHAN_PAGE_SIZE);
+      expect(pages.flat().sort()).toEqual(names.sort());
+    });
+
+    it('gives the first page, then a failure of the folder read is unavailable', async () => {
+      const names = await oldPhotos(ORPHAN_PAGE_SIZE);
+      const brokenDir = async function* () {
+        for (const name of names) yield await Promise.resolve({ name });
+        throw Object.assign(new Error('disk'), { code: 'EIO' });
+      };
+      jest
+        .mocked(fs.opendir)
+        .mockResolvedValueOnce(brokenDir() as unknown as Awaited<ReturnType<typeof fs.opendir>>);
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const seen: string[][] = [];
+
+      const scan = async () => {
+        for await (const page of storage.listOlderThan(at)) seen.push(page);
+      };
+
+      await expect(scan()).rejects.toMatchObject({ errorCode: 'EIO' });
+      expect(seen.map((page) => page.length)).toEqual([ORPHAN_PAGE_SIZE]);
+      jest.restoreAllMocks();
     });
   });
 });

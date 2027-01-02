@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -14,6 +15,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 
 import type { S3Settings } from '@/core/storage/s3/s3.settings';
 
+import { ORPHAN_PAGE_SIZE } from './photo-storage.constants';
 import { PhotoStorageUnavailableError } from './photo-storage.types';
 import { S3PhotoStorage } from './s3-photo-storage';
 
@@ -22,6 +24,12 @@ const KEY = 'a'.repeat(32);
 
 const s3Error = (name: string, status: number): Error =>
   Object.assign(new Error(`failed on ${BUCKET}`), { name, $metadata: { httpStatusCode: status } });
+
+const collect = async (pages: AsyncIterable<string[]>): Promise<string[][]> => {
+  const all: string[][] = [];
+  for await (const page of pages) all.push(page);
+  return all;
+};
 
 describe('S3PhotoStorage', () => {
   const client = new S3Client({ region: 'us-east-1' });
@@ -44,6 +52,34 @@ describe('S3PhotoStorage', () => {
     expect(JSON.stringify(logs)).not.toContain(KEY);
     expect(JSON.stringify(logs)).not.toContain(BUCKET);
   };
+
+  it('checks the bucket on start, a failure is logged and does not stop the app', async () => {
+    s3.on(HeadBucketCommand).rejects(s3Error('NoSuchBucket', 404));
+
+    await expect(storage.onModuleInit()).resolves.toBeUndefined();
+
+    expect(s3.commandCalls(HeadBucketCommand).map((call) => call.args[0].input)).toEqual([
+      { Bucket: BUCKET },
+    ]);
+    expect(logs).toEqual([
+      { message: 'Photo storage operation failed', operation: 'init', errorCode: 'NoSuchBucket' },
+    ]);
+    expectNoSecretsInLogs();
+  });
+
+  it('a misconfigured bucket stops the start when required, after the log', async () => {
+    s3.on(HeadBucketCommand).rejects(s3Error('NoSuchBucket', 404));
+    const strict = new S3PhotoStorage(client, {
+      bucket: BUCKET,
+      failStartOnMisconfiguration: true,
+    } as S3Settings);
+
+    await expect(strict.onModuleInit()).rejects.toThrow('NoSuchBucket');
+
+    expect(logs).toEqual([
+      expect.objectContaining({ operation: 'init', errorCode: 'NoSuchBucket' }) as unknown,
+    ]);
+  });
 
   it('write puts photos/<key> only if absent', async () => {
     s3.on(PutObjectCommand).resolves({});
@@ -148,10 +184,11 @@ describe('S3PhotoStorage', () => {
     expect(s3.commandCalls(DeleteObjectCommand)).toHaveLength(0);
   });
 
-  it('listOlderThan reads all pages, keeps old photo keys without the prefix', async () => {
-    const before = new Date('2026-01-01T12:00:00Z');
-    const old = new Date('2026-01-01T10:00:00Z');
-    const fresh = new Date('2026-01-01T12:30:00Z');
+  const before = new Date('2026-01-01T12:00:00Z');
+  const old = new Date('2026-01-01T10:00:00Z');
+  const fresh = new Date('2026-01-01T12:30:00Z');
+
+  it('listOlderThan gives a page of old photo keys, without the prefix, per LIST page', async () => {
     s3.on(ListObjectsV2Command)
       .resolvesOnce({
         Contents: [
@@ -170,23 +207,82 @@ describe('S3PhotoStorage', () => {
         IsTruncated: false,
       });
 
-    await expect(storage.listOlderThan(before)).resolves.toEqual(['old-1', 'old-2']);
+    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([['old-1'], ['old-2']]);
 
     expect(s3.commandCalls(ListObjectsV2Command).map((call) => call.args[0].input)).toEqual([
-      expect.objectContaining({ Bucket: BUCKET, Prefix: 'photos/' }),
+      expect.objectContaining({ Bucket: BUCKET, Prefix: 'photos/', MaxKeys: ORPHAN_PAGE_SIZE }),
       expect.objectContaining({ ContinuationToken: 'page-2' }),
     ]);
+  });
+
+  it('listOlderThan gives an empty page for a LIST page without old photos', async () => {
+    s3.on(ListObjectsV2Command)
+      .resolvesOnce({
+        Contents: [{ Key: 'photos/fresh', LastModified: fresh }],
+        IsTruncated: true,
+        NextContinuationToken: 'page-2',
+      })
+      .resolvesOnce({
+        Contents: [{ Key: 'photos/old-1', LastModified: old }],
+        IsTruncated: false,
+      });
+
+    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([[], ['old-1']]);
+  });
+
+  it('listOlderThan of an empty prefix gives one empty page', async () => {
+    s3.on(ListObjectsV2Command).resolves({ IsTruncated: false });
+
+    await expect(collect(storage.listOlderThan(before))).resolves.toEqual([[]]);
+  });
+
+  it('listOlderThan without old photos yields after each LIST page, so a scan can stop', async () => {
+    s3.on(ListObjectsV2Command)
+      .resolvesOnce({
+        Contents: [{ Key: 'photos/fresh', LastModified: fresh }],
+        IsTruncated: true,
+        NextContinuationToken: 'page-2',
+      })
+      .resolves({ IsTruncated: false });
+    const seen: string[][] = [];
+
+    for await (const page of storage.listOlderThan(before)) {
+      seen.push(page);
+      break;
+    }
+
+    expect(seen).toEqual([[]]);
+    expect(s3.commandCalls(ListObjectsV2Command)).toHaveLength(1);
   });
 
   it('listOlderThan failure is unavailable with the code', async () => {
     s3.on(ListObjectsV2Command).rejects(s3Error('AccessDenied', 403));
 
-    await expect(storage.listOlderThan(new Date('2026-01-01T12:00:00Z'))).rejects.toMatchObject({
+    await expect(collect(storage.listOlderThan(before))).rejects.toMatchObject({
       errorCode: 'AccessDenied',
     });
     expect(logs).toEqual([
       expect.objectContaining({ operation: 'list', errorCode: 'AccessDenied' }) as unknown,
     ]);
+    expectNoSecretsInLogs();
+  });
+
+  it('listOlderThan gives the first page, then fails on the second', async () => {
+    s3.on(ListObjectsV2Command)
+      .resolvesOnce({
+        Contents: [{ Key: 'photos/old-1', LastModified: old }],
+        IsTruncated: true,
+        NextContinuationToken: 'page-2',
+      })
+      .rejects(s3Error('ServiceUnavailable', 503));
+    const seen: string[][] = [];
+
+    const scan = async () => {
+      for await (const page of storage.listOlderThan(before)) seen.push(page);
+    };
+
+    await expect(scan()).rejects.toMatchObject({ errorCode: 'ServiceUnavailable' });
+    expect(seen).toEqual([['old-1']]);
     expectNoSecretsInLogs();
   });
 });

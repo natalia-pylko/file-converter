@@ -58,6 +58,7 @@ export class EmailChangeChallenge {
   attempts: number;
 
   /** Starts both the 10-minute lifetime and the 60 s resend pause. */
+  @Index('ix_email_change_challenges_last_sent_at')
   @Column({ name: 'last_sent_at', type: 'timestamptz' })
   lastSentAt: Date;
 

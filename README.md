@@ -165,6 +165,8 @@ With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on t
 
 `S3_REQUEST_TIMEOUT_MS` (10000, 1000-60000) limits connecting and waiting for the response headers of one attempt (2 attempts, a streamed write has one), and the silence on a socket until the body ends: a download whose S3 body stalls, or whose client stops reading, for that long is cut.
 
+**Startup check.** Each `s3` driver asks for the bucket (`HeadBucket`) when the app starts. In production a refusal (HTTP 3xx or 4xx except 408 and 429: no such bucket, wrong credentials, wrong endpoint path) or a host name that does not exist (`ENOTFOUND`) stops the start. No answer for another reason (refused connection, timeout, a mistyped port, a DNS server that is busy) and 5xx are only logged, and the app starts. The check does not prove the rights to write and delete.
+
 **Deploy checklist**
 
 - A private bucket: block all public access, no presigned or direct links
@@ -185,7 +187,7 @@ npm run start:otel
 Traces: Jaeger UI at http://localhost:16686 (service `file-converter`). Metrics: `docker compose logs -f otel-collector`.
 
 - **Spans:** HTTP request (with `app.request_id`), Fastify, SQL, Redis, Nest, and `transformation.run` around one conversion attempt
-- **Metrics:** `conversions` and `conversion.duration` (type, outcome, formats of a registered pair, error code), HTTP request duration by route
+- **Metrics:** `transformation.conversions` and `transformation.duration` (type, outcome, formats of a registered pair, error code), HTTP request duration by route
 - **Never sent:** headers (the client IP and User-Agent included), bodies, SQL parameter values, Redis keys and values, query values (`q=REDACTED`, also in Nest's `url.full`), user ids, file contents. `transformation.run` records only the error code; library spans (pg, Nest) may still carry an error message
 - **Off:** `OTEL_SDK_DISABLED=true`; sampling: `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`. Unit and e2e tests do not load the SDK
 - Locally the collector sends traces to Jaeger (in memory, lost on restart) and prints metrics (`debug` exporter); a production backend is configured in the collector, not in the app

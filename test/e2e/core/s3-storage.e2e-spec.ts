@@ -12,6 +12,7 @@ import {
 
 import type { ConfigService } from '@/core/config/config.service';
 import { createS3Client } from '@/core/storage/s3/create-s3-client';
+import { S3MisconfiguredError } from '@/core/storage/s3/s3-misconfigured.error';
 import { S3Settings } from '@/core/storage/s3/s3.settings';
 import { PhotoStorageUnavailableError } from '@/modules/users/common/photo-storage.types';
 import { S3PhotoStorage } from '@/modules/users/common/s3-photo-storage';
@@ -36,6 +37,12 @@ describe('S3 storage against MinIO (e2e)', () => {
       ...overrides,
     };
     return new S3Settings({ get: (name: string) => values[name] } as ConfigService);
+  };
+
+  const keysOf = async (pages: AsyncIterable<string[]>): Promise<string[]> => {
+    const keys: string[] = [];
+    for await (const page of pages) keys.push(...page);
+    return keys;
   };
 
   const save = (text: string): Promise<void> =>
@@ -138,6 +145,35 @@ describe('S3 storage against MinIO (e2e)', () => {
     }
   });
 
+  describe('check on start in production', () => {
+    const start = async (overrides: Record<string, unknown> = {}): Promise<void> => {
+      const settings = settingsWith({ NODE_ENV: 'production', ...overrides });
+      const own = createS3Client(settings);
+      try {
+        await new S3ResultStorage(own, settings).onModuleInit();
+        await new S3PhotoStorage(own, settings).onModuleInit();
+      } finally {
+        own.destroy();
+      }
+    };
+
+    it('starts with an existing bucket', async () => {
+      await expect(start()).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['a missing bucket', { S3_BUCKET: `${bucket}-absent` }],
+      ['a wrong password', { S3_SECRET_ACCESS_KEY: 'wrong-password' }],
+      ['an extra path in the endpoint', { S3_ENDPOINT: `${process.env.S3_ENDPOINT}/${bucket}` }],
+    ])('does not start with %s', async (_case, overrides) => {
+      await expect(start(overrides)).rejects.toBeInstanceOf(S3MisconfiguredError);
+    });
+
+    it('starts when the storage is unreachable', async () => {
+      await expect(start({ S3_ENDPOINT: 'http://localhost:1' })).resolves.toBeUndefined();
+    });
+  });
+
   describe('photos', () => {
     let photos: S3PhotoStorage;
     const future = new Date('2100-01-01T00:00:00Z');
@@ -182,8 +218,8 @@ describe('S3 storage against MinIO (e2e)', () => {
       await photos.write(key, Buffer.from('x'));
       await save('result');
 
-      await expect(photos.listOlderThan(future)).resolves.toEqual([key]);
-      await expect(photos.listOlderThan(past)).resolves.toEqual([]);
+      await expect(keysOf(photos.listOlderThan(future))).resolves.toEqual([key]);
+      await expect(keysOf(photos.listOlderThan(past))).resolves.toEqual([]);
     });
 
     it('a missing bucket is a failure', async () => {
@@ -191,7 +227,7 @@ describe('S3 storage against MinIO (e2e)', () => {
 
       await expect(absent.read(key)).resolves.toEqual({ status: 'unavailable' });
       await expect(absent.delete(key)).rejects.toMatchObject({ errorCode: 'NoSuchBucket' });
-      await expect(absent.listOlderThan(future)).rejects.toMatchObject({
+      await expect(keysOf(absent.listOlderThan(future))).rejects.toMatchObject({
         errorCode: 'NoSuchBucket',
       });
     });

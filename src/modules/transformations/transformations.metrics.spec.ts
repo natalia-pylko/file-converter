@@ -48,7 +48,7 @@ describe('TransformationsMetrics', () => {
     new TransformationsMetrics().record('success', FIELDS);
 
     const found = await collected();
-    const [count] = found.get('conversions')!.dataPoints;
+    const [count] = found.get('transformation.conversions')!.dataPoints;
     expect(count.value).toBe(1);
     expect(count.attributes).toEqual({
       'transformation.type': 'file',
@@ -56,7 +56,7 @@ describe('TransformationsMetrics', () => {
       'transformation.source_format': 'csv',
       'transformation.target_format': 'json',
     });
-    const duration = found.get('conversion.duration')!;
+    const duration = found.get('transformation.duration')!;
     expect(duration.descriptor.unit).toBe('ms');
     expect(duration.dataPoints[0].value).toMatchObject({ count: 1, sum: 7 });
   });
@@ -69,18 +69,18 @@ describe('TransformationsMetrics', () => {
     );
 
     const found = await collected();
-    expect(found.get('conversions')!.dataPoints[0].attributes).toEqual({
+    expect(found.get('transformation.conversions')!.dataPoints[0].attributes).toEqual({
       'transformation.type': 'file',
       'transformation.outcome': 'rejected',
       'error.type': 'format_unsupported',
     });
-    expect(found.get('conversion.duration')?.dataPoints ?? []).toEqual([]);
+    expect(found.get('transformation.duration')?.dataPoints ?? []).toEqual([]);
   });
 
   it('a 25 s conversion lands in the bucket up to 30 s', async () => {
     new TransformationsMetrics().record('success', { ...FIELDS, durationMs: 25_000 });
 
-    const [point] = (await collected()).get('conversion.duration')!.dataPoints;
+    const [point] = (await collected()).get('transformation.duration')!.dataPoints;
     const { buckets } = point.value as { buckets: { boundaries: number[]; counts: number[] } };
     expect(buckets.boundaries).toEqual(CONVERSION_DURATION_BUCKETS_MS);
     expect(buckets.boundaries[buckets.counts.indexOf(1)]).toBe(30_000);

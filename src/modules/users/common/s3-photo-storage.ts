@@ -8,16 +8,17 @@ import {
   paginateListObjectsV2,
 } from '@aws-sdk/client-s3';
 import type { S3Client } from '@aws-sdk/client-s3';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { errorCodeOrName } from '@/core/logging/error-code';
+import { checkS3Bucket } from '@/core/storage/s3/check-s3-bucket';
 import { classifyS3Error } from '@/core/storage/s3/classify-s3-error';
 import type { S3Settings } from '@/core/storage/s3/s3.settings';
 
 import { isPhotoKey } from './is-photo-key';
 import { PhotoStorage } from './photo-storage';
 import { photoStorageFailure } from './photo-storage-failure';
-import { PHOTO_KEY_PREFIX } from './photo-storage.constants';
+import { ORPHAN_PAGE_SIZE, PHOTO_KEY_PREFIX } from './photo-storage.constants';
 import {
   type PhotoDeleteResult,
   type PhotoReadResult,
@@ -26,7 +27,7 @@ import {
 
 /** S3-compatible storage: objects of one private bucket, shared by all instances. */
 @Injectable()
-export class S3PhotoStorage extends PhotoStorage {
+export class S3PhotoStorage extends PhotoStorage implements OnModuleInit {
   private readonly logger = new Logger(S3PhotoStorage.name);
 
   constructor(
@@ -34,6 +35,10 @@ export class S3PhotoStorage extends PhotoStorage {
     private readonly settings: S3Settings,
   ) {
     super();
+  }
+
+  async onModuleInit(): Promise<void> {
+    await checkS3Bucket(this.client, this.settings, (error) => this.storageFailure('init', error));
   }
 
   async read(key: string): Promise<PhotoReadResult> {
@@ -86,20 +91,20 @@ export class S3PhotoStorage extends PhotoStorage {
     return found ? 'deleted' : 'not_found';
   }
 
-  async listOlderThan(before: Date): Promise<string[]> {
+  async *listOlderThan(before: Date): AsyncGenerator<string[]> {
     const pages = paginateListObjectsV2(
-      { client: this.client },
+      { client: this.client, pageSize: ORPHAN_PAGE_SIZE },
       { Bucket: this.settings.bucket, Prefix: PHOTO_KEY_PREFIX },
     );
     try {
-      const keys: string[] = [];
       for await (const { Contents = [] } of pages) {
+        const keys: string[] = [];
         for (const { Key, LastModified } of Contents) {
           const key = (Key as string).slice(PHOTO_KEY_PREFIX.length);
           if (isPhotoKey(key) && (LastModified as Date) < before) keys.push(key);
         }
+        yield keys;
       }
-      return keys;
     } catch (error) {
       throw this.storageFailure('list', error);
     }

@@ -177,6 +177,20 @@ describe('S3ResultStorage', () => {
     expect(JSON.stringify(logs)).not.toContain(BUCKET);
   });
 
+  it('a misconfigured bucket stops the start when required, after the log', async () => {
+    s3.on(HeadBucketCommand).rejects(s3Error('NoSuchBucket', 404));
+    const strict = new S3ResultStorage(client, {
+      bucket: BUCKET,
+      failStartOnMisconfiguration: true,
+    } as S3Settings);
+
+    await expect(strict.onModuleInit()).rejects.toThrow('NoSuchBucket');
+
+    expect(logs).toEqual([
+      expect.objectContaining({ operation: 'init', errorCode: 'NoSuchBucket' }) as unknown,
+    ]);
+  });
+
   it('logs of a failed operation have neither the key nor the bucket', async () => {
     s3.on(GetObjectCommand).rejects(s3Error('AccessDenied', 403));
 
