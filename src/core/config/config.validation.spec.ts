@@ -21,6 +21,8 @@ const baseEnv = {
   DELETION_CHALLENGE_HMAC_KEY: 'd'.repeat(32),
   DELETION_CONFIRM_URL: 'http://localhost:5174/confirm-deletion',
   EMAIL_CHANGE_CONFIRM_URL: 'http://localhost:5174/confirm-email-change',
+  USER_LIST_CURSOR_ACTIVE_KEY_ID: 'current',
+  USER_LIST_CURSOR_HMAC_KEYS: `old:${'o'.repeat(32)},current:${'n'.repeat(32)}`,
   JWT_ISSUER: 'file-converter-api',
   JWT_AUDIENCE: 'file-converter-web',
   REGISTRATION_CONFIRM_URL: 'http://localhost:5174/confirm-email',
@@ -73,6 +75,9 @@ describe('configValidationSchema', () => {
       THROTTLE_USER_READ_FOREIGN_LIMIT: 60,
       THROTTLE_USER_UPDATE_TTL: 3600000,
       THROTTLE_USER_UPDATE_LIMIT: 30,
+      THROTTLE_USER_LIST_TTL: 60000,
+      THROTTLE_USER_LIST_LIMIT: 60,
+      THROTTLE_USER_LIST_IP_LIMIT: 120,
     });
   });
 
@@ -109,6 +114,9 @@ describe('configValidationSchema', () => {
     ['THROTTLE_USER_UPDATE_LIMIT', '2.5'],
     ['THROTTLE_USER_UPDATE_TTL', '-1'],
     ['THROTTLE_USER_UPDATE_TTL', 'hour'],
+    ['THROTTLE_USER_LIST_TTL', '0'],
+    ['THROTTLE_USER_LIST_LIMIT', '0'],
+    ['THROTTLE_USER_LIST_IP_LIMIT', '1.5'],
   ])('rejects %s=%s', (key, value) => {
     expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });
@@ -155,6 +163,8 @@ describe('configValidationSchema', () => {
     'EMAIL_CHANGE_CONFIRM_URL',
     'DELETION_CHALLENGE_HMAC_KEY',
     'DELETION_CONFIRM_URL',
+    'USER_LIST_CURSOR_ACTIVE_KEY_ID',
+    'USER_LIST_CURSOR_HMAC_KEYS',
   ] as const)('rejects a missing required variable %s', (key) => {
     expect(errorFor(without(key))).toContain(key);
   });
@@ -210,6 +220,36 @@ describe('configValidationSchema', () => {
     ['DELETION_CHALLENGE_HMAC_KEY', 'COOKIE_SECRET'],
   ] as const)('rejects %s equal to %s (one shared key is forbidden)', (key, other) => {
     expect(errorFor({ ...baseEnv, [key]: baseEnv[other] })).toContain(`"${key}" must differ from`);
+  });
+
+  it('rejects a bad cursor key ring without printing it', () => {
+    const error = errorFor({ ...baseEnv, USER_LIST_CURSOR_HMAC_KEYS: 'current:private-value' });
+
+    expect(error).toContain('"USER_LIST_CURSOR_HMAC_KEYS" key 1 must be at least 32 bytes');
+    expect(error).not.toContain('private-value');
+  });
+
+  it('rejects a cursor key ring without the active key', () => {
+    expect(errorFor({ ...baseEnv, USER_LIST_CURSOR_ACTIVE_KEY_ID: 'next' })).toContain(
+      'has no key with the active kid',
+    );
+  });
+
+  it.each([
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'CONFIRMATION_HMAC_SECRET',
+    'LOGIN_CHALLENGE_HMAC_KEY',
+    'EMAIL_CHANGE_HMAC_KEY',
+    'DELETION_CHALLENGE_HMAC_KEY',
+    'COOKIE_SECRET',
+  ] as const)('rejects a cursor key equal to %s, also when it is not the active one', (other) => {
+    const keys = `current:${'n'.repeat(32)},old:${baseEnv[other]}`;
+    const error = errorFor({ ...baseEnv, USER_LIST_CURSOR_HMAC_KEYS: keys });
+
+    expect(error).toContain('"USER_LIST_CURSOR_HMAC_KEYS" must differ from');
+    expect(error).not.toContain(baseEnv[other]);
   });
 
   it.each(['none', 'strict'])('accepts AUTH_COOKIE_SAME_SITE=%s', (value) => {

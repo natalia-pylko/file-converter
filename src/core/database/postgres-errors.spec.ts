@@ -3,7 +3,9 @@ import { QueryFailedError } from 'typeorm';
 import {
   isDatabaseUnavailable,
   isRestrictViolation,
+  isStatementTimeout,
   isUniqueViolation,
+  PG_QUERY_CANCELED,
   PG_RESTRICT_VIOLATION,
   PG_UNIQUE_VIOLATION,
 } from './postgres-errors';
@@ -46,6 +48,14 @@ describe('isRestrictViolation', () => {
   });
 });
 
+describe('isStatementTimeout', () => {
+  it('tells a cancelled query from other failures', () => {
+    expect(isStatementTimeout(queryError({ code: PG_QUERY_CANCELED }))).toBe(true);
+    expect(isStatementTimeout(queryError({ code: '57P01' }))).toBe(false);
+    expect(isStatementTimeout(new Error('boom'))).toBe(false);
+  });
+});
+
 describe('isDatabaseUnavailable', () => {
   const db = { host: 'db.internal', port: 5432 };
   const withFields = (fields: object) => Object.assign(new Error('connect failed'), fields);
@@ -56,6 +66,10 @@ describe('isDatabaseUnavailable', () => {
       expect(isDatabaseUnavailable(withFields({ code }), db)).toBe(true);
     },
   );
+
+  it('counts a query cancelled by statement_timeout: 503, not 500', () => {
+    expect(isDatabaseUnavailable(queryError({ code: PG_QUERY_CANCELED }), db)).toBe(true);
+  });
 
   it('looks inside a QueryFailedError', () => {
     expect(isDatabaseUnavailable(queryError({ code: '57P01' }), db)).toBe(true);

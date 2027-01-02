@@ -140,6 +140,33 @@ describe('users table: profile columns and statuses (e2e)', () => {
     const rows = await db.query<unknown[]>('SELECT status, password_hash FROM users');
     expect(rows).toEqual([{ status: 'deleted', password_hash: null }]);
   });
+
+  it('has the five indexes of the user list, exactly as the list queries need them', async () => {
+    const rows = await db.query<{ indexdef: string }[]>(
+      `SELECT indexdef FROM pg_indexes
+       WHERE schemaname = 'public' AND indexname LIKE 'users\\_list\\_%' ORDER BY indexname`,
+    );
+    const on = 'ON public.users USING btree';
+    expect(rows.map((r) => r.indexdef)).toEqual([
+      `CREATE INDEX users_list_created_id_idx ${on} (created_at, id)`,
+      `CREATE INDEX users_list_email_prefix_idx ${on} (email text_pattern_ops)`,
+      `CREATE INDEX users_list_name_prefix_idx ${on} (lower(NORMALIZE(display_name, NFC)) text_pattern_ops) WHERE (display_name IS NOT NULL)`,
+      `CREATE INDEX users_list_status_created_id_idx ${on} (status, created_at, id)`,
+      `CREATE INDEX users_list_status_id_created_idx ${on} (status, id, created_at)`,
+    ]);
+  });
+
+  it('keeps statistics on the name expression: without them the name index is not used', async () => {
+    const rows = await db.query<{ def: string }[]>(
+      `SELECT pg_get_statisticsobjdef(oid) AS def FROM pg_statistic_ext
+       WHERE stxname = 'users_list_name_prefix_stats'`,
+    );
+    expect(rows).toEqual([
+      {
+        def: 'CREATE STATISTICS public.users_list_name_prefix_stats ON lower(NORMALIZE(display_name, NFC)) FROM users',
+      },
+    ]);
+  });
 });
 
 describe('deletion_jobs table (e2e)', () => {

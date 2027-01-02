@@ -7,7 +7,7 @@ import {
   DISPLAY_NAME_MAX_CODE_POINTS,
   isValidDisplayName,
   normalizeDisplayName,
-} from './normalize-display-name';
+} from '../common/normalize-display-name';
 
 export const DISPLAY_NAME_MESSAGE = `displayName must be 1-${DISPLAY_NAME_MAX_CODE_POINTS} characters after trimming, without control characters; send null to clear it`;
 
