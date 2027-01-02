@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 
-import { generateLinkSecret, generateOtp } from './challenge-secrets';
+import { generateLinkSecret, generateOtp, generateSecret } from './challenge-secrets';
+import { ConfirmationMethod } from './confirmation-method.enum';
 
 jest.mock('node:crypto', () => ({
   ...jest.requireActual<typeof crypto>('node:crypto'),
@@ -35,5 +36,14 @@ describe('generateLinkSecret', () => {
     expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(secret, 'base64url')).toHaveLength(32);
     expect(generateLinkSecret()).not.toBe(secret);
+  });
+});
+
+describe('generateSecret', () => {
+  it('gives a 6-digit code for OTP and a 43-char secret for a link', () => {
+    jest.mocked(crypto.randomInt as unknown as jest.Mock<number>).mockReturnValue(4217);
+
+    expect(generateSecret(ConfirmationMethod.Otp)).toBe('004217');
+    expect(generateSecret(ConfirmationMethod.MagicLink)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 });

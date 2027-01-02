@@ -17,6 +17,7 @@ import {
   UserNotFoundException,
 } from '../users.exceptions';
 import { UsersService } from '../users.service';
+import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-change-challenge.revoker';
 import { ProfileChanges } from '../users.types';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserUpdateAudit } from './user-update.audit';
@@ -42,6 +43,7 @@ export class UserUpdateService {
     private readonly users: UsersService,
     private readonly runner: PolicyChangeRunner,
     private readonly loginChallenges: LoginChallengeRevoker,
+    private readonly emailChanges: EmailChangeChallengeRevoker,
     private readonly settings: UsersSettings,
     private readonly audit: UserUpdateAudit,
     config: ConfigService,
@@ -107,9 +109,18 @@ export class UserUpdateService {
     }
 
     await this.users.applyProfileChanges(targetUserId, changes);
+    // Same transaction, after the user row (lock order: policy → user → challenges).
+    // Email and `blocked` in one PATCH: the email reasons win in the log; every code stops either way.
+    if (changes.email !== undefined) {
+      // Course 1.3.1 step 11: an old self-service letter must not change the email again.
+      await this.emailChanges.revokeForAdminOverride(targetUserId);
+      // A login code sent to the old address must not finish a login either.
+      await this.loginChallenges.revokeForEmailChange(targetUserId);
+    }
     if (changes.status === UserStatus.Blocked) {
-      // Access and refresh already stop on the status; an emailed login code must stop too.
+      // Access and refresh already stop on the status; emailed codes must stop too (course step 12).
       await this.loginChallenges.revokeForInactiveUser(targetUserId);
+      await this.emailChanges.revokeForInactiveUser(targetUserId);
     }
     // Same transaction, row still locked: reads the new `updated_at` set by the database.
     const updated = await this.users.findProfileByIdWithLock(targetUserId);

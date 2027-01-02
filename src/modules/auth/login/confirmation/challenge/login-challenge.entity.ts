@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 
 import { User } from '../../../../users/user.entity';
-import { ConfirmationMethod } from '../../../email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '../../../../../core/email-challenge/confirmation-method.enum';
 import { LoginChallengeConsumedReason } from './login-challenge-consumed-reason.enum';
 
 // Relative imports on purpose: the TypeORM CLI loads entity files without the `@/` alias.

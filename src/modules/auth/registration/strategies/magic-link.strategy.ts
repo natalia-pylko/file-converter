@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
 import { MailMessage } from '@/core/mail/mail.service';
-import { generateLinkSecret } from '@/modules/auth/email-challenge/challenge-secrets';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { CONFIRMATION_TTL_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
+import { generateLinkSecret } from '@/core/email-challenge/challenge-secrets';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { CONFIRMATION_TTL_SECONDS } from '@/core/email-challenge/email-challenge.policy';
 import { RegistrationSettings } from '@/modules/auth/registration/registration-settings';
 
 import { ConfirmationStrategy } from './confirmation.strategy';

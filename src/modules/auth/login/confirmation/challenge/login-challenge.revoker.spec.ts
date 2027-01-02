@@ -15,4 +15,17 @@ describe('LoginChallengeRevoker', () => {
       expect.any(Date),
     );
   });
+
+  it('consumes every open attempt as email_changed when the address changes', async () => {
+    const repository = { consumeOpenByUserId: jest.fn().mockResolvedValue(1) };
+    const revoker = new LoginChallengeRevoker(repository as unknown as LoginChallengesRepository);
+
+    await revoker.revokeForEmailChange('user-1');
+
+    expect(repository.consumeOpenByUserId).toHaveBeenCalledWith(
+      'user-1',
+      LoginChallengeConsumedReason.EmailChanged,
+      expect.any(Date),
+    );
+  });
 });

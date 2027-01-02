@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 
 import { codedErrorBody } from '@/core/http/errors/error-response.dto';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 /** 503 after COMMIT: the attempt stays, so the body says how to continue (course 1.3.1), never the secret. */
 export class LoginConfirmationEmailNotSentException extends ServiceUnavailableException {

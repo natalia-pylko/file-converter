@@ -1,6 +1,8 @@
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DataSource } from 'typeorm';
 
+import { EMAIL_CHANGE_CHALLENGES_OPEN_UNIQUE } from '@/modules/users/email-change/challenge/email-change-challenge.entity';
+import { EmailChangeConsumedReason } from '@/modules/users/email-change/challenge/email-change-consumed-reason.enum';
 import { UserStatus } from '@/modules/users/user-status.enum';
 import { USERS_DISPLAY_NAME_CHECK } from '@/modules/users/user.entity';
 
@@ -79,5 +81,86 @@ describe('users table: profile columns and statuses (e2e)', () => {
     await expect(insert('d@example.com', { display_name: '' })).rejects.toThrow(
       new RegExp(USERS_DISPLAY_NAME_CHECK),
     );
+  });
+});
+
+describe('email_change_challenges table (e2e)', () => {
+  let app: NestFastifyApplication;
+  let db: DataSource;
+  let userId: string;
+
+  const openChallenge = (columns: Record<string, unknown> = {}) => {
+    const all = {
+      user_id: userId,
+      new_email: 'new@example.com',
+      method: 'otp',
+      secret_hash: 'h'.repeat(64),
+      last_sent_at: new Date('2026-12-18T10:00:00Z'),
+      ...columns,
+    };
+    const keys = Object.keys(all);
+    const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
+    return db.query(
+      `INSERT INTO email_change_challenges (${keys.join(', ')}) VALUES (${placeholders})`,
+      Object.values(all),
+    );
+  };
+  const closed = { consumed_at: new Date('2026-12-18T10:01:00Z'), consumed_reason: 'replaced' };
+  const count = async (): Promise<string> => {
+    const [row] = await db.query<{ count: string }[]>(
+      'SELECT count(*) FROM email_change_challenges',
+    );
+    return row.count;
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    db = app.get(DataSource);
+  });
+
+  beforeEach(async () => {
+    await truncateTables(app, 'email_change_challenges', 'users');
+    const [row] = await db.query<{ id: string }[]>(
+      `INSERT INTO users (email, password_hash) VALUES ('old@example.com', 'x') RETURNING id`,
+    );
+    userId = row.id;
+  });
+
+  afterAll(() => app.close());
+
+  it('allows only one open challenge per user (partial unique index)', async () => {
+    await openChallenge();
+    await expect(openChallenge({ new_email: 'other@example.com' })).rejects.toThrow(
+      new RegExp(EMAIL_CHANGE_CHALLENGES_OPEN_UNIQUE),
+    );
+  });
+
+  it('keeps closed challenges as history next to an open one', async () => {
+    await openChallenge(closed);
+    await openChallenge(closed);
+    await openChallenge();
+    expect(await count()).toBe('3');
+  });
+
+  it('rejects consumed_at without a reason and a reason without consumed_at', async () => {
+    await expect(openChallenge({ consumed_at: new Date() })).rejects.toThrow(
+      /ck_email_change_challenges_consumed/,
+    );
+    await expect(openChallenge({ consumed_reason: 'replaced' })).rejects.toThrow(
+      /ck_email_change_challenges_consumed/,
+    );
+  });
+
+  it('accepts every consumed reason of the course', async () => {
+    for (const reason of Object.values(EmailChangeConsumedReason)) {
+      await openChallenge({ ...closed, consumed_reason: reason });
+    }
+    expect(await count()).toBe(String(Object.values(EmailChangeConsumedReason).length));
+  });
+
+  it('is removed together with its user (ON DELETE CASCADE)', async () => {
+    await openChallenge();
+    await db.query('DELETE FROM users WHERE id = $1', [userId]);
+    expect(await count()).toBe('0');
   });
 });

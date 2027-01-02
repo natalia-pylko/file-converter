@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 
 import { ConfigService } from '@/core/config/config.service';
 import { KeyedHmac } from '@/core/crypto/keyed-hmac';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
 
 import { AuthAudit } from './auth-audit';
 

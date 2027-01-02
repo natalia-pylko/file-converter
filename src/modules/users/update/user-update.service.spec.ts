@@ -6,6 +6,7 @@ import { PolicyChangeRunner } from '@/modules/rbac/admin/common/policy-change.ru
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
 
 import { UsersSettings } from '../common/users-settings';
+import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-change-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import {
   EmailTakenException,
@@ -43,7 +44,8 @@ describe('UserUpdateService', () => {
   };
   const users = { findProfileByIdWithLock: jest.fn(), applyProfileChanges: jest.fn() };
   const runner = { run: jest.fn() };
-  const loginChallenges = { revokeForInactiveUser: jest.fn() };
+  const loginChallenges = { revokeForInactiveUser: jest.fn(), revokeForEmailChange: jest.fn() };
+  const emailChanges = { revokeForAdminOverride: jest.fn(), revokeForInactiveUser: jest.fn() };
   const audit = {
     updated: jest.fn(),
     unchanged: jest.fn(),
@@ -56,6 +58,7 @@ describe('UserUpdateService', () => {
     users as unknown as UsersService,
     runner as unknown as PolicyChangeRunner,
     loginChallenges as unknown as LoginChallengeRevoker,
+    emailChanges as unknown as EmailChangeChallengeRevoker,
     { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
     audit as unknown as UserUpdateAudit,
     config as unknown as ConfigService,
@@ -166,12 +169,20 @@ describe('UserUpdateService', () => {
       return result;
     });
     users.applyProfileChanges.mockImplementation(() => order.push('update'));
-    loginChallenges.revokeForInactiveUser.mockImplementation(() => order.push('revoke'));
+    loginChallenges.revokeForInactiveUser.mockImplementation(() => order.push('revoke login'));
+    emailChanges.revokeForInactiveUser.mockImplementation(() => order.push('revoke email change'));
     rows(base, { ...base, status: UserStatus.Blocked });
 
     await service.update(id, body({ status: UserStatus.Blocked }), ctx);
 
-    expect(order).toEqual(['policy lock', 'update', 'revoke', 'last-manager check']);
+    expect(order).toEqual([
+      'policy lock',
+      'update',
+      'revoke login',
+      'revoke email change',
+      'last-manager check',
+    ]);
+    expect(emailChanges.revokeForAdminOverride).not.toHaveBeenCalled();
     expect(audit.statusChanged).toHaveBeenCalledWith(
       UserStatus.Active,
       UserStatus.Blocked,
@@ -196,6 +207,31 @@ describe('UserUpdateService', () => {
 
     expect(runner.run).not.toHaveBeenCalled();
     expect(loginChallenges.revokeForInactiveUser).not.toHaveBeenCalled();
+  });
+
+  it('a direct email change closes the open email change as admin_override and the login code', async () => {
+    const order: string[] = [];
+    users.applyProfileChanges.mockImplementation(() => order.push('update'));
+    emailChanges.revokeForAdminOverride.mockImplementation(() => order.push('admin_override'));
+    loginChallenges.revokeForEmailChange.mockImplementation(() => order.push('email_changed'));
+    rows(base, { ...base, email: 'new@example.com' });
+
+    await service.update(id, body({ email: 'new@example.com' }), ctx);
+
+    expect(order).toEqual(['update', 'admin_override', 'email_changed']);
+    expect(emailChanges.revokeForAdminOverride).toHaveBeenCalledWith(id);
+    expect(loginChallenges.revokeForEmailChange).toHaveBeenCalledWith(id);
+    expect(emailChanges.revokeForInactiveUser).not.toHaveBeenCalled();
+  });
+
+  it('the same email (no-op) or a display name change revokes nothing', async () => {
+    rows(base);
+    await service.update(id, body({ email: base.email }), ctx);
+    rows(base, { ...base, displayName: 'Grace' });
+    await service.update(id, body({ displayName: 'Grace' }), ctx);
+
+    expect(emailChanges.revokeForAdminOverride).not.toHaveBeenCalled();
+    expect(loginChallenges.revokeForEmailChange).not.toHaveBeenCalled();
   });
 
   it('the last RBAC admin: 409 from the runner is logged as last_manager', async () => {

@@ -25,13 +25,13 @@ import {
   TokenSigningFailedException,
   TooManyLoginFailuresException,
 } from '@/modules/auth/auth.exceptions';
-import { ConfirmationMethod } from '@/modules/auth/email-challenge/confirmation-method.enum';
-import { ConfirmationRequiredResponseDto } from '@/modules/auth/email-challenge/confirmation-required-response.dto';
+import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.enum';
+import { ConfirmationRequiredResponseDto } from '@/core/email-challenge/confirmation-required-response.dto';
 import {
   InvalidConfirmationException,
   ResendCooldownException,
-} from '@/modules/auth/email-challenge/email-challenge.exceptions';
-import { RESEND_COOLDOWN_SECONDS } from '@/modules/auth/email-challenge/email-challenge.policy';
+} from '@/core/email-challenge/email-challenge.exceptions';
+import { RESEND_COOLDOWN_SECONDS } from '@/core/email-challenge/email-challenge.policy';
 import {
   INVALID_ATTEMPT_ID_MESSAGE,
   INVALID_CODE_MESSAGE,

@@ -1,15 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
-
-import { ConfirmMagicLinkDto } from '@/modules/auth/registration/dto/confirm-magic-link.dto';
-import { ConfirmOtpDto } from '@/modules/auth/registration/dto/confirm-otp.dto';
+import { IsString, IsUUID, Matches } from 'class-validator';
 
 import { ConfirmBodyPipe } from './confirm-body.pipe';
+
+// Test pair shaped like the registration DTOs: core must not import feature modules.
+class ConfirmOtpDto {
+  @IsUUID(undefined, { message: 'attemptId must be a UUID' })
+  attemptId: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code: string;
+}
+
+class ConfirmMagicLinkDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/, { message: 'token is malformed' })
+  token: string;
+}
 
 const ATTEMPT_ID = '6f1c2a4e-8b7d-4c3e-9a1f-2b3c4d5e6f70';
 const TOKEN = 'q3Zr1dC0b8yXnV6m2Lk9Pw4sT7aE5hJ0uF1gR2iO3pM';
 
 describe('ConfirmBodyPipe', () => {
-  // Registration DTOs as a real pair; the pipe itself knows no concrete DTO.
   const pipe = new ConfirmBodyPipe(ConfirmOtpDto, ConfirmMagicLinkDto);
 
   /** The 400 response body the client would get. */
@@ -77,5 +90,23 @@ describe('ConfirmBodyPipe', () => {
         'code must be 6 digits',
       ]) as unknown,
     });
+  });
+
+  it('another id field (email change: challengeId) is part of the "not both" rule', async () => {
+    class ChallengeOtpDto {
+      @IsUUID()
+      challengeId: string;
+
+      @IsString()
+      code: string;
+    }
+    const challengePipe = new ConfirmBodyPipe(ChallengeOtpDto, ConfirmMagicLinkDto, 'challengeId');
+
+    await expect(
+      challengePipe.transform({ token: TOKEN, challengeId: ATTEMPT_ID }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      challengePipe.transform({ challengeId: ATTEMPT_ID, code: '004217' }),
+    ).resolves.toBeInstanceOf(ChallengeOtpDto);
   });
 });

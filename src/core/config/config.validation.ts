@@ -115,6 +115,18 @@ export const configValidationSchema = Joi.object<Config>({
   ),
   LOGIN_CONFIRM_URL: confirmUrl(),
 
+  // Email change (3.1.5): always confirmed by a letter to the new address; own key, never shared.
+  EMAIL_CHANGE_METHOD: Joi.string().valid('otp', 'magic_link').optional().default('otp'),
+  EMAIL_CHANGE_HMAC_KEY: secretKey(
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'CONFIRMATION_HMAC_SECRET',
+    'LOGIN_CHALLENGE_HMAC_KEY',
+    'COOKIE_SECRET',
+  ),
+  EMAIL_CHANGE_CONFIRM_URL: confirmUrl(),
+
   // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),
   SMTP_PORT: Joi.number().port().required(),
