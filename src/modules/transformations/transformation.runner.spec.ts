@@ -32,6 +32,7 @@ describe('TransformationRunner', () => {
   let record: jest.Mock<Promise<boolean>, [NewTransformation]>;
   let convert: jest.Mock<ReturnType<Converter['convert']>, [ConversionTask]>;
   let runner: TransformationRunner;
+  let log: jest.SpyInstance;
   const input: ReceivedInput = { source: 'a', target: 'b', inputSize: 5 };
 
   const receive = async (inputPath: string): Promise<ReceivedInput> => {
@@ -50,7 +51,8 @@ describe('TransformationRunner', () => {
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), 'runner-'));
     // The audit has its own spec.
-    for (const level of ['log', 'warn', 'error'] as const) {
+    log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    for (const level of ['warn', 'error'] as const) {
       jest.spyOn(Logger.prototype, level).mockImplementation();
     }
     rows = [];
@@ -120,23 +122,66 @@ describe('TransformationRunner', () => {
     await until(async () => (await leftFiles()).length === 0);
   });
 
-  it.each<[ConversionErrorCode, unknown]>([
-    ['invalid_encoding', 'invalid_encoding'],
-    ['invalid_syntax', 'invalid_syntax'],
-    ['unsupported_structure', 'unsupported_structure'],
-    ['binary_content', 'binary_content'],
-    ['result_too_large', 'result_too_large'],
-    ['document_too_complex', 'document_too_complex'],
-    ['timeout', 'conversion_timeout'],
-    ['temp_area_unavailable', 'temp_area_unavailable'],
-    ['internal_error', 500],
-  ])('failure %s: an error row, the client gets %s, no files left', async (code, expected) => {
-    convert.mockResolvedValue({ ok: false, code });
+  it.each<[ConversionErrorCode, number, string | undefined]>([
+    ['invalid_encoding', 400, 'invalid_encoding'],
+    ['invalid_syntax', 400, 'invalid_syntax'],
+    ['unsupported_structure', 400, 'unsupported_structure'],
+    ['binary_content', 415, 'binary_content'],
+    ['result_too_large', 413, 'result_too_large'],
+    ['document_too_complex', 413, 'document_too_complex'],
+    ['corrupted_image', 400, 'corrupted_image'],
+    ['animated_image', 400, 'animated_image'],
+    ['unsupported_dimensions', 400, 'unsupported_dimensions'],
+    ['content_mismatch', 415, 'content_mismatch'],
+    ['converter_unavailable', 503, 'converter_unavailable'],
+    ['timeout', 504, 'conversion_timeout'],
+    ['temp_area_unavailable', 503, 'temp_area_unavailable'],
+    ['internal_error', 500, undefined],
+  ])(
+    'failure %s: an error row, the client gets %s %s, no files left',
+    async (code, status, expected) => {
+      convert.mockResolvedValue({ ok: false, code });
 
-    expect(await codeOf(run())).toBe(expected);
+      const error: unknown = await run().catch((caught: unknown) => caught);
+      if (!(error instanceof HttpException)) throw new Error(`not an HTTP error: ${String(error)}`);
+      expect(error.getStatus()).toBe(status);
+      expect(error.getResponse()).toMatchObject({
+        statusCode: status,
+        ...(expected && { code: expected }),
+      });
 
-    expect(rows).toEqual([expect.objectContaining({ result: { errorCode: code } })]);
-    expect(await leftFiles()).toEqual([]);
+      expect(rows).toEqual([expect.objectContaining({ result: { errorCode: code } })]);
+      expect(await leftFiles()).toEqual([]);
+    },
+  );
+
+  it('the options of the request reach the converter', async () => {
+    const options = { quality: 40, background: '#000000' };
+
+    (await run(async (path) => ({ ...(await receive(path)), options }))).stream.destroy();
+
+    expect(convert.mock.calls[0][0].options).toEqual(options);
+  });
+
+  it('the dimensions of an image are logged', async () => {
+    convert.mockImplementation(async ({ outputPath }) => {
+      await writeFile(outputPath, 'result');
+      return { ok: true, contentType: 'image/b', extension: 'b', size: 6, width: 20, height: 10 };
+    });
+
+    (await run()).stream.destroy();
+
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ outputSize: 6, width: 20, height: 10 }),
+    );
+  });
+
+  it('no dimensions in the log of another kind of file', async () => {
+    (await run()).stream.destroy();
+
+    const [entry] = log.mock.calls[0] as [object];
+    expect(entry).not.toHaveProperty('width');
+    expect(entry).not.toHaveProperty('height');
   });
 
   it('the converter gets a signal that fires after the timeout', async () => {

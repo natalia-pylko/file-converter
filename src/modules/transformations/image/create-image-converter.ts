@@ -1,0 +1,26 @@
+import type { Converter } from '../converter.types';
+import { TransformationType } from '../transformation-type.enum';
+import { DEFAULT_BACKGROUND, DEFAULT_QUALITY, IMAGE_OUTPUTS } from './image-format.constants';
+import type { ImageSource, ImageTarget } from './image-format.types';
+import type { ImageConversionProcesses } from './process/image-conversion.processes';
+
+export const createImageConverter = (
+  source: ImageSource,
+  target: ImageTarget,
+  processes: ImageConversionProcesses,
+  maxOutputBytes: number,
+): Converter => ({
+  type: TransformationType.Image,
+  source,
+  target,
+  convert: async ({ inputPath, outputPath, signal, options = {} }) => {
+    const { quality = DEFAULT_QUALITY, background = DEFAULT_BACKGROUND } = options;
+    const job = { source, target, inputPath, outputPath, maxOutputBytes, quality, background };
+    const result = await processes.run(job, signal);
+    if (!result.ok) {
+      return { ok: false, code: result.code };
+    }
+    const { size, width, height } = result;
+    return { ok: true, size, width, height, ...IMAGE_OUTPUTS[target] };
+  },
+});

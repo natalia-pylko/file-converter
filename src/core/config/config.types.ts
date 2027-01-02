@@ -115,6 +115,10 @@ export interface Config {
   TRANSFORM_POOL_THREADS: number;
   TRANSFORM_POOL_QUEUE: number;
   TRANSFORM_WORKER_MEMORY_MB: number;
+  TRANSFORM_PNG_MAX_BYTES: number;
+  TRANSFORM_JPEG_MAX_BYTES: number;
+  TRANSFORM_IMAGE_PROCESSES: number;
+  TRANSFORM_IMAGE_QUEUE: number;
 
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;

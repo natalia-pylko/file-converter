@@ -102,6 +102,14 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **History:** `transformations` keeps the formats, sizes, duration and error code of every attempt with a known pair, never the content or the file name. No row, no result (503)
 - **A new kind of file:** register `Converter`s in `ConverterRegistry` and call `TransformationRunner` from the route; the shared part does not change
 
+### Images
+
+- **Routes** (the same permission): `POST /api/images/convert` converts PNG to JPEG or JPEG to PNG, `GET /api/images/convert/formats` lists the directions
+- **Request:** multipart with `file` (`.png`, `.jpg`, `.jpeg`; extension, MIME type and content must agree), `targetFormat` (`png`, `jpeg`), optional `save` and `options`. `options` is JSON, only for a JPEG result: `{"quality":85,"background":"#ffffff"}` (these are the defaults; `quality` 1–100). An unknown or inapplicable field is 400 `invalid_options`
+- **Result:** encoded anew with EXIF orientation applied; EXIF, GPS and the color profile are dropped, so shades may differ slightly from a file with a wide-gamut profile. Transparent pixels take `background` in JPEG
+- **Limits:** input `TRANSFORM_{PNG,JPEG}_MAX_BYTES` (10 MiB each), each side at most 4096 pixels (checked from the header, before decoding), the same result limit and 30 seconds as for text. Animated PNG is refused
+- **Processes:** native image code cannot be interrupted, so each conversion runs in its own child process, killed at the timeout. `TRANSFORM_IMAGE_PROCESSES` (2) run at once, `TRANSFORM_IMAGE_QUEUE` (8) wait, the next gets 503 `conversion_busy`. They come on top of the text threads and have no memory limit of their own: limit the memory of the container
+
 ## Libraries
 
 | Purpose     | Library                              |

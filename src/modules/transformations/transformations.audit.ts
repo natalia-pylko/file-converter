@@ -7,7 +7,7 @@ import type { AttemptFields } from './transformations.types';
 
 const UNEXPECTED = 'internal_error';
 /** Not the document's fault: someone has to look at the service. */
-const SERVICE_FAILURES = ['timeout', 'temp_area_unavailable', UNEXPECTED];
+const SERVICE_FAILURES = ['timeout', 'temp_area_unavailable', 'converter_unavailable', UNEXPECTED];
 
 /** Course 1.5: every attempt once; never the content, the file name, a path or a library message. */
 @Injectable()

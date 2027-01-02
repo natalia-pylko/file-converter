@@ -2,13 +2,18 @@ import { type HttpException, InternalServerErrorException } from '@nestjs/common
 
 import type { ConversionErrorCode } from './converter.types';
 import {
+  AnimatedImageException,
   BinaryContentException,
+  ContentMismatchException,
   ConversionTimeoutException,
+  ConverterUnavailableException,
+  CorruptedImageException,
   DocumentTooComplexException,
   InvalidEncodingException,
   InvalidSyntaxException,
   ResultTooLargeException,
   TempAreaUnavailableException,
+  UnsupportedDimensionsException,
   UnsupportedStructureException,
 } from './transformations.exceptions';
 
@@ -19,8 +24,13 @@ const EXCEPTIONS: Record<ConversionErrorCode, new () => HttpException> = {
   binary_content: BinaryContentException,
   result_too_large: ResultTooLargeException,
   document_too_complex: DocumentTooComplexException,
+  corrupted_image: CorruptedImageException,
+  animated_image: AnimatedImageException,
+  unsupported_dimensions: UnsupportedDimensionsException,
+  content_mismatch: ContentMismatchException,
   timeout: ConversionTimeoutException,
   temp_area_unavailable: TempAreaUnavailableException,
+  converter_unavailable: ConverterUnavailableException,
   internal_error: InternalServerErrorException,
 };
 

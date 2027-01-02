@@ -66,6 +66,10 @@ describe('configValidationSchema', () => {
       TRANSFORM_POOL_THREADS: 2,
       TRANSFORM_POOL_QUEUE: 8,
       TRANSFORM_WORKER_MEMORY_MB: 1024,
+      TRANSFORM_PNG_MAX_BYTES: 10485760,
+      TRANSFORM_JPEG_MAX_BYTES: 10485760,
+      TRANSFORM_IMAGE_PROCESSES: 2,
+      TRANSFORM_IMAGE_QUEUE: 8,
       SMTP_SECURE: false,
       THROTTLE_LOGIN_TTL: 60000,
       THROTTLE_LOGIN_LIMIT: 30,
@@ -361,6 +365,11 @@ describe('configValidationSchema', () => {
     ['TRANSFORM_POOL_THREADS', '33'],
     ['TRANSFORM_POOL_QUEUE', '-1'],
     ['TRANSFORM_WORKER_MEMORY_MB', '255'],
+    ['TRANSFORM_PNG_MAX_BYTES', '52428801'],
+    ['TRANSFORM_JPEG_MAX_BYTES', '0'],
+    ['TRANSFORM_IMAGE_PROCESSES', '0'],
+    ['TRANSFORM_IMAGE_PROCESSES', '33'],
+    ['TRANSFORM_IMAGE_QUEUE', '-1'],
   ])('rejects %s=%s', (key, value) => {
     expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });

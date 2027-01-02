@@ -8,7 +8,7 @@ import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 
 import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
-import type { ConversionOutcome, Converter } from './converter.types';
+import type { ConversionOptions, ConversionOutcome, Converter } from './converter.types';
 import { RecordedFailure } from './recorded-failure.error';
 import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
 import { TempFiles } from './temp/temp-files';
@@ -84,7 +84,7 @@ export class TransformationRunner {
   private async process(
     attempt: AttemptFields,
     files: TempPair,
-    { source, target, inputSize }: ReceivedInput,
+    { source, target, inputSize, options }: ReceivedInput,
   ): Promise<FinishedTransformation> {
     const { transformationId: id, userId, type } = attempt;
     Object.assign(attempt, { sourceFormat: source, targetFormat: target, inputSize });
@@ -94,7 +94,7 @@ export class TransformationRunner {
     }
     const startedAt = new Date();
     const started = performance.now();
-    const outcome = await this.convert(converter, files);
+    const outcome = await this.convert(converter, files, options);
     // Not from the wall clock, which may be moved while the conversion runs.
     const durationMs = Math.round(performance.now() - started);
     attempt.durationMs = durationMs;
@@ -119,19 +119,21 @@ export class TransformationRunner {
       if (outcome.causeCode) attempt.causeCode = outcome.causeCode;
       throw new RecordedFailure(outcome.code);
     }
-    const { contentType, extension, size, file } = outcome;
-    this.audit.succeeded({ ...attempt, outputSize: size });
+    const { contentType, extension, size, width, height, file } = outcome;
+    const dimensions = width !== undefined && height !== undefined ? { width, height } : {};
+    this.audit.succeeded({ ...attempt, outputSize: size, ...dimensions });
     return { id, contentType, extension, size, stream: file.createReadStream() };
   }
 
   private async convert(
     converter: Converter,
     { inputPath, outputPath }: TempPair,
+    options: ConversionOptions | undefined,
   ): Promise<OpenedOutcome> {
     let outcome: ConversionOutcome;
     try {
       const signal = AbortSignal.timeout(this.settings.timeoutMs);
-      outcome = await converter.convert({ inputPath, outputPath, signal });
+      outcome = await converter.convert({ inputPath, outputPath, signal, options });
     } catch (error) {
       throw error instanceof ConversionPoolBusyError ? new ConversionBusyException() : error;
     }

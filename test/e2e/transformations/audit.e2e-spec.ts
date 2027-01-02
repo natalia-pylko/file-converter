@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+
 import { AppLogger } from '@/core/logging/app-logger';
 import { TextConversionPool } from '@/modules/transformations/text/pool/text-conversion.pool';
 import { TransformationsRepository } from '@/modules/transformations/transformations.repository';
@@ -7,6 +9,8 @@ import { Actor, signIn } from '../users/users-kit';
 import {
   ConvertApp,
   convertForm,
+  imageForm,
+  IMAGES_URL,
   postConvert,
   resetConvertWorld,
   startConvertApp,
@@ -36,7 +40,7 @@ describe('Audit of conversions (e2e)', () => {
   afterAll(() => world?.close());
 
   /** The process streams, not one logger: whoever prints is caught. */
-  const logsOf = async (parts: FormPart[]) => {
+  const logsOf = async (parts: FormPart[], url?: string) => {
     const written: string[] = [];
     const spies = [process.stdout, process.stderr].map((stream) =>
       jest.spyOn(stream, 'write').mockImplementation((chunk) => {
@@ -46,7 +50,7 @@ describe('Audit of conversions (e2e)', () => {
     );
     let res: Awaited<ReturnType<typeof postConvert>>;
     try {
-      res = await postConvert(app, parts, actor, { 'x-request-id': 'audit-request' });
+      res = await postConvert(app, parts, actor, { 'x-request-id': 'audit-request' }, url);
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }
@@ -68,6 +72,33 @@ describe('Audit of conversions (e2e)', () => {
     }
     return { res, output, events };
   };
+
+  it('an image: the dimensions of the result are there, EXIF is not', async () => {
+    const jpeg = await sharp({
+      create: { width: 30, height: 20, channels: 3, background: '#3a7' },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6, exif: { IFD0: { Copyright: MARKER } } })
+      .toBuffer();
+
+    const { res, events } = await logsOf(imageForm('jpeg', 'png', jpeg), IMAGES_URL);
+
+    expect(res.statusCode).toBe(200);
+    expect(events).toEqual([
+      expect.objectContaining({
+        event: 'transformation_succeeded',
+        type: 'image',
+        sourceFormat: 'jpeg',
+        targetFormat: 'png',
+        userId: actor.id,
+        transformationId: res.headers['x-transformation-id'],
+        inputSize: jpeg.length,
+        outputSize: res.rawPayload.length,
+        width: 20,
+        height: 30,
+      }),
+    ]);
+  });
 
   it('success: one event with every field of the course', async () => {
     const text = `a\n${MARKER}`;

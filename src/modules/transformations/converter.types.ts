@@ -9,22 +9,46 @@ export type DocumentErrorCode =
   | 'result_too_large'
   | 'document_too_complex';
 
+/** What can be wrong with an image. */
+export type ImageErrorCode =
+  | 'corrupted_image'
+  | 'animated_image'
+  | 'unsupported_dimensions'
+  | 'content_mismatch';
+
 /** Safe for the history, the log and the client: never a library message. */
 export type ConversionErrorCode =
   | DocumentErrorCode
+  | ImageErrorCode
   | 'timeout'
   | 'temp_area_unavailable'
+  | 'converter_unavailable'
   | 'internal_error';
+
+/** Already checked by the route; a converter uses the ones that fit its target. */
+export interface ConversionOptions {
+  quality?: number;
+  background?: string;
+}
 
 /** Both files belong to the caller; the converter reads one and writes the other. */
 export interface ConversionTask {
   inputPath: string;
   outputPath: string;
   signal: AbortSignal;
+  options?: ConversionOptions;
 }
 
 export type ConversionOutcome =
-  | { ok: true; contentType: string; extension: string; size: number }
+  | {
+      ok: true;
+      contentType: string;
+      extension: string;
+      size: number;
+      /** Pixels, for images only. */
+      width?: number;
+      height?: number;
+    }
   | { ok: false; code: ConversionErrorCode };
 
 /** One pair of formats. It knows nothing about HTTP, users or the history. */
