@@ -1,3 +1,4 @@
+import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
 import { AppLogger } from './app-logger';
 import { requestContext } from './request-context';
 
@@ -70,6 +71,27 @@ describe('AppLogger', () => {
       });
 
       expect(output).toBe('');
+    });
+  });
+
+  describe('production with tracing', () => {
+    const logger = AppLogger.create('production');
+    const tracing = useInMemoryTracing();
+
+    it('adds the trace and span id of the current span', () => {
+      tracing.tracer().startActiveSpan('work', (span) => {
+        const { traceId, spanId } = span.spanContext();
+        const output = captureStdout(() => logger.log(event, 'Auth'));
+        span.end();
+
+        expect(JSON.parse(output.trim())).toMatchObject({ traceId, spanId, userId: 'uuid-1' });
+      });
+    });
+
+    it('has no trace fields outside a span', () => {
+      const output = captureStdout(() => logger.log(event, 'Auth'));
+
+      expect(JSON.parse(output.trim())).not.toHaveProperty('traceId');
     });
   });
 

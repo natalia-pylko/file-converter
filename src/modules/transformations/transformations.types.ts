@@ -19,6 +19,9 @@ export interface NewTransformation {
   storage: StagedResult;
 }
 
+/** How an attempt ended, as metrics and the attempt span see it. */
+export type AttemptOutcome = 'success' | 'error' | 'rejected';
+
 /** What happened to the copy asked for by `save`, known when the attempt is recorded. */
 export type StagedResult =
   | { status: StorageStatus.NotRequested }

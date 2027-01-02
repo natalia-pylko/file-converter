@@ -7,6 +7,7 @@ import type { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 
 import { HttpException, Logger } from '@nestjs/common';
+import { SpanStatusCode } from '@opentelemetry/api';
 
 import type { ConfigService } from '@/core/config/config.service';
 import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
@@ -14,6 +15,7 @@ import { DatabaseOutageCheck } from '@/core/database/database-outage.check';
 import { ConversionPoolBusyError } from './conversion-pool-busy.error';
 import { ConverterRegistry } from './converter.registry';
 import type { ConversionErrorCode, ConversionTask, Converter } from './converter.types';
+import { useInMemoryTracing } from '../../../test/support/in-memory-tracing';
 import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
 import type { ResultStaging } from './storage/result-staging';
 import { ResultStorageUnavailableError } from './storage/result-storage-unavailable.error';
@@ -21,6 +23,7 @@ import { TempFiles } from './temp/temp-files';
 import { TransformationType } from './transformation-type.enum';
 import { TransformationRunner } from './transformation.runner';
 import { TransformationsAudit } from './transformations.audit';
+import { TransformationsMetrics } from './transformations.metrics';
 import type { TransformationsRepository } from './transformations.repository';
 import type { TransformationsSettings } from './transformations.settings';
 import type { NewTransformation, ReceivedInput } from './transformations.types';
@@ -109,7 +112,7 @@ describe('TransformationRunner', () => {
       new TempFiles(settings),
       { record } as unknown as TransformationsRepository,
       settings,
-      new TransformationsAudit(),
+      new TransformationsAudit(new TransformationsMetrics()),
       new UserConversionLimiter(settings),
       {
         put,
@@ -383,6 +386,28 @@ describe('TransformationRunner', () => {
       expect(await codeOf(run(saving))).toBe('invalid_syntax');
       expect(put).not.toHaveBeenCalled();
       expect(rows[0].storage).toEqual({ status: 'not_requested' });
+    });
+  });
+
+  describe('trace', () => {
+    const tracing = useInMemoryTracing();
+
+    it('one attempt is one finished span with its type', async () => {
+      await buffer((await run()).stream);
+
+      const spans = tracing.exporter.getFinishedSpans();
+      expect(spans.map((span) => span.name)).toEqual(['transformation.run']);
+      expect(spans[0].attributes).toMatchObject({ 'transformation.type': 'file' });
+      expect(spans[0].status.code).not.toBe(SpanStatusCode.ERROR);
+    });
+
+    it('a rejected attempt (4xx) is not a span error, the client gets the same error', async () => {
+      const receiveOther = async (path: string) => ({ ...(await receive(path)), target: 'c' });
+
+      expect(await codeOf(run(receiveOther))).toBe('format_unsupported');
+      const [span] = tracing.exporter.getFinishedSpans();
+      expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+      expect(span.attributes).toMatchObject({ 'transformation.outcome': 'rejected' });
     });
   });
 

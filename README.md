@@ -6,7 +6,8 @@ NestJS backend for file conversion. HTTP kernel is **Fastify** (`@nestjs/platfor
 
 ```bash
 npm run start:dev    # Development with hot reload
-npm run start:prod   # Production
+npm run start:prod   # Production (with OpenTelemetry)
+npm run start:otel   # Build and start with OpenTelemetry and .env
 npm run build        # Build
 npm run lint         # Lint & fix
 npm run test         # Unit tests
@@ -141,6 +142,23 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **Term:** a file is deleted after `TRANSFORM_FILE_RETENTION_DAYS` (90, 1-3650), its history row stays. Deleting a user deletes the files first
 - **Background task:** `TRANSFORM_STORAGE_WORKER_ENABLED` (true), `TRANSFORM_STORAGE_WORKER_INTERVAL_MS` (5000, at least 1000)
 
+## Observability
+
+OpenTelemetry SDK is loaded with `node --require ./dist/instrumentation.js` before Nest, so it can patch HTTP, Fastify, `pg`, `ioredis` and Nest (`src/core/telemetry`). It exports traces and metrics over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT`; logs stay JSON in stdout with `traceId` and `spanId`.
+
+```bash
+docker compose --profile observability up -d
+npm run start:otel
+```
+
+Traces: Jaeger UI at http://localhost:16686 (service `file-converter`). Metrics: `docker compose logs -f otel-collector`.
+
+- **Spans:** HTTP request (with `app.request_id`), Fastify, SQL, Redis, Nest, and `transformation.run` around one conversion attempt
+- **Metrics:** `conversions` and `conversion.duration` (type, outcome, formats of a registered pair, error code), HTTP request duration by route
+- **Never sent:** headers (the client IP and User-Agent included), bodies, SQL parameter values, Redis keys and values, query values (`q=REDACTED`, also in Nest's `url.full`), user ids, file contents. `transformation.run` records only the error code; library spans (pg, Nest) may still carry an error message
+- **Off:** `OTEL_SDK_DISABLED=true`; sampling: `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`. Unit and e2e tests do not load the SDK
+- Locally the collector sends traces to Jaeger (in memory, lost on restart) and prints metrics (`debug` exporter); a production backend is configured in the collector, not in the app
+
 ## Libraries
 
 | Purpose     | Library                              |
@@ -150,6 +168,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 | ORM         | TypeORM (`@nestjs/typeorm`)          |
 | Database    | PostgreSQL (`pg`)                    |
 | Rate limits | Redis (`ioredis`)                    |
+| Telemetry   | OpenTelemetry (`@opentelemetry/sdk-node`, `@fastify/otel`) |
 | Conversion  | `csv-parse`, `csv-stringify`, `jsonc-parser`, `js-yaml`, `saxes`, `fast-xml-builder`; images: `sharp` (librsvg for SVG); threads: `piscina` |
 
 ## Core Modules

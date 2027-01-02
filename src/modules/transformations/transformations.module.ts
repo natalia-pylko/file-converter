@@ -15,6 +15,7 @@ import { TempFiles } from './temp/temp-files';
 import { Transformation } from './transformation.entity';
 import { TransformationRunner } from './transformation.runner';
 import { TransformationsAudit } from './transformations.audit';
+import { TransformationsMetrics } from './transformations.metrics';
 import { TransformationsEraser } from './transformations.eraser';
 import { TransformationsRepository } from './transformations.repository';
 import { TransformationsSettings } from './transformations.settings';
@@ -30,6 +31,7 @@ import { UserConversionLimiter } from './user-conversion.limiter';
     ConverterRegistry,
     TempFiles,
     TransformationsAudit,
+    TransformationsMetrics,
     TransformationRunner,
     UserConversionLimiter,
     ResultStorageSettings,

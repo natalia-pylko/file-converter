@@ -39,6 +39,27 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # OpenTelemetry Collector: traces to Jaeger, metrics to its log. `docker compose --profile observability up -d`.
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    container_name: file-converter-otel-collector
+    profiles: [observability]
+    depends_on:
+      - jaeger
+    volumes:
+      - ./docker/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
+  # Trace UI at http://localhost:16686; keeps traces in memory, gets them from the collector over the compose network.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: file-converter-jaeger
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:16686:16686"
+
 volumes:
   postgres_data:
     driver: local

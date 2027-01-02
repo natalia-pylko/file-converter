@@ -10,6 +10,7 @@ import { ErasureModule } from '@/core/erasure/erasure.module';
 import { HealthModule } from '@/core/health/health.module';
 import { HttpExceptionFilter } from '@/core/http/errors/http-exception.filter';
 import { RedisModule } from '@/core/redis/redis.module';
+import { TelemetryModule } from '@/core/telemetry/telemetry.module';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
@@ -38,6 +39,7 @@ import { UserViewModule } from '@/modules/users/view/user-view.module';
     BackgroundModule,
     DatabaseModule,
     RedisModule,
+    TelemetryModule,
     HealthModule.register({ imports: [RbacModule] }),
     AccessModule,
     ErasureModule,
