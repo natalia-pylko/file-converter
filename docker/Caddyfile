@@ -1,0 +1,9 @@
+# Gets and renews the certificate of DOMAIN by itself and redirects http to https.
+{$DOMAIN} {
+	# Readiness names the dependencies: only for the server itself.
+	@internal path /health/ready /health/ready/*
+	respond @internal 404
+
+	# Replaces X-Forwarded-For of the client, so TRUST_PROXY=1 is safe.
+	reverse_proxy app:3007
+}
