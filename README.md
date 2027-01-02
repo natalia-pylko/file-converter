@@ -170,7 +170,7 @@ With `TRANSFORM_STORAGE_DRIVER=s3` staging stays in `TRANSFORM_STORAGE_DIR` on t
 **Deploy checklist**
 
 - A private bucket: block all public access, no presigned or direct links
-- A separate user (or role key) limited to this bucket: `s3:ListBucket` on the bucket, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on its objects
+- On EC2 an IAM role (keys left empty, instance metadata hop limit 2 for Docker), elsewhere a separate user with keys; either one limited to this bucket: `s3:ListBucket` on the bucket, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on its objects
 - `S3_*` come from the secret store, not from the repository
 - AWS: do not set `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=false`, set `S3_REGION`. Another provider: set its endpoint (and path style if it needs it); it has to support `PutObject` with `If-None-Match: *`
 - A persistent `TRANSFORM_STORAGE_DIR` with `.result-storage` for staging

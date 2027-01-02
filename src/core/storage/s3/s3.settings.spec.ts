@@ -30,6 +30,17 @@ describe('S3Settings', () => {
     });
   });
 
+  it('without keys leaves the credentials to the SDK', () => {
+    const values: Record<string, unknown> = {
+      ...env,
+      S3_ACCESS_KEY_ID: undefined,
+      S3_SECRET_ACCESS_KEY: undefined,
+    };
+    const config = { get: (key: string) => values[key] } as unknown as ConfigService;
+
+    expect(new S3Settings(config).credentials).toBeUndefined();
+  });
+
   it.each([
     ['production', true],
     ['development', false],

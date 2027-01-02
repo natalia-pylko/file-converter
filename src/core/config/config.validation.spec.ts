@@ -543,16 +543,17 @@ describe('configValidationSchema: S3 storage', () => {
   });
 
   it.each(['TRANSFORM_STORAGE_DRIVER', 'USERS_PHOTO_STORAGE_DRIVER'])(
-    '%s=s3 requires bucket and both keys',
+    '%s=s3 requires the bucket; the keys may be left to the server role',
     (driver) => {
       expect(errorFor({ ...baseEnv, ...s3, [driver]: 's3' })).toBeUndefined();
-      for (const key of Object.keys(s3)) {
-        const env: Env = { ...baseEnv, ...s3, [driver]: 's3' };
-        delete env[key];
-        expect(errorFor(env)).toContain(`"${key}" is required`);
-      }
+      expect(errorFor({ ...baseEnv, S3_BUCKET: 'files', [driver]: 's3' })).toBeUndefined();
+      expect(errorFor({ ...baseEnv, [driver]: 's3' })).toContain('"S3_BUCKET" is required');
     },
   );
+
+  it.each(['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'])('rejects %s without its pair', (key) => {
+    expect(errorFor({ ...baseEnv, [key]: 'value' })).toContain(key);
+  });
 
   it.each([
     ['TRANSFORM_STORAGE_DRIVER', 'ftp'],

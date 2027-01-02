@@ -301,8 +301,9 @@ export const configValidationSchema = Joi.object<Config>({
     .empty(''),
   S3_REGION: Joi.string().optional().default('us-east-1'),
   S3_BUCKET: requiredForS3(),
-  S3_ACCESS_KEY_ID: requiredForS3(),
-  S3_SECRET_ACCESS_KEY: requiredForS3(),
+  // Without keys the SDK uses the server role (EC2).
+  S3_ACCESS_KEY_ID: Joi.string().optional().empty(''),
+  S3_SECRET_ACCESS_KEY: Joi.string().optional().empty(''),
   S3_FORCE_PATH_STYLE: Joi.boolean().optional().default(false),
   S3_REQUEST_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).optional().default(10000),
   // Background removal of replaced, cleared and orphan photo objects (e2e switch the timers off).
@@ -348,11 +349,13 @@ export const configValidationSchema = Joi.object<Config>({
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
-}).custom((config: Config, helpers) =>
-  // Here and not in the key: Joi does not check a default value against another key.
-  config.POSTGRES_LOCK_TIMEOUT_MS < config.POSTGRES_STATEMENT_TIMEOUT_MS
-    ? config
-    : helpers.message({
-        custom: '"POSTGRES_LOCK_TIMEOUT_MS" must be less than "POSTGRES_STATEMENT_TIMEOUT_MS"',
-      }),
-);
+})
+  .and('S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY')
+  .custom((config: Config, helpers) =>
+    // Here and not in the key: Joi does not check a default value against another key.
+    config.POSTGRES_LOCK_TIMEOUT_MS < config.POSTGRES_STATEMENT_TIMEOUT_MS
+      ? config
+      : helpers.message({
+          custom: '"POSTGRES_LOCK_TIMEOUT_MS" must be less than "POSTGRES_STATEMENT_TIMEOUT_MS"',
+        }),
+  );
