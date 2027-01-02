@@ -10,21 +10,22 @@ import { MailService } from '@/core/mail/mail.service';
 import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
 import { LoginChallengeRevoker } from '@/modules/auth/login/confirmation/challenge/login-challenge.revoker';
 
+import { ChallengeNotSentException } from '../common/challenge/challenge-not-sent.exception';
+import { LetterLimiter } from '../common/challenge/letter-limiter';
 import { UsersSettings } from '../common/users-settings';
 import { UserStatus } from '../user-status.enum';
 import { EmailTakenException } from '../users.exceptions';
 import { UsersService } from '../users.service';
-import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
+import { DeletionChallengeRevoker } from '../deletion/challenge/deletion-challenge.revoker';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
 import { EmailChangeChallengesRepository } from './challenge/email-change-challenges.repository';
-import { EmailChangeMailLimiter } from './email-change-mail.limiter';
+import { EmailChangeConsumedReason } from './challenge/email-change-consumed-reason.enum';
 import { EmailChangeSecretService } from './email-change-secret.service';
 import { EmailChangeSettings } from './email-change-settings';
 import { EmailChangeAudit } from './email-change.audit';
 import {
   EmailChangeClosedException,
   EmailChangeMailLimitException,
-  EmailChangeNotSentException,
   SameEmailException,
 } from './email-change.exceptions';
 import { EmailChangeService } from './email-change.service';
@@ -48,6 +49,7 @@ describe('EmailChangeService.start', () => {
   };
   const users = { findStatusByIdWithLock: jest.fn(), isEmailTaken: jest.fn() };
   const loginChallenges = { revokeForEmailChange: jest.fn() };
+  const deletionChallenges = { revokeForEmailChange: jest.fn() };
   const secrets = { hash: jest.fn((secret: string) => `hash(${secret})`) };
   const settings = { method: ConfirmationMethod.Otp, confirmUrl: 'http://front/confirm' };
   const mailLimiter = { hit: jest.fn() };
@@ -62,11 +64,12 @@ describe('EmailChangeService.start', () => {
     users as unknown as UsersService,
     secrets as unknown as EmailChangeSecretService,
     settings as EmailChangeSettings,
-    mailLimiter as unknown as EmailChangeMailLimiter,
+    mailLimiter as unknown as LetterLimiter,
     mail as unknown as MailService,
     audit as unknown as EmailChangeAudit,
     { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
     loginChallenges as unknown as LoginChallengeRevoker,
+    deletionChallenges as unknown as DeletionChallengeRevoker,
   );
 
   const challenge = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
@@ -95,7 +98,7 @@ describe('EmailChangeService.start', () => {
     users.isEmailTaken.mockResolvedValue(false);
     challenges.findOpenByUserIdWithLock.mockResolvedValue(null);
     challenges.create.mockImplementation(() => Promise.resolve(challenge()));
-    mailLimiter.hit.mockResolvedValue(undefined);
+    mailLimiter.hit.mockResolvedValue({ allowed: true });
     mail.send.mockResolvedValue(undefined);
     secrets.hash.mockImplementation((secret: string) => `hash(${secret})`);
   });
@@ -157,7 +160,7 @@ describe('EmailChangeService.start', () => {
   });
 
   it('over 5 letters an hour: 429, nothing written or sent', async () => {
-    mailLimiter.hit.mockRejectedValue(new EmailChangeMailLimitException(900));
+    mailLimiter.hit.mockResolvedValue({ allowed: false, retryAfterSeconds: 900 });
 
     await expect(service.start(userId, 'new@example.com')).rejects.toBeInstanceOf(
       EmailChangeMailLimitException,
@@ -201,8 +204,8 @@ describe('EmailChangeService.start', () => {
 
     const error = await service.start(userId, 'new@example.com').catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(EmailChangeNotSentException);
-    expect((error as EmailChangeNotSentException).getResponse()).toMatchObject({
+    expect(error).toBeInstanceOf(ChallengeNotSentException);
+    expect((error as ChallengeNotSentException).getResponse()).toMatchObject({
       confirmationRequired: true,
       method: ConfirmationMethod.Otp,
       challengeId: 'c-new',
@@ -225,6 +228,7 @@ describe('EmailChangeService.resend', () => {
   const challenges = { findOwnWithLock: jest.fn(), consume: jest.fn(), replaceSecret: jest.fn() };
   const users = { findStatusByIdWithLock: jest.fn(), isEmailTaken: jest.fn() };
   const loginChallenges = { revokeForEmailChange: jest.fn() };
+  const deletionChallenges = { revokeForEmailChange: jest.fn() };
   const secrets = { hash: jest.fn() };
   const mailLimiter = { hit: jest.fn() };
   const mail = { send: jest.fn() };
@@ -234,11 +238,12 @@ describe('EmailChangeService.resend', () => {
     users as unknown as UsersService,
     secrets as unknown as EmailChangeSecretService,
     { method: ConfirmationMethod.Otp, confirmUrl: 'http://front/confirm' } as EmailChangeSettings,
-    mailLimiter as unknown as EmailChangeMailLimiter,
+    mailLimiter as unknown as LetterLimiter,
     mail as unknown as MailService,
     audit as unknown as EmailChangeAudit,
     { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
     loginChallenges as unknown as LoginChallengeRevoker,
+    deletionChallenges as unknown as DeletionChallengeRevoker,
   );
 
   const open = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
@@ -262,7 +267,7 @@ describe('EmailChangeService.resend', () => {
     users.isEmailTaken.mockResolvedValue(false);
     challenges.findOwnWithLock.mockResolvedValue(open());
     secrets.hash.mockImplementation((secret: string) => `hash(${secret})`);
-    mailLimiter.hit.mockResolvedValue(undefined);
+    mailLimiter.hit.mockResolvedValue({ allowed: true });
     mail.send.mockResolvedValue(undefined);
   });
 
@@ -363,7 +368,7 @@ describe('EmailChangeService.resend', () => {
   });
 
   it('over 5 letters an hour: 429, the old secret stays', async () => {
-    mailLimiter.hit.mockRejectedValue(new EmailChangeMailLimitException(900));
+    mailLimiter.hit.mockResolvedValue({ allowed: false, retryAfterSeconds: 900 });
 
     await expect(service.resend(userId, challengeId)).rejects.toBeInstanceOf(
       EmailChangeMailLimitException,
@@ -377,8 +382,8 @@ describe('EmailChangeService.resend', () => {
 
     const error = await service.resend(userId, challengeId).catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(EmailChangeNotSentException);
-    expect((error as EmailChangeNotSentException).getResponse()).toMatchObject({
+    expect(error).toBeInstanceOf(ChallengeNotSentException);
+    expect((error as ChallengeNotSentException).getResponse()).toMatchObject({
       challengeId,
       retryAfterSeconds: 60,
     });
@@ -427,17 +432,19 @@ describe('EmailChangeService.confirm', () => {
   };
   const secrets = { matches: jest.fn() };
   const loginChallenges = { revokeForEmailChange: jest.fn() };
+  const deletionChallenges = { revokeForEmailChange: jest.fn() };
   const audit = { confirmed: jest.fn(), rejected: jest.fn() };
   const service = new EmailChangeService(
     challenges as unknown as EmailChangeChallengesRepository,
     users as unknown as UsersService,
     secrets as unknown as EmailChangeSecretService,
     { method: ConfirmationMethod.Otp, confirmUrl: 'http://front/confirm' } as EmailChangeSettings,
-    {} as EmailChangeMailLimiter,
+    {} as LetterLimiter,
     {} as MailService,
     audit as unknown as EmailChangeAudit,
     { publicApiBaseUrl: 'https://api.test' } as UsersSettings,
     loginChallenges as unknown as LoginChallengeRevoker,
+    deletionChallenges as unknown as DeletionChallengeRevoker,
   );
 
   const open = (fields: Partial<EmailChangeChallenge> = {}): EmailChangeChallenge =>
@@ -481,6 +488,7 @@ describe('EmailChangeService.confirm', () => {
     );
     expect(res).toMatchObject({ id: userId, email: 'new@example.com', photoUrl: null });
     expect(loginChallenges.revokeForEmailChange).toHaveBeenCalledWith(userId);
+    expect(deletionChallenges.revokeForEmailChange).toHaveBeenCalledWith(userId);
     expect(audit.confirmed).toHaveBeenCalledWith({
       userId,
       challengeId,
@@ -549,6 +557,7 @@ describe('EmailChangeService.confirm', () => {
     );
     expect(audit.rejected).toHaveBeenCalledWith('email_conflict', expect.anything());
     expect(loginChallenges.revokeForEmailChange).not.toHaveBeenCalled();
+    expect(deletionChallenges.revokeForEmailChange).not.toHaveBeenCalled();
   });
 
   it('the user is no longer active: challenge closed as user_inactive, 401, email kept', async () => {

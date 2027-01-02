@@ -50,8 +50,7 @@ export class UserDeletionController {
       'UserDeletionController.remove',
       new SelfConfirmationRequiredException(),
     );
-    const { jobId, status } = await this.deletion.acceptByAdmin(userId, key);
-    return { jobId, status, statusUrl: `/users/${userId}/deletion-status` };
+    return DeletionAcceptedDto.of(userId, await this.deletion.acceptByAdmin(userId, key));
   }
 
   @ReceiptAccess('Deletion-Receipt', 'users', 'delete')

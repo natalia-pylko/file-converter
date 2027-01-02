@@ -5,9 +5,8 @@ import { DatabaseEndpoint, isDatabaseUnavailable } from '@/core/database/postgre
 import { errorFieldsOf } from '@/core/logging/error-fields';
 import { stackFramesOf } from '@/core/logging/stack-frames';
 
-import type { DeletionAcceptResult, DeletionRejection } from './deletion.types';
+import type { DeletionAcceptResult, DeletionOperation, DeletionRejection } from './deletion.types';
 
-const OPERATION = 'admin_deletion';
 const JOB_OPERATION = 'deletion_job';
 const STATUS_OPERATION = 'deletion_status';
 
@@ -21,31 +20,31 @@ export class DeletionAudit {
     this.db = { host: config.get('POSTGRES_HOST'), port: config.get('POSTGRES_PORT') };
   }
 
-  accepted(result: DeletionAcceptResult): void {
+  accepted(operation: DeletionOperation, result: DeletionAcceptResult): void {
     this.logger.log({
       message: `User deletion ${result}`,
       event: 'users_deletion_accepted',
-      operation: OPERATION,
+      operation,
       result,
     });
   }
 
-  rejected(result: DeletionRejection): void {
+  rejected(operation: DeletionOperation, result: DeletionRejection): void {
     this.logger.warn({
       message: `User deletion rejected (${result})`,
       event: 'users_deletion_rejected',
-      operation: OPERATION,
+      operation,
       result,
     });
   }
 
   /** A lost COMMIT leaves the outcome unknown. */
-  failed(error: unknown): void {
+  failed(operation: DeletionOperation, error: unknown): void {
     this.logError(
       {
         message: 'User deletion failed, the outcome may be unknown',
         event: 'users_deletion_failed',
-        operation: OPERATION,
+        operation,
         result: 'failed',
       },
       error,
@@ -64,11 +63,11 @@ export class DeletionAudit {
     );
   }
 
-  notReady(): void {
+  notReady(operation: DeletionOperation): void {
     this.logger.error({
       message: 'User deletion refused: not all user data has an eraser',
       event: 'users_deletion_not_ready',
-      operation: OPERATION,
+      operation,
       result: 'not_ready',
     });
   }
@@ -197,11 +196,11 @@ export class DeletionAudit {
     });
   }
 
-  inconsistent(): void {
+  inconsistent(operation: DeletionOperation): void {
     this.logger.error({
       message: 'User deletion state is inconsistent: marked for deletion without a job',
       event: 'users_deletion_inconsistent',
-      operation: OPERATION,
+      operation,
       result: 'inconsistent',
     });
   }

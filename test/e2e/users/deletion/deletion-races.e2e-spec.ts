@@ -8,6 +8,7 @@ import { ConfirmationMethod } from '@/core/email-challenge/confirmation-method.e
 import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/challenge/login-challenges.repository';
 import { LoginConfirmationSecretService } from '@/modules/auth/login/confirmation/login-confirmation-secret.service';
 import { PhotoStorage } from '@/modules/users/common/photo-storage';
+import { DeletionChallengesRepository } from '@/modules/users/deletion/challenge/deletion-challenges.repository';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
 import { UserDeletionService } from '@/modules/users/deletion/user-deletion.service';
 import { DeletionWorker } from '@/modules/users/deletion/worker/deletion.worker';
@@ -40,7 +41,7 @@ describe('User deletion against requests in flight (e2e)', () => {
     await resetWorld(app);
     await truncateTables(app, 'storage_cleanup_jobs');
     await grant(app, ADMIN, 'users', ['delete', 'delete_any', 'update', 'update_any']);
-    await grant(app, SELF_EDITOR, 'users', ['update']);
+    await grant(app, SELF_EDITOR, 'users', ['update', 'delete']);
     await grant(app, 'scn-manager', 'rbac', 'all');
     admin = await signIn(app, 'admin@example.com', [ADMIN, 'scn-manager']);
     victim = await signIn(app, 'victim@example.com', [SELF_EDITOR]);
@@ -124,6 +125,41 @@ describe('User deletion against requests in flight (e2e)', () => {
       email: 'victim@example.com',
       status: 'deleting',
     });
+  });
+
+  it('a self deletion start waiting on the deletion: 409, no challenge', async () => {
+    const res = await duringDeletion(async () =>
+      app.inject({
+        method: 'POST',
+        url: `/users/${victim.id}/deletion-challenge`,
+        cookies: victim.cookies,
+      }),
+    );
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'deletion_already_started' });
+    expect(await query(app, 'SELECT 1 FROM deletion_challenges')).toEqual([]);
+  });
+
+  it('a deletion letter resend waiting on the deletion: 409, the code is not replaced', async () => {
+    const twoMinutesAgo = new Date(Date.now() - 120_000);
+    const { id: challengeId } = await app
+      .get(DeletionChallengesRepository)
+      .create(victim.id, ConfirmationMethod.Otp, 'a'.repeat(64), twoMinutesAgo);
+
+    const res = await duringDeletion(async () =>
+      app.inject({
+        method: 'POST',
+        url: `/users/${victim.id}/deletion-challenge/resend`,
+        cookies: victim.cookies,
+        payload: { challengeId },
+      }),
+    );
+
+    expect(res.statusCode).toBe(409);
+    expect(
+      await query(app, 'SELECT secret_hash, consumed_reason FROM deletion_challenges'),
+    ).toEqual([{ secret_hash: 'a'.repeat(64), consumed_reason: 'job_exists' }]);
   });
 
   it('a login confirm waiting on the deletion issues no cookies', async () => {

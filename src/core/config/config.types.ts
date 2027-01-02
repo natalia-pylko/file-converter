@@ -56,6 +56,11 @@ export interface Config {
   EMAIL_CHANGE_HMAC_KEY: string;
   EMAIL_CHANGE_CONFIRM_URL: string;
 
+  // Self deletion confirmation (letter to the current address)
+  DELETION_CONFIRMATION_METHOD: 'otp' | 'magic_link';
+  DELETION_CHALLENGE_HMAC_KEY: string;
+  DELETION_CONFIRM_URL: string;
+
   // SMTP (Mailpit locally)
   SMTP_HOST: string;
   SMTP_PORT: number;

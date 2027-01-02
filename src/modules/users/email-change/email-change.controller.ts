@@ -5,13 +5,16 @@ import { CurrentUserId } from '@/modules/authorization/current-user-id.decorator
 import { OwnershipCheck } from '@/modules/authorization/ownership.check';
 import { RequirePermission } from '@/modules/authorization/require-permission.decorator';
 
+import { ChallengeAcceptedDto } from '../common/challenge/dto/challenge-accepted.dto';
+import type { ConfirmChallengeBody } from '../common/challenge/dto/confirm-challenge-body';
+import { confirmChallengeBodyPipe } from '../common/challenge/dto/confirm-challenge-body';
+import {
+  RESEND_CHALLENGE_FIELDS,
+  ResendChallengeDto,
+} from '../common/challenge/dto/resend-challenge.dto';
 import { UserIdParamDto } from '../common/dto/user-id-param.dto';
 import { SafeProfileDto } from '../common/safe-profile.dto';
-import type { ConfirmEmailChangeBody } from './dto/confirm-email-change-body';
-import { confirmEmailChangeBodyPipe } from './dto/confirm-email-change-body';
-import { EmailChangeAcceptedDto } from './dto/email-change-accepted.dto';
 import { StrictBodyPipe } from '../common/strict-body.pipe';
-import { RESEND_EMAIL_CHANGE_FIELDS, ResendEmailChangeDto } from './dto/resend-email-change.dto';
 import { START_EMAIL_CHANGE_FIELDS, StartEmailChangeDto } from './dto/start-email-change.dto';
 import {
   ApiConfirmEmailChangeDocs,
@@ -37,7 +40,7 @@ export class EmailChangeController {
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
     @Body(new StrictBodyPipe(StartEmailChangeDto, START_EMAIL_CHANGE_FIELDS)) body: unknown,
-  ): Promise<EmailChangeAcceptedDto> {
+  ): Promise<ChallengeAcceptedDto> {
     // Before any lookup: someone else's id is a 403 whether it exists or not (an admin uses PATCH).
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.start');
     return this.emailChange.start(userId, (body as StartEmailChangeDto).newEmail);
@@ -50,10 +53,10 @@ export class EmailChangeController {
   resend(
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
-    @Body(new StrictBodyPipe(ResendEmailChangeDto, RESEND_EMAIL_CHANGE_FIELDS)) body: unknown,
-  ): Promise<EmailChangeAcceptedDto> {
+    @Body(new StrictBodyPipe(ResendChallengeDto, RESEND_CHALLENGE_FIELDS)) body: unknown,
+  ): Promise<ChallengeAcceptedDto> {
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.resend');
-    return this.emailChange.resend(userId, (body as ResendEmailChangeDto).challengeId);
+    return this.emailChange.resend(userId, (body as ResendChallengeDto).challengeId);
   }
 
   /** POST only: a GET of the letter's link (or a mail scanner) never changes anything. */
@@ -64,7 +67,7 @@ export class EmailChangeController {
   confirm(
     @CurrentUserId() actorUserId: string,
     @Param() { userId }: UserIdParamDto,
-    @Body(confirmEmailChangeBodyPipe) body: ConfirmEmailChangeBody,
+    @Body(confirmChallengeBodyPipe) body: ConfirmChallengeBody,
   ): Promise<SafeProfileDto> {
     this.ownership.assert(userId, actorUserId, 'EmailChangeController.confirm');
     return this.emailChange.confirm(userId, body);

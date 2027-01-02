@@ -3,7 +3,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 
 import { readRouteAccess } from './read-route-access';
-import type { RouteAccessIssue, RouteHandler } from './route-access.types';
+import type { RouteAccess, RouteAccessIssue, RouteHandler } from './route-access.types';
 
 @Injectable()
 export class RouteAccessCheck implements OnApplicationBootstrap {
@@ -31,8 +31,21 @@ export class RouteAccessCheck implements OnApplicationBootstrap {
     return this.issues;
   }
 
+  /** `Controller.handler` of every route a request without a session may enter by a header. */
+  replayRoutes(): string[] {
+    return this.routes()
+      .filter(({ access }) => access.kind === 'protected' && access.requirement.replayHeader)
+      .map(({ operation }) => operation);
+  }
+
   private scan(): RouteAccessIssue[] {
-    const issues: RouteAccessIssue[] = [];
+    return this.routes().flatMap(({ operation, access }) =>
+      access.kind === 'invalid' ? [{ operation, problem: access.problem }] : [],
+    );
+  }
+
+  private routes(): { operation: string; access: RouteAccess }[] {
+    const routes: { operation: string; access: RouteAccess }[] = [];
     for (const { metatype } of this.discovery.getControllers()) {
       if (typeof metatype !== 'function') {
         continue;
@@ -43,13 +56,13 @@ export class RouteAccessCheck implements OnApplicationBootstrap {
         if (typeof handler !== 'function' || !isRouteHandler(handler)) {
           continue;
         }
-        const access = readRouteAccess(this.reflector, handler);
-        if (access.kind === 'invalid') {
-          issues.push({ operation: `${metatype.name}.${name}`, problem: access.problem });
-        }
+        routes.push({
+          operation: `${metatype.name}.${name}`,
+          access: readRouteAccess(this.reflector, handler),
+        });
       }
     }
-    return issues;
+    return routes;
   }
 }
 

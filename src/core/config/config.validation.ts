@@ -129,6 +129,19 @@ export const configValidationSchema = Joi.object<Config>({
   ),
   EMAIL_CHANGE_CONFIRM_URL: confirmUrl(),
 
+  // Self deletion (3.1.6): always confirmed by a letter to the current address; own key, never shared.
+  DELETION_CONFIRMATION_METHOD: Joi.string().valid('otp', 'magic_link').optional().default('otp'),
+  DELETION_CHALLENGE_HMAC_KEY: secretKey(
+    'JWT_ACCESS_SECRET',
+    'JWT_REFRESH_SECRET',
+    'AUDIT_HMAC_KEY',
+    'CONFIRMATION_HMAC_SECRET',
+    'LOGIN_CHALLENGE_HMAC_KEY',
+    'EMAIL_CHANGE_HMAC_KEY',
+    'COOKIE_SECRET',
+  ),
+  DELETION_CONFIRM_URL: confirmUrl(),
+
   // SMTP (Mailpit locally)
   SMTP_HOST: Joi.string().hostname().required(),
   SMTP_PORT: Joi.number().port().required(),

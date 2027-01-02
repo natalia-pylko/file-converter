@@ -7,6 +7,9 @@ import { LoginChallengesRepository } from '@/modules/auth/login/confirmation/cha
 import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 import { RbacAudit } from '@/modules/rbac/rbac-audit';
+import { DeletionChallengeRevoker } from '@/modules/users/deletion/challenge/deletion-challenge.revoker';
+import { DeletionChallengesRepository } from '@/modules/users/deletion/challenge/deletion-challenges.repository';
+import { DeletionAcceptance } from '@/modules/users/deletion/deletion-acceptance';
 import { UserDeletionService } from '@/modules/users/deletion/user-deletion.service';
 import { DeletionJobsRepository } from '@/modules/users/deletion/job/deletion-jobs.repository';
 import { EmailChangeChallengeRevoker } from '@/modules/users/email-change/challenge/email-change-challenge.revoker';
@@ -78,15 +81,16 @@ describe('Accepting a user deletion (e2e, service)', () => {
   };
 
   const openAttempts = async (userId: string) => {
-    const [row] = await query<{ registration: string; login: string; email: string }>(
+    const [row] = await query<Record<string, string>>(
       app,
       `SELECT
          (SELECT count(*) FROM email_confirmations WHERE user_id = $1 AND used_at IS NULL) AS registration,
          (SELECT count(*) FROM login_challenges WHERE user_id = $1 AND consumed_at IS NULL) AS login,
-         (SELECT count(*) FROM email_change_challenges WHERE user_id = $1 AND consumed_at IS NULL) AS email`,
+         (SELECT count(*) FROM email_change_challenges WHERE user_id = $1 AND consumed_at IS NULL) AS email,
+         (SELECT count(*) FROM deletion_challenges WHERE user_id = $1 AND consumed_at IS NULL) AS deletion`,
       [userId],
     );
-    return [Number(row.registration), Number(row.login), Number(row.email)];
+    return [row.registration, row.login, row.email, row.deletion].map(Number);
   };
 
   const startAttempts = async (userId: string) => {
@@ -97,6 +101,7 @@ describe('Accepting a user deletion (e2e, service)', () => {
     await app
       .get(EmailChangeChallengesRepository)
       .create(userId, `${newKey()}@example.com`, ConfirmationMethod.Otp, hash, now);
+    await app.get(DeletionChallengesRepository).create(userId, ConfirmationMethod.Otp, hash, now);
   };
 
   /** What a rejected or rolled back deletion must leave as it was. */
@@ -123,13 +128,24 @@ describe('Accepting a user deletion (e2e, service)', () => {
       expect(await roleNamesOf(app, id)).toEqual([]);
       expect(await readVersion(app)).toBe(version + 1);
       expect(changed.mock.calls).toEqual([[version + 1, 'user_deletion']]);
-      expect(await openAttempts(id)).toEqual([0, 0, 0]);
+      expect(await openAttempts(id)).toEqual([0, 0, 0, 0]);
       const [job] = await jobs();
       expect(job).toMatchObject({ id: key, user_id: id, status: 'queued', attempts: 0 });
       expect(job.next_attempt_at).not.toBeNull();
       expect(job.tombstone_email).toMatch(/^deleted\.[0-9a-f]{32}@example\.invalid$/);
     },
   );
+
+  it('closes the open self deletion code as job_exists', async () => {
+    const id = await target();
+    await startAttempts(id);
+
+    await deletion.acceptByAdmin(id, newKey());
+
+    expect(
+      await query(app, 'SELECT consumed_reason FROM deletion_challenges WHERE user_id = $1', [id]),
+    ).toEqual([{ consumed_reason: 'job_exists' }]);
+  });
 
   it('a repeat (same or new key) returns the same job and keeps the version', async () => {
     const id = await target();
@@ -208,8 +224,15 @@ describe('Accepting a user deletion (e2e, service)', () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('lockPolicy and revokeAll refuse to run without a transaction', async () => {
+  it('the acceptance and the revoker refuse to run without a transaction', async () => {
     const id = await target();
+    const acceptance = app.get(DeletionAcceptance);
+    // The message, not any error: inner calls would fail without a transaction too.
+    const mandatory = /No existing transaction found .*'MANDATORY'/i;
+    await expect(acceptance.assertKeyFree(newKey(), id)).rejects.toThrow(mandatory);
+    await expect(acceptance.lockTarget(id)).rejects.toThrow(mandatory);
+    await expect(acceptance.begin(id, newKey(), new Date())).rejects.toThrow(mandatory);
+
     const revoker = app.get(UserAccessRevoker);
 
     await expect(revoker.lockPolicy()).rejects.toThrow();
@@ -225,9 +248,10 @@ describe('Accepting a user deletion (e2e, service)', () => {
 
     await app.get(AccountChallenges).deleteAll(id);
     await app.get(EmailChangeChallengeRevoker).deleteAll(id);
+    await app.get(DeletionChallengeRevoker).deleteAll(id);
 
-    expect(await openAttempts(id)).toEqual([0, 0, 0]);
-    expect(await openAttempts(other)).toEqual([1, 1, 1]);
+    expect(await openAttempts(id)).toEqual([0, 0, 0, 0]);
+    expect(await openAttempts(other)).toEqual([1, 1, 1, 1]);
   });
 
   describe('races', () => {

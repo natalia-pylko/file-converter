@@ -6,6 +6,7 @@ import { RbacModule } from '@/modules/rbac/rbac.module';
 
 import { TargetAccessCheck } from '../common/target-access.check';
 import { UserPermissionCheck } from '../common/user-permission.check';
+import { DeletionChallengeModule } from '../deletion/challenge/deletion-challenge.module';
 import { EmailChangeModule } from '../email-change/email-change.module';
 import { UsersModule } from '../users.module';
 import { UserUpdateAccess } from './user-update.access';
@@ -14,9 +15,16 @@ import { UserUpdateController } from './user-update.controller';
 import { UserUpdateLimiter } from './user-update.limiter';
 import { UserUpdateService } from './user-update.service';
 
-/** On top of `UsersModule`, like `UserViewModule`: needs auth and email change (challenges) and RBAC (block invariant). */
+/** On top of `UsersModule`, like `UserViewModule`: needs auth, email change and deletion (challenges) and RBAC (block invariant). */
 @Module({
-  imports: [UsersModule, AuthorizationModule, RbacModule, AuthModule, EmailChangeModule],
+  imports: [
+    UsersModule,
+    AuthorizationModule,
+    RbacModule,
+    AuthModule,
+    EmailChangeModule,
+    DeletionChallengeModule,
+  ],
   controllers: [UserUpdateController],
   providers: [
     UserUpdateService,

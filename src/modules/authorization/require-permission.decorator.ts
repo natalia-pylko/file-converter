@@ -8,13 +8,14 @@ import { ApiProtectedRouteDocs, ApiReceiptHeader } from './require-permission.do
 export const RequirePermission = (
   permission: string,
   action: string,
-  options: { critical?: boolean } = {},
+  { replayHeader, ...options }: { critical?: boolean; replayHeader?: string } = {},
 ): MethodDecorator =>
   applyDecorators(
     SetMetadata<string, PermissionRequirement>(ROUTE_PERMISSION, {
       permission,
       action,
       ...options,
+      ...(replayHeader !== undefined && { replayHeader: replayHeader.toLowerCase() }),
     }),
     ApiProtectedRouteDocs(),
   );

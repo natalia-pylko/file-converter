@@ -5,11 +5,11 @@ import { MailModule } from '@/core/mail/mail.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 
+import { DeletionChallengeModule } from '../deletion/challenge/deletion-challenge.module';
 import { UsersModule } from '../users.module';
 import { EmailChangeChallenge } from './challenge/email-change-challenge.entity';
 import { EmailChangeChallengeRevoker } from './challenge/email-change-challenge.revoker';
 import { EmailChangeChallengesRepository } from './challenge/email-change-challenges.repository';
-import { EmailChangeMailLimiter } from './email-change-mail.limiter';
 import { EmailChangeSecretService } from './email-change-secret.service';
 import { EmailChangeSettings } from './email-change-settings';
 import { EmailChangeAudit } from './email-change.audit';
@@ -25,6 +25,8 @@ import { EmailChangeService } from './email-change.service';
     // LoginChallengeRevoker: a confirmed change ends a login code sent to the old address.
     AuthModule,
     MailModule,
+    // A confirmed change also closes a deletion code sent to the old address.
+    DeletionChallengeModule,
   ],
   controllers: [EmailChangeController],
   providers: [
@@ -33,7 +35,6 @@ import { EmailChangeService } from './email-change.service';
     EmailChangeChallengeRevoker,
     EmailChangeSecretService,
     EmailChangeSettings,
-    EmailChangeMailLimiter,
     EmailChangeAudit,
   ],
   exports: [EmailChangeChallengeRevoker],

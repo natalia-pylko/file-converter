@@ -13,6 +13,9 @@ class Decorated {
 
   @RequirePermission('test', 'read', { critical: true })
   read(): void {}
+
+  @RequirePermission('test', 'write', { replayHeader: 'Idempotency-Key' })
+  write(): void {}
 }
 
 describe('access decorators', () => {
@@ -35,6 +38,14 @@ describe('access decorators', () => {
       permission: 'test',
       action: 'read',
       critical: true,
+    });
+  });
+
+  it('RequirePermission stores the replay header in lowercase', () => {
+    expect(meta(ROUTE_PERMISSION, 'write')).toEqual({
+      permission: 'test',
+      action: 'write',
+      replayHeader: 'idempotency-key',
     });
   });
 });

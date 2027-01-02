@@ -39,6 +39,9 @@ class Routes {
   @ReceiptAccess('x-receipt')
   receiptOnly(): void {}
 
+  @RequirePermission('files', 'delete', { replayHeader: 'Idempotency-Key' })
+  replayable(): void {}
+
   @SetMetadata('unrelated', true)
   forgotten(): void {}
 }
@@ -206,6 +209,120 @@ describe('AuthorizationGuard', () => {
   it('receipt-only route without the header: 401 receipt_required, not invalid_session', async () => {
     await expect(run('receiptOnly').result).rejects.toBeInstanceOf(ReceiptRequiredException);
     expect(calls).toEqual([]);
+  });
+
+  describe('a route with a replay header', () => {
+    const withKey = { 'idempotency-key': 'a'.repeat(32) };
+    const noSession = () => sessions.authenticate.mockRejectedValue(new InvalidSessionException());
+
+    it('a valid session: the header changes nothing, the permission chain runs', async () => {
+      const { request, result } = run('replayable', withKey);
+
+      await expect(result).resolves.toBe(true);
+      expect(calls).toEqual(['session', 'csrf', 'policy']);
+      expect(request.userId).toBe(USER_ID);
+    });
+
+    it('a valid session without the permission: 403, never a replay', async () => {
+      policy.authorize.mockResolvedValue({ allowed: false, policyVersion: 7 });
+
+      await expect(run('replayable', withKey).result).rejects.toBeInstanceOf(
+        PermissionDeniedException,
+      );
+      expect(sessions.authenticate).toHaveBeenCalledTimes(2);
+    });
+
+    describe('the session ends between its check and the policy', () => {
+      const deny = () => policy.authorize.mockResolvedValue({ allowed: false, policyVersion: 7 });
+      const endsAfterFirstCheck = (error: Error) => {
+        sessions.authenticate.mockResolvedValueOnce(USER_ID).mockRejectedValueOnce(error);
+        deny();
+      };
+
+      it('a replay: let in without a user, no denial is logged', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        const { request, result } = run('replayable', withKey);
+
+        await expect(result).resolves.toBe(true);
+        expect(request.userId).toBeUndefined();
+        expect(audit.denied).not.toHaveBeenCalled();
+        expect(audit.granted).not.toHaveBeenCalled();
+      });
+
+      it('no key: 403, the session is not read again', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        await expect(run('replayable').result).rejects.toBeInstanceOf(PermissionDeniedException);
+        expect(sessions.authenticate).toHaveBeenCalledTimes(1);
+      });
+
+      it('a route without a replay header: 403', async () => {
+        endsAfterFirstCheck(new InvalidSessionException());
+
+        await expect(run('read', withKey).result).rejects.toBeInstanceOf(PermissionDeniedException);
+        expect(sessions.authenticate).toHaveBeenCalledTimes(1);
+      });
+
+      it('the users table goes down on the second read: the error goes on (503)', async () => {
+        const outage = Object.assign(new Error('Connection terminated'), { code: '08006' });
+        endsAfterFirstCheck(outage);
+
+        await expect(run('replayable', withKey).result).rejects.toBe(outage);
+        expect(audit.unavailable).toHaveBeenCalledWith('users', 'Routes.replayable');
+      });
+    });
+
+    it('no session: only CSRF, let in without a user, the policy is not asked', async () => {
+      noSession();
+
+      const { request, result } = run('replayable', withKey);
+
+      await expect(result).resolves.toBe(true);
+      expect(calls).toEqual(['csrf']);
+      expect(request.userId).toBeUndefined();
+      expect(audit.granted).not.toHaveBeenCalled();
+    });
+
+    it('no session and another origin: 403', async () => {
+      noSession();
+      csrf.assert.mockImplementation(() => {
+        throw new CsrfRejectedException();
+      });
+
+      const { request, result } = run('replayable', withKey);
+
+      await expect(result).rejects.toBeInstanceOf(CsrfRejectedException);
+      expect(request.userId).toBeUndefined();
+      expect(policy.authorize).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no header', {}],
+      ['an empty header', { 'idempotency-key': '  ' }],
+    ])('no session and %s: 401', async (_case, headers) => {
+      noSession();
+
+      await expect(run('replayable', headers).result).rejects.toBeInstanceOf(
+        InvalidSessionException,
+      );
+    });
+
+    it('the users table is down: the error goes on (503), not a replay', async () => {
+      const outage = Object.assign(new Error('Connection terminated'), { code: '08006' });
+      sessions.authenticate.mockRejectedValue(outage);
+
+      await expect(run('replayable', withKey).result).rejects.toBe(outage);
+      expect(audit.unavailable).toHaveBeenCalledWith('users', 'Routes.replayable');
+      expect(csrf.assert).not.toHaveBeenCalled();
+      expect(policy.authorize).not.toHaveBeenCalled();
+    });
+
+    it('a route that did not ask for it: the header does not replace the session', async () => {
+      noSession();
+
+      await expect(run('read', withKey).result).rejects.toBeInstanceOf(InvalidSessionException);
+    });
   });
 
   it('no declaration: 503 route_configuration, nothing else runs', async () => {

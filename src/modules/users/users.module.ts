@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { LetterLimiter } from './common/challenge/letter-limiter';
 import { FixedWindowLimiter } from './common/fixed-window.limiter';
 import { LocalPhotoStorage } from './common/local-photo-storage';
 import { PhotoStorage } from './common/photo-storage';
@@ -15,9 +16,10 @@ import { UsersService } from './users.service';
     UsersService,
     UsersSettings,
     FixedWindowLimiter,
+    LetterLimiter,
     // One instance for reading, uploading and the cleanup worker.
     { provide: PhotoStorage, useClass: LocalPhotoStorage },
   ],
-  exports: [UsersService, UsersSettings, FixedWindowLimiter, PhotoStorage],
+  exports: [UsersService, UsersSettings, FixedWindowLimiter, LetterLimiter, PhotoStorage],
 })
 export class UsersModule {}

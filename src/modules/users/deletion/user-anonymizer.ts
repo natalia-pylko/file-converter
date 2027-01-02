@@ -8,6 +8,7 @@ import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-change-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import { UsersService } from '../users.service';
+import { DeletionChallengeRevoker } from './challenge/deletion-challenge.revoker';
 import { DeletionJobStatus } from './job/deletion-job-status.enum';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
 
@@ -19,6 +20,7 @@ export class UserAnonymizer {
     private readonly access: UserAccessRevoker,
     private readonly accountChallenges: AccountChallenges,
     private readonly emailChanges: EmailChangeChallengeRevoker,
+    private readonly deletionChallenges: DeletionChallengeRevoker,
     private readonly jobs: DeletionJobsRepository,
   ) {}
 
@@ -68,6 +70,7 @@ export class UserAnonymizer {
 
     await this.accountChallenges.deleteAll(userId);
     await this.emailChanges.deleteAll(userId);
+    await this.deletionChallenges.deleteAll(userId);
     await this.access.removeLeftovers(userId);
     await this.users.anonymize(userId, job.tombstoneEmail);
     await this.jobs.markSucceeded(jobId, new Date());

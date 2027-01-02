@@ -3,30 +3,26 @@ import { isUUID } from 'class-validator';
 import { Transactional } from 'typeorm-transactional';
 
 import { UserDataCoverageCheck } from '@/core/erasure/user-data-coverage.check';
-import { isUniqueViolation } from '@/core/database/postgres-errors';
-
-import { AccountChallenges } from '@/modules/auth/account-challenges';
-import { EmailConfirmationsService } from '@/modules/auth/registration/email-confirmation/email-confirmations.service';
 import { LastRbacManagerException } from '@/modules/rbac/admin/common/rbac-admin.exceptions';
-import { UserAccessRevoker } from '@/modules/rbac/policy/user-access.revoker';
 
-import { EmailChangeChallengeRevoker } from '../email-change/challenge/email-change-challenge.revoker';
 import { UserStatus } from '../user-status.enum';
 import { UserNotFoundException } from '../users.exceptions';
 import { UsersService } from '../users.service';
+import { DeletionAcceptance } from './deletion-acceptance';
 import { DeletionAudit } from './deletion.audit';
 import {
   DeletionInconsistentException,
   DeletionNotFoundException,
   DeletionNotReadyException,
-  DeletionUnavailableException,
   IdempotencyKeyConflictException,
 } from './deletion.exceptions';
 import type { AcceptedDeletion, DeletionAcceptResult, DeletionStatusView } from './deletion.types';
-import { generateTombstoneEmail } from './generate-tombstone-email';
 import { DeletionJobStatus } from './job/deletion-job-status.enum';
-import { DeletionJob, DELETION_JOBS_PRIMARY_KEY } from './job/deletion-job.entity';
+import { DeletionJob } from './job/deletion-job.entity';
 import { DeletionJobsRepository } from './job/deletion-jobs.repository';
+import { toDeletionFailure } from './to-deletion-failure';
+
+const OPERATION = 'admin_deletion';
 
 type AcceptOutcome = AcceptedDeletion & { result: DeletionAcceptResult };
 
@@ -43,10 +39,7 @@ const toStatusView = (job: DeletionJob): DeletionStatusView => ({
 export class UserDeletionService {
   constructor(
     private readonly users: UsersService,
-    private readonly confirmations: EmailConfirmationsService,
-    private readonly access: UserAccessRevoker,
-    private readonly accountChallenges: AccountChallenges,
-    private readonly emailChanges: EmailChangeChallengeRevoker,
+    private readonly acceptance: DeletionAcceptance,
     private readonly jobs: DeletionJobsRepository,
     private readonly audit: DeletionAudit,
     private readonly coverage: UserDataCoverageCheck,
@@ -56,25 +49,20 @@ export class UserDeletionService {
   async acceptByAdmin(targetUserId: string, jobId: string): Promise<AcceptedDeletion> {
     // Before any write: a job that no eraser set can finish must not exist (course §1.4).
     if (this.coverage.problems().length > 0) {
-      this.audit.notReady();
+      this.audit.notReady(OPERATION);
       throw new DeletionNotReadyException();
     }
     let outcome: AcceptOutcome;
     try {
       outcome = await this.accept(targetUserId, jobId);
     } catch (error) {
-      // Two targets with one key can both pass the pre-check; the primary key decides.
-      const failure: unknown = isUniqueViolation(error, DELETION_JOBS_PRIMARY_KEY)
-        ? new IdempotencyKeyConflictException()
-        : error;
-      if (failure instanceof HttpException) {
-        this.logFailure(failure);
-      }
       // 503: a lost COMMIT leaves the outcome unknown; a retry with the same key is safe either way.
-      throw this.toSafeFailure(failure, (cause) => this.audit.failed(cause));
+      const failure = toDeletionFailure(error, (cause) => this.audit.failed(OPERATION, cause));
+      this.logRejection(failure);
+      throw failure;
     }
     // After COMMIT: a rolled back deletion must not be reported as accepted.
-    this.audit.accepted(outcome.result);
+    this.audit.accepted(OPERATION, outcome.result);
     return { jobId: outcome.jobId, status: outcome.status };
   }
 
@@ -108,29 +96,16 @@ export class UserDeletionService {
       return toStatusView(job);
     }
     if (user?.status === UserStatus.Deleting || user?.status === UserStatus.Deleted) {
-      this.audit.inconsistent();
+      this.audit.inconsistent(OPERATION);
       throw new DeletionInconsistentException();
     }
     throw new DeletionNotFoundException();
   }
 
-  /**
-   * Lock order: registration attempt → policy → user → other attempts → job. The attempt goes first
-   * because a registration confirm holds it while waiting for the policy.
-   */
   @Transactional()
   private async accept(targetUserId: string, jobId: string): Promise<AcceptOutcome> {
-    // A non-UUID is no user, and Postgres refuses to compare it with a uuid column.
-    const isId = isUUID(targetUserId);
-    if (isId) {
-      await this.confirmations.findByUserIdWithLock(targetUserId);
-    }
-    const keyOwner = await this.jobs.findById(jobId);
-    if (keyOwner && keyOwner.userId !== targetUserId) {
-      throw new IdempotencyKeyConflictException();
-    }
-    await this.access.lockPolicy();
-    const user = isId ? await this.users.findStatusByIdWithLock(targetUserId) : null;
+    await this.acceptance.assertKeyFree(jobId, targetUserId);
+    const user = await this.acceptance.lockTarget(targetUserId);
     if (!user) {
       throw new UserNotFoundException();
     }
@@ -147,13 +122,7 @@ export class UserDeletionService {
       throw new DeletionInconsistentException();
     }
 
-    const now = new Date();
-    // Roles before the status: the last-manager check must still see the target as active.
-    await this.access.revokeAll(targetUserId);
-    await this.users.markDeleting(targetUserId);
-    await this.accountChallenges.revokeAll(targetUserId, now);
-    await this.emailChanges.revokeForInactiveUser(targetUserId);
-    await this.jobs.create(jobId, targetUserId, generateTombstoneEmail(), now);
+    await this.acceptance.begin(targetUserId, jobId, new Date());
     return { jobId, status: DeletionJobStatus.Queued, result: 'accepted' };
   }
 
@@ -161,28 +130,19 @@ export class UserDeletionService {
     try {
       return await read();
     } catch (error) {
-      throw this.toSafeFailure(error, (cause) => this.audit.statusFailed(cause));
+      throw toDeletionFailure(error, (cause) => this.audit.statusFailed(cause));
     }
   }
 
-  // A raw error must not reach the global filter: Nest prints it with the SQL parameters.
-  private toSafeFailure(error: unknown, report: (error: unknown) => void): HttpException {
-    if (error instanceof HttpException) {
-      return error;
-    }
-    report(error);
-    return new DeletionUnavailableException(error);
-  }
-
-  private logFailure(error: unknown): void {
+  private logRejection(error: HttpException): void {
     if (error instanceof IdempotencyKeyConflictException) {
-      this.audit.rejected('key_conflict');
+      this.audit.rejected(OPERATION, 'key_conflict');
     } else if (error instanceof UserNotFoundException) {
-      this.audit.rejected('not_found');
+      this.audit.rejected(OPERATION, 'not_found');
     } else if (error instanceof LastRbacManagerException) {
-      this.audit.rejected('last_manager');
+      this.audit.rejected(OPERATION, 'last_manager');
     } else if (error instanceof DeletionInconsistentException) {
-      this.audit.inconsistent();
+      this.audit.inconsistent(OPERATION);
     }
   }
 }
