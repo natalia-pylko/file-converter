@@ -60,6 +60,12 @@ const maxInputBytes = () =>
     .optional()
     .default(10 * MIB);
 
+const offInProduction = () =>
+  Joi.boolean()
+    .optional()
+    .default(false)
+    .when('NODE_ENV', { is: 'production', then: Joi.valid(false) });
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
@@ -84,20 +90,23 @@ export const configValidationSchema = Joi.object<Config>({
   HEALTH_CHECK_ENABLED: Joi.boolean().optional().default(false),
 
   // Throttler options
-  THROTTLE_GLOBAL_TTL: Joi.number().optional().default(10000),
-  THROTTLE_GLOBAL_LIMIT: Joi.number().optional().default(10),
-  THROTTLE_REGISTER_TTL: Joi.number().optional().default(60000),
-  THROTTLE_REGISTER_LIMIT: Joi.number().optional().default(5),
-  THROTTLE_RESEND_TTL: Joi.number().optional().default(60000),
-  THROTTLE_RESEND_LIMIT: Joi.number().optional().default(5),
-  THROTTLE_CONFIRM_TTL: Joi.number().optional().default(60000),
-  THROTTLE_CONFIRM_LIMIT: Joi.number().optional().default(20),
-  THROTTLE_LOGIN_TTL: Joi.number().optional().default(60000),
-  THROTTLE_LOGIN_LIMIT: Joi.number().optional().default(30),
-  THROTTLE_REFRESH_TTL: Joi.number().optional().default(60000),
-  THROTTLE_REFRESH_LIMIT: Joi.number().optional().default(30),
-  THROTTLE_DELETION_STATUS_TTL: Joi.number().optional().default(60000),
-  THROTTLE_DELETION_STATUS_LIMIT: Joi.number().optional().default(60),
+  THROTTLE_GLOBAL_TTL: Joi.number().integer().positive().optional().default(10000),
+  THROTTLE_GLOBAL_LIMIT: Joi.number().integer().positive().optional().default(10),
+  THROTTLE_REGISTER_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_REGISTER_LIMIT: Joi.number().integer().positive().optional().default(5),
+  THROTTLE_RESEND_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_RESEND_LIMIT: Joi.number().integer().positive().optional().default(5),
+  THROTTLE_CONFIRM_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_CONFIRM_LIMIT: Joi.number().integer().positive().optional().default(20),
+  THROTTLE_LOGIN_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_LOGIN_LIMIT: Joi.number().integer().positive().optional().default(30),
+  THROTTLE_REFRESH_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_REFRESH_LIMIT: Joi.number().integer().positive().optional().default(30),
+  THROTTLE_DELETION_STATUS_TTL: Joi.number().integer().positive().optional().default(60000),
+  THROTTLE_DELETION_STATUS_LIMIT: Joi.number().integer().positive().optional().default(60),
+
+  // Receiving one request. Not below the 60 s Node gives the headers: a smaller value has no effect.
+  HTTP_REQUEST_TIMEOUT_MS: Joi.number().integer().min(60000).optional().default(120000),
 
   // Proxies trusted to set X-Forwarded-For (see trust-proxy.ts)
   TRUST_PROXY: Joi.string()
@@ -204,9 +213,16 @@ export const configValidationSchema = Joi.object<Config>({
   POSTGRES_USER: Joi.string().required(),
   POSTGRES_PASSWORD: Joi.string().required(),
   POSTGRES_DB: Joi.string().required(),
-  POSTGRES_SYNCHRONIZE: Joi.boolean().optional().default(false),
-  POSTGRES_LOGGING: Joi.boolean().optional().default(false),
+  // Synchronize may drop columns; the SQL log carries personal data.
+  POSTGRES_SYNCHRONIZE: offInProduction(),
+  POSTGRES_LOGGING: offInProduction(),
   POSTGRES_MIGRATIONS_RUN: Joi.boolean().optional().default(false),
+  // How long a request waits for the database before 503. Idle: no query inside an open transaction
+  // (files are written and deleted there).
+  POSTGRES_CONNECT_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(5000),
+  POSTGRES_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(15000),
+  POSTGRES_LOCK_TIMEOUT_MS: Joi.number().integer().min(100).optional().default(5000),
+  POSTGRES_IDLE_TX_TIMEOUT_MS: Joi.number().integer().min(1000).optional().default(60000),
 
   // Redis
   REDIS_URL: Joi.string()
@@ -284,4 +300,11 @@ export const configValidationSchema = Joi.object<Config>({
 
   // RBAC: user who gets the admin role at startup. Empty in .env = not set.
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().optional().empty(''),
-});
+}).custom((config: Config, helpers) =>
+  // Here and not in the key: Joi does not check a default value against another key.
+  config.POSTGRES_LOCK_TIMEOUT_MS < config.POSTGRES_STATEMENT_TIMEOUT_MS
+    ? config
+    : helpers.message({
+        custom: '"POSTGRES_LOCK_TIMEOUT_MS" must be less than "POSTGRES_STATEMENT_TIMEOUT_MS"',
+      }),
+);

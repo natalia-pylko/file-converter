@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import { addTransactionalDataSource, deleteDataSourceByName } from 'typeorm-transactional';
 
 import { ConfigModule } from '@/core/config/config.module';
 import { ConfigService } from '@/core/config/config.service';
+
+import { buildPoolTimeouts } from './build-pool-timeouts';
+import { ClosingClient } from './closing-client';
+import { createAppDataSource } from './create-app-data-source';
 
 @Module({
   imports: [
@@ -29,15 +31,22 @@ import { ConfigService } from '@/core/config/config.service';
 
         synchronize: config.get('POSTGRES_SYNCHRONIZE'),
         logging: config.get('POSTGRES_LOGGING'),
+
+        extra: {
+          Client: ClosingClient,
+          ...buildPoolTimeouts({
+            POSTGRES_CONNECT_TIMEOUT_MS: config.get('POSTGRES_CONNECT_TIMEOUT_MS'),
+            POSTGRES_STATEMENT_TIMEOUT_MS: config.get('POSTGRES_STATEMENT_TIMEOUT_MS'),
+            POSTGRES_LOCK_TIMEOUT_MS: config.get('POSTGRES_LOCK_TIMEOUT_MS'),
+            POSTGRES_IDLE_TX_TIMEOUT_MS: config.get('POSTGRES_IDLE_TX_TIMEOUT_MS'),
+          }),
+        },
       }),
       dataSourceFactory(options) {
         if (!options) {
           throw new Error('Invalid options passed');
         }
-
-        deleteDataSourceByName('default');
-
-        return Promise.resolve(addTransactionalDataSource(new DataSource(options)));
+        return createAppDataSource(options);
       },
     }),
   ],

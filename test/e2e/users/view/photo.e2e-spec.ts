@@ -200,15 +200,15 @@ describe('GET /users/:userId/photo (e2e)', () => {
       expect(storageRead).not.toHaveBeenCalled();
     });
 
-    it('error answers carry no image headers: no nosniff, no Cache-Control', async () => {
+    it('an error answer is not cached like a photo: no-store', async () => {
       const any = await signIn(app, 'any@example.com', [READER_ANY]);
       const missingFile = await insertTarget(app, 'target@example.com', { photoKey: 'gone.webp' });
 
       for (const id of [unknownId(), missingFile]) {
         const res = await getAs(app, `/users/${id}/photo`, any);
         expect([404, 503]).toContain(res.statusCode);
-        expect(res.headers['x-content-type-options']).toBeUndefined();
-        expect(res.headers['cache-control']).toBeUndefined();
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+        expect(res.headers['cache-control']).toBe('no-store');
       }
     });
   });

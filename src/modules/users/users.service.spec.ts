@@ -130,19 +130,26 @@ describe('UsersService', () => {
     );
   });
 
-  describe('activate', () => {
-    it('sets status active for the given id only and returns the updated user', async () => {
+  describe('activatePending', () => {
+    it('sets status active for a pending user with the given id and returns the updated user', async () => {
       const active = { ...data, id: 'uuid-1', status: UserStatus.Active } as User;
       repository.update.mockResolvedValue({ affected: 1 });
       repository.findOneByOrFail.mockResolvedValue(active);
 
-      await expect(service.activate('uuid-1')).resolves.toBe(active);
+      await expect(service.activatePending('uuid-1')).resolves.toBe(active);
 
       expect(repository.update).toHaveBeenCalledWith(
-        { id: 'uuid-1' },
+        { id: 'uuid-1', status: UserStatus.Pending },
         { status: UserStatus.Active },
       );
       expect(repository.findOneByOrFail).toHaveBeenCalledWith({ id: 'uuid-1' });
+    });
+
+    it('returns null when the user is not pending', async () => {
+      repository.update.mockResolvedValue({ affected: 0 });
+      repository.findOneByOrFail.mockResolvedValue({ ...data, id: 'uuid-1' } as User);
+
+      await expect(service.activatePending('uuid-1')).resolves.toBeNull();
     });
   });
 

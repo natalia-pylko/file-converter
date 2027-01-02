@@ -1,4 +1,8 @@
-import { QueryFailedError } from 'typeorm';
+import {
+  QueryFailedError,
+  QueryRunnerAlreadyReleasedError,
+  QueryRunnerProviderAlreadyReleasedError,
+} from 'typeorm';
 
 /** https://www.postgresql.org/docs/current/errcodes-appendix.html */
 export const PG_UNIQUE_VIOLATION = '23505';
@@ -6,6 +10,10 @@ export const PG_UNIQUE_VIOLATION = '23505';
 export const PG_RESTRICT_VIOLATION = '23001';
 /** query_canceled: `statement_timeout`, or an operator who cancelled the query by hand. */
 export const PG_QUERY_CANCELED = '57014';
+/** `lock_timeout`: another transaction held the row for too long. */
+export const PG_LOCK_NOT_AVAILABLE = '55P03';
+/** `idle_in_transaction_session_timeout`: the server closed the connection. */
+export const PG_IDLE_TX_TIMEOUT = '25P03';
 
 interface PgDriverError {
   code?: string;
@@ -21,8 +29,16 @@ export interface DatabaseEndpoint {
   port: number;
 }
 
-/** The server refuses: SQLSTATE 57P01-03 (shutting down / starting), 53300 (too many connections), a timed out query; class 08 below. */
-const SERVER_UNAVAILABLE_CODES = new Set(['57P01', '57P02', '57P03', '53300', PG_QUERY_CANCELED]);
+/** The server refuses: SQLSTATE 57P01-03 (shutting down / starting), 53300 (too many connections), our timeouts; class 08 below. */
+const SERVER_UNAVAILABLE_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+  PG_QUERY_CANCELED,
+  PG_LOCK_NOT_AVAILABLE,
+  PG_IDLE_TX_TIMEOUT,
+]);
 /** Node socket codes: any connection may raise them, not only the DB one. */
 const NETWORK_CODES = new Set([
   'ECONNREFUSED',
@@ -32,11 +48,22 @@ const NETWORK_CODES = new Set([
   'EAI_AGAIN',
   'EHOSTUNREACH',
 ]);
-/** node-postgres reports a dropped connection or a full pool by message only, without a code. */
-const UNAVAILABLE_MESSAGES = [/connection terminated/i, /timeout exceeded when trying to connect/i];
+/** node-postgres reports a dropped connection, a full pool or a silent server by message only, without a code. */
+const UNAVAILABLE_MESSAGES = [
+  /connection terminated/i,
+  /timeout exceeded when trying to connect/i,
+  /query read timeout/i,
+];
 
 /** Not a bug in our query but an outage: the client gets 503 and may retry, not 500. */
 export function isDatabaseUnavailable(error: unknown, db: DatabaseEndpoint): boolean {
+  // The server closed the connection between two queries: TypeORM reports only its released runner.
+  if (
+    error instanceof QueryRunnerAlreadyReleasedError ||
+    error instanceof QueryRunnerProviderAlreadyReleasedError
+  ) {
+    return true;
+  }
   const fromQuery = error instanceof QueryFailedError;
   const cause: unknown = fromQuery ? error.driverError : error;
   if (!(cause instanceof Error)) {
