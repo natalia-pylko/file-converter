@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import { type FileHandle, open } from 'node:fs/promises';
+
+import { Injectable } from '@nestjs/common';
+
+import { errorCodeOf } from '@/core/logging/error-code';
+import { InvalidSessionException } from '@/modules/auth/auth.exceptions';
+
+import { ConversionPoolBusyError } from './conversion-pool-busy.error';
+import { ConverterRegistry } from './converter.registry';
+import type { ConversionOutcome, Converter } from './converter.types';
+import { RecordedFailure } from './recorded-failure.error';
+import { TempAreaUnavailableError } from './temp/temp-area-unavailable.error';
+import { TempFiles } from './temp/temp-files';
+import type { TempPair } from './temp/temp-files.types';
+import { toConversionException } from './to-conversion-exception';
+import type { TransformationType } from './transformation-type.enum';
+import { TransformationsAudit } from './transformations.audit';
+import {
+  ConversionBusyException,
+  HistoryUnavailableException,
+  TempAreaUnavailableException,
+  UnsupportedFormatException,
+} from './transformations.exceptions';
+import { TransformationsRepository } from './transformations.repository';
+import { TransformationsSettings } from './transformations.settings';
+import type {
+  AttemptFields,
+  FinishedTransformation,
+  NewTransformation,
+  ReceivedInput,
+} from './transformations.types';
+
+/** A converted file, already open: it cannot disappear between the history row and the answer. */
+type OpenedOutcome =
+  | (Extract<ConversionOutcome, { ok: true }> & { file: FileHandle })
+  | (Extract<ConversionOutcome, { ok: false }> & { causeCode?: string });
+
+/** Course 4.2.0: the same way for every kind of file — receive, convert, record, only then answer. */
+@Injectable()
+export class TransformationRunner {
+  constructor(
+    private readonly registry: ConverterRegistry,
+    private readonly temp: TempFiles,
+    private readonly history: TransformationsRepository,
+    private readonly settings: TransformationsSettings,
+    private readonly audit: TransformationsAudit,
+  ) {}
+
+  /** The temporary files are gone after any failure and, on success, when the result stream closes. */
+  async run(
+    userId: string,
+    type: TransformationType,
+    receive: (inputPath: string) => Promise<ReceivedInput>,
+  ): Promise<FinishedTransformation> {
+    const attempt: AttemptFields = { transformationId: randomUUID(), userId, type };
+    let files: TempPair | undefined;
+    try {
+      const pair = await this.temp.create();
+      files = pair;
+      const finished = await this.process(attempt, pair, await receive(pair.inputPath));
+      finished.stream.once('close', () => void pair.dispose());
+      return finished;
+    } catch (error) {
+      await files?.dispose();
+      throw this.report(error, attempt);
+    }
+  }
+
+  /** One log line per attempt; returns what the client gets. */
+  private report(error: unknown, attempt: AttemptFields): Error {
+    if (error instanceof RecordedFailure) {
+      this.audit.failed(error.code, attempt);
+      return toConversionException(error.code);
+    }
+    const exception =
+      error instanceof TempAreaUnavailableError
+        ? new TempAreaUnavailableException(error.errorCode)
+        : (error as Error);
+    this.audit.rejected(exception, attempt);
+    return exception;
+  }
+
+  private async process(
+    attempt: AttemptFields,
+    files: TempPair,
+    { source, target, inputSize }: ReceivedInput,
+  ): Promise<FinishedTransformation> {
+    const { transformationId: id, userId, type } = attempt;
+    Object.assign(attempt, { sourceFormat: source, targetFormat: target, inputSize });
+    const converter = this.registry.find(type, source, target);
+    if (!converter) {
+      throw new UnsupportedFormatException();
+    }
+    const startedAt = new Date();
+    const started = performance.now();
+    const outcome = await this.convert(converter, files);
+    // Not from the wall clock, which may be moved while the conversion runs.
+    const durationMs = Math.round(performance.now() - started);
+    attempt.durationMs = durationMs;
+    try {
+      await this.record({
+        id,
+        userId,
+        type,
+        sourceFormat: source,
+        targetFormat: target,
+        inputSize,
+        startedAt,
+        completedAt: new Date(startedAt.getTime() + durationMs),
+        durationMs,
+        result: outcome.ok ? { outputSize: outcome.size } : { errorCode: outcome.code },
+      });
+    } catch (error) {
+      if (outcome.ok) await outcome.file.close();
+      throw error;
+    }
+    if (!outcome.ok) {
+      if (outcome.causeCode) attempt.causeCode = outcome.causeCode;
+      throw new RecordedFailure(outcome.code);
+    }
+    const { contentType, extension, size, file } = outcome;
+    this.audit.succeeded({ ...attempt, outputSize: size });
+    return { id, contentType, extension, size, stream: file.createReadStream() };
+  }
+
+  private async convert(
+    converter: Converter,
+    { inputPath, outputPath }: TempPair,
+  ): Promise<OpenedOutcome> {
+    let outcome: ConversionOutcome;
+    try {
+      const signal = AbortSignal.timeout(this.settings.timeoutMs);
+      outcome = await converter.convert({ inputPath, outputPath, signal });
+    } catch (error) {
+      throw error instanceof ConversionPoolBusyError ? new ConversionBusyException() : error;
+    }
+    if (!outcome.ok) {
+      return outcome;
+    }
+    try {
+      return { ...outcome, file: await open(outputPath, 'r') };
+    } catch (error) {
+      return { ok: false, code: 'temp_area_unavailable', causeCode: errorCodeOf(error) };
+    }
+  }
+
+  /** Course 4.2.0: no history row, no result. */
+  private async record(row: NewTransformation): Promise<void> {
+    let recorded: boolean;
+    try {
+      recorded = await this.history.record(row);
+    } catch (error) {
+      throw new HistoryUnavailableException(errorCodeOf(error));
+    }
+    if (!recorded) {
+      // Blocked or being deleted since the guard let the request in.
+      throw new InvalidSessionException();
+    }
+  }
+}

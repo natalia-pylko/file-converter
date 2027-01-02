@@ -50,8 +50,13 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
       'idempotency-key',
       'deletion-receipt',
     ],
-    // Lets browser code read the id to report it with a bug.
-    exposedHeaders: [REQUEST_ID_HEADER],
+    // Browser code sees no other headers: the id for a bug report, the rest about a converted file.
+    exposedHeaders: [
+      REQUEST_ID_HEADER,
+      'content-disposition',
+      'x-transformation-id',
+      'x-save-status',
+    ],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });

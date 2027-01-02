@@ -62,6 +62,7 @@ Rate-limit counters live in Redis, so every app instance shares one limit.
 Roles, permissions and grants live in PostgreSQL; every process keeps a read-only snapshot and reloads it when `rbac_policy_state.version` changes.
 
 - **First start:** the empty config is seeded (`rbac@manage`, `users@*`, roles `user` and `admin`); existing active users get `user`, new ones get it on activation
+- **Permissions of a module** (`MODULE_PERMISSIONS`, now `transformations`) are added at the start when missing, on an existing database too: `admin` gets all actions, `user` the everyday ones. A permission that exists is never changed. Without the role `user` nothing is added and `/health/ready` shows `defaultRole: down`
 - **First admin:** register and confirm a user, put its id into `RBAC_BOOTSTRAP_ADMIN_USER_ID`, restart. On every start, if no active user holds `rbac@manage`, this user (must be `active`) gets `admin`; otherwise a `warn` in the log, the app still starts
 - **Outage:** while the snapshot cannot be loaded, protected routes answer 503 and `/health/ready` shows `rbac: down`
 - **Admin API** (`rbac@manage`, Swagger tag `admin-rbac`): roles, permissions with actions, grants (`allActions: true` ↔ `actions: []`), user roles under `/admin/rbac/*`. Every write: lock the version row → change → at least one active user keeps `rbac@manage` (else 409 `rbac_last_manager`) → `version + 1`, one transaction; the next request of any process uses the new policy
@@ -89,6 +90,18 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 - **JSON bodies** with a repeated key are 400 on every route (otherwise the last value would silently win)
 - **Layout:** the routes live in `UserViewModule`, `UserUpdateModule` and `UserPhotoModule` on top of `UsersModule` (data only): `AuthModule` and `RbacModule` already depend on `UsersModule`, so routes that need the authorization policy cannot sit inside it
 
+## File conversion
+
+- **Routes** (Swagger tag `transformations`, both need `transformations@convert`): `POST /api/convert` converts one file, `GET /api/convert/formats` lists the directions: CSV, JSON, XML and YAML, each into the other three
+- **Request:** multipart with `file` (`.csv`, `.json`, `.xml`, `.yaml`, `.yml`), `targetFormat` and an optional `save` (`true`/`false`). `save` is only checked for now: nothing is stored, the answer has `X-Save-Status: not_requested`. The answer is the file itself with `X-Transformation-Id`
+- **Rules:** CSV has a header with unique names, its values stay strings; JSON/YAML → CSV takes an array of flat objects with the same keys; CSV ↔ XML is `<rows><row><field name="…">`; XML ↔ JSON/YAML uses `@attribute`, `#text` and an array for repeated elements, with one root key. `null` becomes an empty string in CSV and XML. Text is UTF-8
+- **Refused instead of changed silently:** integers beyond 2^53, `NaN`, `Infinity`, repeated JSON keys, custom YAML tags, any DTD, nesting deeper than 100. Known limits: fractions are rounded to a JavaScript number, and a column with a numeric name (`1`) comes first in JSON and YAML
+- **Limits:** input `TRANSFORM_{CSV,JSON,XML,YAML}_MAX_BYTES` (10 MiB each, at most 50 MiB), result 50 MiB, 30 seconds including the queue. A larger input needs more `TRANSFORM_WORKER_MEMORY_MB`
+- **Threads:** the work runs in `TRANSFORM_POOL_THREADS` (2) worker threads, `TRANSFORM_POOL_QUEUE` (8) requests wait, the next gets 503 `conversion_busy`. Plan for threads × `TRANSFORM_WORKER_MEMORY_MB` (1024) on top of the API process. A document that needs more is 413 `document_too_complex`; many of them with `errorName: ERR_WORKER_OUT_OF_MEMORY` in the log mean the limit is too small
+- **Temporary files:** `TRANSFORM_TEMP_DIR` (`./storage/tmp`), random names, removed after every request; the next start removes what a dead process left (older than an hour). The folder must not be public
+- **History:** `transformations` keeps the formats, sizes, duration and error code of every attempt with a known pair, never the content or the file name. No row, no result (503)
+- **A new kind of file:** register `Converter`s in `ConverterRegistry` and call `TransformationRunner` from the route; the shared part does not change
+
 ## Libraries
 
 | Purpose     | Library                              |
@@ -98,6 +111,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 | ORM         | TypeORM (`@nestjs/typeorm`)          |
 | Database    | PostgreSQL (`pg`)                    |
 | Rate limits | Redis (`ioredis`)                    |
+| Conversion  | `csv-parse`, `csv-stringify`, `jsonc-parser`, `js-yaml`, `saxes`, `fast-xml-builder`; threads: `piscina` |
 
 ## Core Modules
 
@@ -105,7 +119,7 @@ Roles, permissions and grants live in PostgreSQL; every process keeps a read-onl
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Configuration | `ConfigModule`                                                                                                                           |
 | Database      | `DatabaseModule`                                                                                                                         |
-| Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations, RBAC policy loaded, user data erasers) |
+| Health Check  | `HealthModule`: `GET /health/live` (process alive), `GET /health/ready` (database, Redis, route access declarations, RBAC policy loaded, the role `user`, user data erasers) |
 
 ## Adding a Module
 

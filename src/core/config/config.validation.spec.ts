@@ -58,6 +58,14 @@ describe('configValidationSchema', () => {
       CORS_ORIGINS: 'http://localhost:5174,http://localhost:4200,http://localhost:8080',
       REGISTRATION_CONFIRMATION_ENABLED: false,
       REGISTRATION_CONFIRMATION_METHOD: 'otp',
+      TRANSFORM_TEMP_DIR: './storage/tmp',
+      TRANSFORM_CSV_MAX_BYTES: 10485760,
+      TRANSFORM_JSON_MAX_BYTES: 10485760,
+      TRANSFORM_XML_MAX_BYTES: 10485760,
+      TRANSFORM_YAML_MAX_BYTES: 10485760,
+      TRANSFORM_POOL_THREADS: 2,
+      TRANSFORM_POOL_QUEUE: 8,
+      TRANSFORM_WORKER_MEMORY_MB: 1024,
       SMTP_SECURE: false,
       THROTTLE_LOGIN_TTL: 60000,
       THROTTLE_LOGIN_LIMIT: 30,
@@ -344,5 +352,16 @@ describe('configValidationSchema', () => {
     expect(errorFor({ ...baseEnv, RBAC_BOOTSTRAP_ADMIN_USER_ID: 'admin' })).toContain(
       'RBAC_BOOTSTRAP_ADMIN_USER_ID',
     );
+  });
+
+  it.each([
+    ['TRANSFORM_JSON_MAX_BYTES', '52428801'],
+    ['TRANSFORM_CSV_MAX_BYTES', '0'],
+    ['TRANSFORM_POOL_THREADS', '0'],
+    ['TRANSFORM_POOL_THREADS', '33'],
+    ['TRANSFORM_POOL_QUEUE', '-1'],
+    ['TRANSFORM_WORKER_MEMORY_MB', '255'],
+  ])('rejects %s=%s', (key, value) => {
+    expect(errorFor({ ...baseEnv, [key]: value })).toContain(key);
   });
 });

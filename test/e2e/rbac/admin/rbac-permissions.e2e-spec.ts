@@ -44,6 +44,7 @@ describe('Admin RBAC permissions (e2e)', () => {
     expect(list.map((p) => `${p.name}: ${p.actions.join(',')}`)).toEqual([
       'rbac: manage',
       'reports: export,read',
+      'transformations: convert,download,download_any,history,history_any',
       'users: delete,delete_any,list,read,read_any,update,update_any',
     ]);
 
@@ -153,6 +154,16 @@ describe('Admin RBAC permissions (e2e)', () => {
     const deleted = await kit.asAdmin('DELETE', `${PERMISSIONS}/${usersId}`);
     expect(deleted.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
     expect(await kit.version()).toBe(before);
+  });
+
+  it('the module permission `transformations` is reserved too', async () => {
+    const url = `${PERMISSIONS}/${await idOf('transformations')}`;
+
+    const renamed = await kit.asAdmin('PUT', url, { name: 'conversions', actions: ['convert'] });
+    const deleted = await kit.asAdmin('DELETE', url);
+
+    expect(renamed.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
+    expect(deleted.json()).toMatchObject({ statusCode: 409, code: 'rbac_reserved_name' });
   });
 
   it('removing `manage` from `rbac` while admin holds all its actions → 200, admin still manages', async () => {

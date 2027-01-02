@@ -106,6 +106,16 @@ export interface Config {
   DELETION_WORKER_INTERVAL_MS: number;
   DELETION_WORKER_LEASE_SECONDS: number;
 
+  // File conversion: temporary folder, input limit of each format, worker threads
+  TRANSFORM_TEMP_DIR: string;
+  TRANSFORM_CSV_MAX_BYTES: number;
+  TRANSFORM_JSON_MAX_BYTES: number;
+  TRANSFORM_XML_MAX_BYTES: number;
+  TRANSFORM_YAML_MAX_BYTES: number;
+  TRANSFORM_POOL_THREADS: number;
+  TRANSFORM_POOL_QUEUE: number;
+  TRANSFORM_WORKER_MEMORY_MB: number;
+
   // RBAC: user who gets the admin role at startup
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
 }

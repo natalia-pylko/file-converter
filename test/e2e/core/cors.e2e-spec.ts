@@ -85,7 +85,7 @@ describe('CORS (e2e)', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('exposes X-Request-Id to browser code', async () => {
+  it('exposes X-Request-Id and the headers of a converted file to browser code', async () => {
     const [trusted] = parseCorsOrigins(app.get(ConfigService).get('CORS_ORIGINS'));
 
     const res = await app.inject({
@@ -94,6 +94,11 @@ describe('CORS (e2e)', () => {
       headers: { origin: trusted },
     });
 
-    expect(res.headers['access-control-expose-headers']).toContain('x-request-id');
+    expect(String(res.headers['access-control-expose-headers']).split(', ')).toEqual([
+      'x-request-id',
+      'content-disposition',
+      'x-transformation-id',
+      'x-save-status',
+    ]);
   });
 });

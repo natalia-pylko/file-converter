@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { initializeTransactionalContext, StorageDriver } from 'typeorm-transactional';
 
 import { TEST_DB } from './test-db';
@@ -41,6 +44,8 @@ process.env.STORAGE_CLEANUP_ENABLED = 'false';
 process.env.DELETION_WORKER_ENABLED = 'false';
 process.env.DELETION_WORKER_INTERVAL_MS = '10000';
 process.env.DELETION_WORKER_LEASE_SECONDS = '300';
+// Outside the project: a dev server cleans and uses ./storage/tmp.
+process.env.TRANSFORM_TEMP_DIR = join(tmpdir(), 'file-converter-e2e');
 
 // Same as main.ts: must run before any DataSource is created.
 initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });

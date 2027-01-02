@@ -7,7 +7,7 @@ import { RbacAudit } from '../rbac-audit';
 import { RbacPolicyRepository } from '../policy/rbac-policy.repository';
 import { RbacSettings } from '../rbac-settings';
 import { RbacSnapshotStore } from '../policy/rbac-snapshot.store';
-import { ROLE_ADMIN, ROLE_USER } from '../rbac.constants';
+import { MODULE_PERMISSIONS, ROLE_ADMIN, ROLE_USER } from '../rbac.constants';
 
 /** Course bootstrap + the first-admin safety net, then the first snapshot load. Never crashes startup. */
 @Injectable()
@@ -40,7 +40,7 @@ export class RbacBootstrap implements OnApplicationBootstrap {
     if (seeded) {
       await this.repository.seedDefaults();
     }
-    let changed = seeded;
+    let changed = (await this.seedModulePermissions()) || seeded;
     if (!(await this.repository.hasActiveRbacManager())) {
       changed = (await this.assignBootstrapAdmin()) || changed;
     }
@@ -53,6 +53,21 @@ export class RbacBootstrap implements OnApplicationBootstrap {
     if (changed) {
       this.audit.versionChanged(await this.repository.bumpVersion(), 'bootstrap');
     }
+  }
+
+  /** After seedDefaults(): on a new database the roles must exist before they get grants. */
+  private async seedModulePermissions(): Promise<boolean> {
+    const hasDefaultRole = await this.repository.roleExists(ROLE_USER);
+    let changed = false;
+    for (const permission of MODULE_PERMISSIONS) {
+      if (!hasDefaultRole) {
+        this.audit.modulePermissionSkipped(permission.name);
+      } else if (await this.repository.seedModulePermission(permission)) {
+        this.audit.modulePermissionSeeded(permission.name);
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   private async assignBootstrapAdmin(): Promise<boolean> {

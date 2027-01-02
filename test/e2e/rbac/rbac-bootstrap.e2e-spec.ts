@@ -18,8 +18,11 @@ import { createTestApp } from '../../support/create-test-app';
 import { truncateTables } from '../../support/db-utils';
 
 import {
+  addAction,
+  assignRole,
   describeConfig,
   describePermissions,
+  grant,
   insertUser,
   readVersion,
   resetRbac,
@@ -27,9 +30,17 @@ import {
   unassignRole,
 } from './rbac-test-kit';
 
-const COURSE_CONFIG = ['admin: rbac=all', 'admin: users=all', 'user: users=delete,read,update'];
+const COURSE_CONFIG = [
+  'admin: rbac=all',
+  'admin: transformations=all',
+  'admin: users=all',
+  'user: transformations=convert,download,history',
+  'user: users=delete,read,update',
+];
+const TRANSFORMATIONS = 'transformations: convert,download,download_any,history,history_any';
 const COURSE_PERMISSIONS = [
   'rbac: manage',
+  TRANSFORMATIONS,
   'users: delete,delete_any,list,read,read_any,update,update_any',
 ];
 const UNKNOWN_ID = '0b6f3a52-6a0e-4a43-9d36-2a3c8f1d7e11';
@@ -190,6 +201,119 @@ describe('RBAC bootstrap (e2e)', () => {
     expect(await describePermissions(app)).toEqual([]);
     expect(await roleNamesOf(app, adminId)).toEqual([]);
     expect(await readVersion(app)).toBe(before);
+  });
+
+  describe('module permission `transformations`', () => {
+    const query = (sql: string) => app.get(DataSource).query<unknown[]>(sql);
+    const ready = () => app.inject({ method: 'GET', url: '/health/ready' });
+    /** Roles as an earlier release left them, without the new permission. */
+    const givenRoles = async (...roles: ('user' | 'admin')[]) => {
+      if (roles.includes('user')) await grant(app, 'user', 'users', ['read']);
+      if (roles.includes('admin')) {
+        await grant(app, 'admin', 'rbac', 'all');
+        await assignRole(app, adminId, 'admin');
+      }
+    };
+    const transformationsConfig = async () =>
+      (await describeConfig(app)).filter((line) => line.includes('transformations'));
+
+    it('roles exist without it → created with the default grants; version + 1', async () => {
+      await givenRoles('user', 'admin');
+      const before = await readVersion(app);
+
+      await runBootstrap();
+
+      expect(await describePermissions(app)).toContain(TRANSFORMATIONS);
+      expect(await describeConfig(app)).toEqual([
+        'admin: rbac=all',
+        'admin: transformations=all',
+        'user: transformations=convert,download,history',
+        'user: users=read',
+      ]);
+      expect(await readVersion(app)).toBe(before + 1);
+    });
+
+    it('a restart does not return a removed grant; version unchanged', async () => {
+      await runBootstrap();
+      await query(
+        `DELETE FROM "grants" g USING "roles" r, "permissions" p
+         WHERE g."role_id" = r."id" AND g."permission_id" = p."id"
+           AND r."name" = 'user' AND p."name" = 'transformations'`,
+      );
+      const before = await readVersion(app);
+
+      await runBootstrap();
+
+      expect(await transformationsConfig()).toEqual(['admin: transformations=all']);
+      expect(await readVersion(app)).toBe(before);
+    });
+
+    it('created by an admin by hand → left as it is', async () => {
+      await givenRoles('user', 'admin');
+      await addAction(app, 'transformations', 'convert');
+      const before = await readVersion(app);
+
+      await runBootstrap();
+
+      expect(await describePermissions(app)).toContain('transformations: convert');
+      expect(await transformationsConfig()).toEqual([]);
+      expect(await readVersion(app)).toBe(before);
+    });
+
+    it('no `admin` role → only `user` gets it', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await givenRoles('user');
+
+      await runBootstrap();
+
+      expect(await transformationsConfig()).toEqual([
+        'user: transformations=convert,download,history',
+      ]);
+    });
+
+    it('no `user` role → no permission, readiness 503; the next start with the role creates it', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await givenRoles('admin');
+      const before = await readVersion(app);
+
+      await runBootstrap();
+
+      expect(await transformationsConfig()).toEqual([]);
+      expect((await describePermissions(app)).join()).not.toContain('transformations');
+      expect(await readVersion(app)).toBe(before);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'rbac_module_permission_skipped' }),
+      );
+      const down = await ready();
+      expect(down.statusCode).toBe(503);
+      expect(down.json()).toMatchObject({
+        details: { rbac: { status: 'up' }, defaultRole: { status: 'down' } },
+      });
+
+      await givenRoles('user');
+      await runBootstrap();
+
+      expect(await transformationsConfig()).toHaveLength(2);
+      expect((await ready()).statusCode).toBe(200);
+    });
+
+    it('two instances start in parallel on existing roles → one permission, version + 1', async () => {
+      const other = await startApp();
+      try {
+        await resetRbac(app);
+        await givenRoles('user', 'admin');
+        const before = await readVersion(app);
+        const error = jest.spyOn(Logger.prototype, 'error');
+
+        await Promise.all([runBootstrap(), runBootstrap(other)]);
+
+        expect(error).not.toHaveBeenCalled();
+        expect(await transformationsConfig()).toHaveLength(2);
+        expect(await readVersion(app)).toBe(before + 1);
+      } finally {
+        await other.close();
+      }
+    });
   });
 
   it('safety net: an active admin already exists → nothing changes', async () => {
